@@ -646,7 +646,7 @@ export default function EbbinghausPlanner({ onClose }) {
                   </span>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.5rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(275px, 1fr))', gap: '0.6rem' }}>
                   {sec.items.map(rev => {
                     const badge = getDayOffsetBadgeStyle(rev.dayOffset);
                     const isPrinciple1 = Number(rev.dayOffset) === 1;
@@ -656,9 +656,9 @@ export default function EbbinghausPlanner({ onClose }) {
                         key={rev.id}
                         style={{
                           display: 'flex',
-                          alignItems: 'center',
+                          flexDirection: 'column',
                           justifyContent: 'space-between',
-                          gap: '0.75rem',
+                          gap: '0.5rem',
                           background: rev.isCompleted
                             ? 'rgba(16, 185, 129, 0.12)'
                             : (isSkipped ? 'rgba(100, 116, 139, 0.14)' : 'rgba(0, 0, 0, 0.3)'),
@@ -671,13 +671,13 @@ export default function EbbinghausPlanner({ onClose }) {
                             rev.isCompleted ? '#10b981' : (isSkipped ? '#64748b' : badge.color)
                           }`,
                           borderRadius: '8px',
-                          padding: '0.55rem 0.8rem',
+                          padding: '0.65rem 0.8rem',
                           opacity: isSkipped ? 0.78 : 1,
                           transition: 'all 0.2s'
                         }}
                       >
                         <div 
-                          style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: 0, flex: 1, cursor: 'pointer' }}
+                          style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem', minWidth: 0, width: '100%', cursor: 'pointer' }}
                           onClick={() => setAchievementModalTarget(rev)}
                           title="클릭하여 복습 성취도(상/중/하) 평가 및 완료"
                         >
@@ -703,15 +703,16 @@ export default function EbbinghausPlanner({ onClose }) {
                               const subColor = getSubjectColor(rev.subject, registeredSubjects);
                               const curAch = rev.achievement || (rev.difficulty === 'easy' ? 'high' : (rev.difficulty === 'normal' ? 'mid' : (rev.difficulty === 'hard' ? 'low' : null)));
                               return (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginBottom: '0.15rem', flexWrap: 'wrap' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginBottom: '0.25rem', flexWrap: 'wrap' }}>
                                   <span style={{
                                     fontSize: '0.62rem',
                                     color: isPrinciple1 ? '#22d3ee' : '#c084fc',
                                     background: isPrinciple1 ? 'rgba(34, 211, 238, 0.14)' : 'rgba(192, 132, 252, 0.14)',
                                     border: `1px solid ${isPrinciple1 ? 'rgba(34, 211, 238, 0.35)' : 'rgba(192, 132, 252, 0.35)'}`,
-                                    padding: '0.03rem 0.3rem',
+                                    padding: '0.05rem 0.35rem',
                                     borderRadius: '3px',
-                                    fontWeight: 'bold'
+                                    fontWeight: 'bold',
+                                    whiteSpace: 'nowrap'
                                   }}>
                                     {isPrinciple1 ? '1원칙' : '2원칙'}
                                   </span>
@@ -722,7 +723,8 @@ export default function EbbinghausPlanner({ onClose }) {
                                     border: `1px solid ${subColor}4d`,
                                     padding: '0.05rem 0.35rem', 
                                     borderRadius: '3px', 
-                                    fontWeight: 'bold' 
+                                    fontWeight: 'bold',
+                                    whiteSpace: 'nowrap'
                                   }}>
                                     {rev.subject}
                                   </span>
@@ -734,7 +736,8 @@ export default function EbbinghausPlanner({ onClose }) {
                                     padding: '0.05rem 0.35rem', 
                                     borderRadius: '3px', 
                                     fontWeight: 'bold',
-                                    letterSpacing: '-0.2px'
+                                    letterSpacing: '-0.2px',
+                                    whiteSpace: 'nowrap'
                                   }}>
                                     {badge.label}
                                   </span>
@@ -819,7 +822,7 @@ export default function EbbinghausPlanner({ onClose }) {
                           </div>
                         </div>
 
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.35rem', width: '100%', paddingTop: '0.38rem', borderTop: '1px solid rgba(255,255,255,0.06)', flexWrap: 'wrap' }}>
                           {rev.isCompleted ? (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }} onClick={(e) => e.stopPropagation()}>
                               {(() => {
