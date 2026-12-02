@@ -77,6 +77,22 @@ const compareReviewsByPriority = (a, b) => {
   return (Number(a.dayOffset) || 0) - (Number(b.dayOffset) || 0);
 };
 
+// 과목·일차별 행동 가이드 배지 반환
+const getReviewActionGuide = (subject, dayOffset) => {
+  const sub = (subject || '').trim();
+  const offset = Number(dayOffset);
+  if (sub === '셈회') {
+    if (offset === 1) return '워크북 선스캔 ➔ 전수 풀이, 자료(○/△/✕ 표시) · 2h 컷';
+    if (offset === 4) return '빈 종이 와꾸 그리기 ➔ ○ 눈으로 훑고 · 점(△/✕) 자료만 풀이';
+    if ([7, 14, 30].includes(offset)) return '핵심 취약(△/✕)만 풀이 + 눈으로 10~15분 스캔';
+  }
+  if (sub === '세법학') {
+    if (offset === 1) return '20분 컷 · 소제목 보고 입으로 취지·결론 5초 말하기';
+    if ([4, 7, 14, 30].includes(offset)) return '10분 고속 스캔';
+  }
+  return null;
+};
+
 export default function EbbinghausPlanner({ onClose }) {
   const [currentWeekStart, setCurrentWeekStart] = useState(() => {
     const now = new Date();
@@ -113,6 +129,7 @@ export default function EbbinghausPlanner({ onClose }) {
 
   // 복습 카드 클릭 시 상/중/하 성취도 선택 알림박스 모달 상태
   const [achievementModalTarget, setAchievementModalTarget] = useState(null);
+  const [modalMarkedOnly, setModalMarkedOnly] = useState(false);
 
   // 2원칙(4·7·14·30일차) X(스킵) 확인 모달 상태
   const [skipModalTarget, setSkipModalTarget] = useState(null);
@@ -171,7 +188,7 @@ export default function EbbinghausPlanner({ onClose }) {
     });
   };
 
-  const handleToggleReview = (lectureId, reviewId, isCompleted, achievement = 'mid') => {
+  const handleToggleReview = (lectureId, reviewId, isCompleted, achievement = 'mid', markedOnly = false) => {
     if (isCompleted) {
       storage.undoReview(lectureId, reviewId);
       window.dispatchEvent(new CustomEvent('xp-updated'));
@@ -179,7 +196,7 @@ export default function EbbinghausPlanner({ onClose }) {
       return;
     }
 
-    const { score14Result } = storage.completeReview(lectureId, reviewId, achievement);
+    const { score14Result } = storage.completeReview(lectureId, reviewId, achievement, markedOnly);
     
     // 14일차 판정이 새로 발생한 경우 모달 팝업 표시
     if (score14Result) {
@@ -254,7 +271,7 @@ export default function EbbinghausPlanner({ onClose }) {
   };
 
   // 성취도 알림박스(모달)에서 상/중/하 클릭 시 완료 및 점수 반영
-  const handleSelectReviewAchievement = (target, chosenAchievement) => {
+  const handleSelectReviewAchievement = (target, chosenAchievement, explicitMarkedOnly = modalMarkedOnly) => {
     if (!target) return;
     const reviewId = target.reviewId || target.id;
     const lectureId = target.lectureId;
@@ -287,8 +304,8 @@ export default function EbbinghausPlanner({ onClose }) {
       }
       refreshData();
     } else {
-      // 신규 완료 처리
-      handleToggleReview(lectureId, reviewId, false, chosenAchievement);
+      // 신규 완료 처리 (풀이/인출 완료 vs 눈바르기 완료 2원화 반영)
+      handleToggleReview(lectureId, reviewId, false, chosenAchievement, Boolean(explicitMarkedOnly));
     }
   };
 
@@ -767,6 +784,11 @@ export default function EbbinghausPlanner({ onClose }) {
                                       ⏭️ 스킵됨{rev.markedOnly ? ' (📘 단권화만)' : ''}
                                     </span>
                                   )}
+                                  {rev.isCompleted && rev.markedOnly && (
+                                    <span style={{ fontSize: '0.65rem', color: '#bae6fd', background: 'rgba(56, 189, 248, 0.16)', border: '1px solid rgba(56, 189, 248, 0.4)', padding: '0.05rem 0.35rem', borderRadius: '3px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
+                                      👁️ 눈바르기
+                                    </span>
+                                  )}
                                   {rev.isCompleted && curAch === 'high' && (
                                     <span style={{ fontSize: '0.65rem', color: '#34d399', background: 'rgba(16, 185, 129, 0.2)', border: '1px solid rgba(16, 185, 129, 0.4)', padding: '0.05rem 0.3rem', borderRadius: '3px', fontWeight: 'bold' }}>
                                       🟢 상
@@ -819,6 +841,24 @@ export default function EbbinghausPlanner({ onClose }) {
                             }}>
                               {rev.title}
                             </div>
+                            {(() => {
+                              const actionGuide = getReviewActionGuide(rev.subject, rev.dayOffset);
+                              if (!actionGuide || rev.isCompleted || isSkipped) return null;
+                              return (
+                                <div style={{
+                                  marginTop: '0.28rem',
+                                  fontSize: '0.68rem',
+                                  color: '#93c5fd',
+                                  background: 'rgba(59, 130, 246, 0.1)',
+                                  border: '1px solid rgba(59, 130, 246, 0.25)',
+                                  padding: '0.15rem 0.4rem',
+                                  borderRadius: '4px',
+                                  lineHeight: 1.35
+                                }}>
+                                  🧭 {actionGuide}
+                                </div>
+                              );
+                            })()}
                           </div>
                         </div>
 
@@ -1012,6 +1052,26 @@ export default function EbbinghausPlanner({ onClose }) {
                                   하
                                 </button>
                               </div>
+
+                              {/* 눈바르기(10분 스캔) 원클릭 완료 버튼 */}
+                              <button
+                                type="button"
+                                onClick={() => handleToggleReview(rev.lectureId, rev.id, false, 'mid', true)}
+                                style={{
+                                  fontSize: '0.66rem',
+                                  padding: '0.2rem 0.42rem',
+                                  borderRadius: '4px',
+                                  border: '1px solid rgba(56, 189, 248, 0.45)',
+                                  background: 'rgba(56, 189, 248, 0.14)',
+                                  color: '#7dd3fc',
+                                  cursor: 'pointer',
+                                  fontWeight: 'bold',
+                                  whiteSpace: 'nowrap'
+                                }}
+                                title="눈바르기(10분 스캔) 완료로 기록 (markedOnly: true)"
+                              >
+                                👁️ 눈바르기
+                              </button>
 
                               {/* 2원칙(4·7·14·30일차) 전용 X(스킵) 버튼 - 1일차(dayOffset === 1)에는 미표시 */}
                               {!isPrinciple1 && (
@@ -1530,6 +1590,11 @@ export default function EbbinghausPlanner({ onClose }) {
                           const curAch = rev.achievement || (rev.difficulty === 'easy' ? 'high' : (rev.difficulty === 'normal' ? 'mid' : (rev.difficulty === 'hard' ? 'low' : null)));
                           return (
                             <>
+                              {rev.isCompleted && rev.markedOnly && (
+                                <span style={{ fontSize: '0.56rem', color: '#7dd3fc', background: 'rgba(56, 189, 248, 0.18)', padding: '1px 3px', borderRadius: '2px', fontWeight: 'bold' }} title="눈바르기 완료">
+                                  👁️
+                                </span>
+                              )}
                               {rev.isCompleted && curAch === 'high' && (
                                 <span style={{ fontSize: '0.62rem', fontWeight: 'bold', color: '#34d399' }} title="성취도: 상">
                                   🟢상
@@ -2142,6 +2207,63 @@ export default function EbbinghausPlanner({ onClose }) {
                 }}>
                   {target.title}
                 </div>
+
+                {(() => {
+                  const guide = getReviewActionGuide(target.subject, target.dayOffset);
+                  if (!guide) return null;
+                  return (
+                    <div style={{
+                      fontSize: '0.73rem',
+                      color: '#93c5fd',
+                      background: 'rgba(59, 130, 246, 0.12)',
+                      border: '1px solid rgba(59, 130, 246, 0.3)',
+                      borderRadius: '6px',
+                      padding: '0.35rem 0.55rem',
+                      marginBottom: '0.45rem',
+                      lineHeight: 1.4
+                    }}>
+                      🧭 {guide}
+                    </div>
+                  );
+                })()}
+
+                {/* 완료 방식 2원화 선택: 풀이/인출 완료 vs 눈바르기(10분 스캔) 완료 */}
+                {!isCompleted && (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', margin: '0.45rem 0' }}>
+                    <button
+                      type="button"
+                      onClick={() => setModalMarkedOnly(false)}
+                      style={{
+                        padding: '0.42rem 0.5rem',
+                        borderRadius: '6px',
+                        border: !modalMarkedOnly ? '1.5px solid #34d399' : '1px solid rgba(255,255,255,0.12)',
+                        background: !modalMarkedOnly ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255,255,255,0.04)',
+                        color: !modalMarkedOnly ? '#34d399' : 'var(--text-muted)',
+                        fontSize: '0.74rem',
+                        fontWeight: 'bold',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      ✍️ 풀이/인출 완료
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModalMarkedOnly(true)}
+                      style={{
+                        padding: '0.42rem 0.5rem',
+                        borderRadius: '6px',
+                        border: modalMarkedOnly ? '1.5px solid #38bdf8' : '1px solid rgba(255,255,255,0.12)',
+                        background: modalMarkedOnly ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255,255,255,0.04)',
+                        color: modalMarkedOnly ? '#7dd3fc' : 'var(--text-muted)',
+                        fontSize: '0.74rem',
+                        fontWeight: 'bold',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      👁️ 눈바르기(10분 스캔) 완료
+                    </button>
+                  </div>
+                )}
 
                 {scoreInfo ? (
                   <div style={{ fontSize: '0.74rem', color: '#cbd5e1', lineHeight: 1.4 }}>

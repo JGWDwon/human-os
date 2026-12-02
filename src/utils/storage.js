@@ -726,7 +726,7 @@ export const storage = {
       supplementarySlots: localStorage.getItem(STORAGE_KEYS.SUPPLEMENTARY_SLOTS),
       theme: localStorage.getItem('dairy_theme'),
       profile: localStorage.getItem(STORAGE_KEYS.USER_PROFILE),
-      version: '1.4'
+      version: '1.5'
     };
   },
 
@@ -758,13 +758,35 @@ export const storage = {
       localStorage.setItem(STORAGE_KEYS.LECTURES, JSON.stringify(normalizedLecs));
     }
     if (jsonData.vacations) localStorage.setItem(STORAGE_KEYS.VACATIONS, ensureString(jsonData.vacations));
-    if (jsonData.studySessions) localStorage.setItem(STORAGE_KEYS.STUDY_SESSIONS, ensureString(jsonData.studySessions));
+    if (jsonData.studySessions) {
+      const parsedSessions = safeParse(ensureString(jsonData.studySessions), {});
+      if (parsedSessions && typeof parsedSessions === 'object') {
+        Object.keys(parsedSessions).forEach(dKey => {
+          if (Array.isArray(parsedSessions[dKey])) {
+            parsedSessions[dKey] = parsedSessions[dKey].map(s => ({
+              ...s,
+              ...(s.pauseReason !== undefined ? { pauseReason: s.pauseReason } : {}),
+              ...(s.restTimerMins !== undefined ? { restTimerMins: s.restTimerMins } : {})
+            }));
+          }
+        });
+      }
+      localStorage.setItem(STORAGE_KEYS.STUDY_SESSIONS, JSON.stringify(parsedSessions));
+    }
     if (jsonData.subjects) localStorage.setItem(STORAGE_KEYS.SUBJECTS, ensureString(jsonData.subjects));
     if (jsonData.ddays) localStorage.setItem(STORAGE_KEYS.DDAYS, ensureString(jsonData.ddays));
     if (jsonData.selectedSubject) localStorage.setItem('human_os_selected_subject_v1', ensureString(jsonData.selectedSubject));
     if (jsonData.meals) localStorage.setItem(STORAGE_KEYS.MEALS, ensureString(jsonData.meals));
     if (jsonData.dailyLogs) localStorage.setItem(STORAGE_KEYS.DAILY_LOGS, ensureString(jsonData.dailyLogs));
-    if (jsonData.supplementarySlots) localStorage.setItem(STORAGE_KEYS.SUPPLEMENTARY_SLOTS, ensureString(jsonData.supplementarySlots));
+    if (jsonData.supplementarySlots) {
+      const parsedSlots = safeParse(ensureString(jsonData.supplementarySlots), []);
+      const normalizedSlots = Array.isArray(parsedSlots) ? parsedSlots.map(slot => ({
+        ...slot,
+        detailItem: typeof slot.detailItem === 'string' ? slot.detailItem : '',
+        rekeepCount: Number.isFinite(Number(slot.rekeepCount)) && Number(slot.rekeepCount) >= 1 ? Number(slot.rekeepCount) : 1
+      })) : [];
+      localStorage.setItem(STORAGE_KEYS.SUPPLEMENTARY_SLOTS, JSON.stringify(normalizedSlots));
+    }
     if (jsonData.theme) localStorage.setItem('dairy_theme', ensureString(jsonData.theme));
     
     if (jsonData.profile) {
@@ -1135,8 +1157,14 @@ export const storage = {
   getSupplementarySlots() {
     const raw = localStorage.getItem(STORAGE_KEYS.SUPPLEMENTARY_SLOTS);
     const slots = safeParse(raw, []);
+    if (!Array.isArray(slots)) return [];
+    const normalized = slots.map(s => ({
+      ...s,
+      detailItem: typeof s.detailItem === 'string' ? s.detailItem : '',
+      rekeepCount: Number.isFinite(Number(s.rekeepCount)) && Number(s.rekeepCount) >= 1 ? Number(s.rekeepCount) : 1
+    }));
     // 과거 날짜순(오래된 등록일순 오름차순: 과거 날짜의 문제가 가장 먼저 보이도록 정렬)
-    return slots.sort((a, b) => {
+    return normalized.sort((a, b) => {
       const timeA = a.createdAt ? new Date(a.createdAt).getTime() : (a.date ? new Date(a.date).getTime() : 0);
       const timeB = b.createdAt ? new Date(b.createdAt).getTime() : (b.date ? new Date(b.date).getTime() : 0);
       if (timeA && timeB && timeA !== timeB) return timeA - timeB;
@@ -1146,7 +1174,7 @@ export const storage = {
     });
   },
 
-  addSupplementarySlot({ title, subject = '', memo = '' }) {
+  addSupplementarySlot({ title, subject = '', memo = '', detailItem = '' }) {
     if (!title || !title.trim()) return null;
     const slots = this.getSupplementarySlots();
     const now = new Date();
@@ -1176,11 +1204,28 @@ export const storage = {
       }
     }
 
+    const finalSubject = resolvedSubject || '기타';
+    const normalizeTitle = (t) => String(t || '').replace(/[\s-]/g, '').toLowerCase();
+    const normNewTitle = normalizeTitle(title);
+
+    // 동일 과목 & 정규화 제목이 일치하는 기존 완료(isCompleted: true) 이력 확인 (재킵 감지)
+    const matchingExisting = slots.filter(
+      s => (s.subject || '').trim() === finalSubject && normalizeTitle(s.title) === normNewTitle
+    );
+    const completedMatches = matchingExisting.filter(s => s.isCompleted);
+    let rekeepCount = 1;
+    if (completedMatches.length > 0) {
+      const maxPrevCount = matchingExisting.reduce((max, s) => Math.max(max, Number(s.rekeepCount) || 1), 1);
+      rekeepCount = Math.max(maxPrevCount, completedMatches.length) + 1;
+    }
+
     const newSlot = {
       id: `slot_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
       title: title.trim(),
-      subject: resolvedSubject || '기타',
+      detailItem: (detailItem || '').trim(),
+      subject: finalSubject,
       memo: (memo || '').trim(),
+      rekeepCount,
       date: dateStr,
       isCompleted: false,
       completedAt: null,
@@ -1405,7 +1450,7 @@ export const storage = {
   },
 
   // --- Detailed Study Sessions & Time Waste Analysis ---
-  logStudySession(dateStr, type, startTimeStr, endTimeStr, durationMins, subject = null, activityType = null, endReason = null, isCircuitBreaker = false) {
+  logStudySession(dateStr, type, startTimeStr, endTimeStr, durationMins, subject = null, activityType = null, endReason = null, isCircuitBreaker = false, extraFields = null) {
     if (!dateStr) {
       const d = new Date();
       dateStr = new Date(d.getTime() - (d.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
@@ -1450,7 +1495,8 @@ export const storage = {
       subject: resolvedSubject || '기타',
       activityType: resolvedActivityType,
       endReason: resolvedEndReason,
-      ...(isCircuitBreaker ? { isCircuitBreaker: true } : {})
+      ...(isCircuitBreaker ? { isCircuitBreaker: true } : {}),
+      ...(extraFields && typeof extraFields === 'object' ? extraFields : {})
     };
 
     data[dateStr].push(newSession);
@@ -2030,7 +2076,7 @@ export const storage = {
     this._dispatchSync();
   },
 
-  completeReview(lectureId, reviewId, achievement = 'mid') {
+  completeReview(lectureId, reviewId, achievement = 'mid', markedOnly = false) {
     const lectures = this.getLectures();
     let found = false;
     let score14Result = null;
@@ -2045,7 +2091,7 @@ export const storage = {
             rev.isCompleted = true;
             rev.isSkipped = false;
             rev.skippedAt = null;
-            rev.markedOnly = false;
+            rev.markedOnly = Boolean(markedOnly);
             rev.completedAt = now.toISOString();
             rev.completedDate = actualCompletedDate;
             rev.scheduledDate = rev.targetDate;

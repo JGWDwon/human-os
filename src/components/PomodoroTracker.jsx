@@ -229,7 +229,33 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   // Supplementary Slots (막힌 문제 킵)
   const [supplementarySlots, setSupplementarySlots] = useState(() => storage.getSupplementarySlots());
   const [quickSlotTitle, setQuickSlotTitle] = useState('');
+  const [quickSlotDetail, setQuickSlotDetail] = useState('');
+  const [quickSlotMemo, setQuickSlotMemo] = useState('');
+  const [rekeepToast, setRekeepToast] = useState(null);
   const [showWarmupModal, setShowWarmupModal] = useState(false);
+
+  // [수정 사항 1] 셈회 1일차 복습 2h 컷 백그라운드 카운트 알림 상태
+  const [semhoeAlertToast, setSemhoeAlertToast] = useState(null);
+
+  // [수정 사항 2] 일시정지(pause) 3분기 모달 & 15·20분 회복 타이머 상태
+  const [showPauseReasonModal, setShowPauseReasonModal] = useState(false);
+  const [pauseModalStep, setPauseModalStep] = useState('select'); // 'select' | 'boredom' | 'fatigue'
+  const [restTimerState, setRestTimerState] = useState(() => {
+    try {
+      const saved = localStorage.getItem('human_os_rest_timer_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.isRunning && parsed.restEndTimestamp) {
+          const remainingSecs = Math.max(0, Math.ceil((parsed.restEndTimestamp - Date.now()) / 1000));
+          return { ...parsed, remainingSecs };
+        }
+      }
+    } catch (e) {}
+    return { isRunning: false, restEndTimestamp: null, restTimerMins: 15, remainingSecs: 0 };
+  });
+  const [isRestAlarmFlashing, setIsRestAlarmFlashing] = useState(false);
+  const [showRestCompleteModal, setShowRestCompleteModal] = useState(false);
+  const pauseReasonRef = useRef({ pauseReason: null, restTimerMins: null });
 
   useEffect(() => {
     const handleSlotsUpdated = () => {
@@ -246,12 +272,19 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
 
     const currentSub = selectedSubject || timerState.currentSubject || selectedSubjectRef.current || localStorage.getItem('human_os_selected_subject_v1') || (storage.getSubjects()[0] || '기타');
 
-    storage.addSupplementarySlot({
+    const created = storage.addSupplementarySlot({
       title: trimmed,
+      detailItem: quickSlotDetail.trim(),
       subject: currentSub,
-      memo: ''
+      memo: quickSlotMemo.trim()
     });
+    if (created && created.rekeepCount >= 2) {
+      setRekeepToast(`🔁 재킵(${created.rekeepCount}회차) — 과정 이해 중단! 와꾸 1분 선암기 전환`);
+      setTimeout(() => setRekeepToast(null), 5000);
+    }
     setQuickSlotTitle('');
+    setQuickSlotDetail('');
+    setQuickSlotMemo('');
   };
 
   const handleQuickToggleSlot = (slotId) => {
@@ -973,15 +1006,22 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     const actualToday = getTodayStr();
     const timeStr = now.toTimeString().split(' ')[0].substring(0, 5);
 
-    // If resuming from pause, log pause duration
+    // If resuming from pause, log pause duration with pauseReason & restTimerMins
     if (timerState.isPaused && pauseStartTsRef.current) {
       const pauseSecs = Math.round((Date.now() - pauseStartTsRef.current) / 1000);
       const pauseMins = Math.max(1, Math.round(pauseSecs / 60));
       const pauseStartStr = new Date(pauseStartTsRef.current).toTimeString().split(' ')[0].substring(0, 5);
       const sessionSubject = timerState.currentSubject || targetSubject || selectedSubjectRef.current || selectedSubject || localStorage.getItem('human_os_selected_subject_v1') || (storage.getSubjects()[0] || '');
       const sessionActivityType = timerState.currentActivityType || (activeTimerMode === 'lecture' ? 'lecture' : 'review');
-      storage.logStudySession(actualToday, 'pause', pauseStartStr, timeStr, pauseMins, sessionSubject, sessionActivityType);
+      const reasonMeta = {};
+      const resolvedPauseReason = pauseReasonRef.current?.pauseReason || timerState.pauseReason;
+      const resolvedRestMins = pauseReasonRef.current?.restTimerMins ?? timerState.restTimerMins;
+      if (resolvedPauseReason) reasonMeta.pauseReason = resolvedPauseReason;
+      if (resolvedRestMins !== null && resolvedRestMins !== undefined) reasonMeta.restTimerMins = resolvedRestMins;
+
+      storage.logStudySession(actualToday, 'pause', pauseStartStr, timeStr, pauseMins, sessionSubject, sessionActivityType, 'pause', false, reasonMeta);
       pauseStartTsRef.current = null;
+      pauseReasonRef.current = { pauseReason: null, restTimerMins: null };
     }
 
     sessionStartTsRef.current = Date.now();
@@ -1149,9 +1189,168 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     localStorage.setItem('human_os_timer_state_v1', JSON.stringify(nextState));
   };
 
-  const pauseTimer = () => {
+  // [수정 사항 1] 오늘 날짜 기준 셈회 복습 누적 시간 & 세법학 강의 수행 여부 계산
+  const semhoeReviewStatus = useMemo(() => {
+    const actualToday = getTodayStr();
+    const todayPomo = storage.getPomodoroByDate(actualToday);
+    const timestamps = Array.isArray(todayPomo?.timestamps) ? todayPomo.timestamps : [];
+    const sessions = storage.getDailySessions ? storage.getDailySessions(actualToday) : [];
+
+    let semhoeMins = 0;
+    timestamps.forEach(ts => {
+      if (typeof ts === 'object' && ts.subject === '셈회' && (ts.activityType || 'review') === 'review') {
+        semhoeMins += Number(ts.minutes || 25);
+      }
+    });
+    if (timestamps.length === 0 && Array.isArray(sessions)) {
+      sessions.forEach(s => {
+        if (s.type === 'focus' && s.subject === '셈회' && (s.activityType || 'review') === 'review') {
+          semhoeMins += Number(s.durationMins || 0);
+        }
+      });
+    }
+
+    const hasTaxLawLectureInPomo = timestamps.some(
+      ts => typeof ts === 'object' && ts.subject === '세법학' && ts.activityType === 'lecture'
+    );
+    const hasTaxLawLectureInSess = Array.isArray(sessions) && sessions.some(
+      s => s.subject === '세법학' && s.activityType === 'lecture'
+    );
+    const hasTodayTaxLawLecture = hasTaxLawLectureInPomo || hasTaxLawLectureInSess;
+
+    return { semhoeMins, hasTodayTaxLawLecture, actualToday };
+  }, [todayData, timerState.isRunning]);
+
+  // 90분 / 120분 도달 1일 1회 잠금 알림 트리거
+  useEffect(() => {
+    const { semhoeMins, hasTodayTaxLawLecture, actualToday } = semhoeReviewStatus;
+    if (hasTodayTaxLawLecture) return; // 세법학 강의 수행 시 완전 억제
+
+    const alertKey = `humanos_alert_${actualToday}`;
+    let alertState = { fired90: false, fired120: false };
+    try {
+      const saved = localStorage.getItem(alertKey);
+      if (saved) alertState = { ...alertState, ...JSON.parse(saved) };
+    } catch (e) {}
+
+    let changed = false;
+    if (semhoeMins >= 90 && !alertState.fired90) {
+      alertState.fired90 = true;
+      changed = true;
+    }
+
+    if (semhoeMins >= 120 && !alertState.fired120) {
+      alertState.fired120 = true;
+      changed = true;
+      playSound('complete');
+      setSemhoeAlertToast('셈회 2h 도달 — 남은 건 4·7·14·30으로 넘기고 세법학 강의 시작 권장');
+      setTimeout(() => setSemhoeAlertToast(null), 8000);
+    }
+
+    if (changed) {
+      try {
+        localStorage.setItem(alertKey, JSON.stringify(alertState));
+      } catch (e) {}
+    }
+  }, [semhoeReviewStatus]);
+
+  // Web Audio API 회복 기상 비프음
+  const playRestAlarmBeep = () => {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = globalAudioCtx || new AudioCtx();
+      globalAudioCtx = ctx;
+      if (ctx.state === 'suspended') ctx.resume();
+
+      [0, 0.35, 0.7, 1.05].forEach(offset => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(880, ctx.currentTime + offset);
+        gain.gain.setValueAtTime(0.35, ctx.currentTime + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + offset + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + offset);
+        osc.stop(ctx.currentTime + offset + 0.3);
+      });
+    } catch (e) {}
+  };
+
+  // [수정 사항 2] 15·20분 회복 타이머 (startTimestamp/restEndTimestamp 대비 경과 시간 계산으로 새로고침/백그라운드 밀림 방지)
+  useEffect(() => {
+    if (!restTimerState.isRunning || !restTimerState.restEndTimestamp) return;
+
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((restTimerState.restEndTimestamp - Date.now()) / 1000));
+      if (remaining <= 0) {
+        localStorage.removeItem('human_os_rest_timer_v1');
+        setRestTimerState(prev => ({ ...prev, isRunning: false, restEndTimestamp: null, remainingSecs: 0 }));
+        setIsRestAlarmFlashing(true);
+        setShowRestCompleteModal(true);
+        playRestAlarmBeep();
+
+        if ('Notification' in window && Notification.permission === 'granted') {
+          try {
+            new Notification('성장의 숲 🛌 회복 타이머 종료!', {
+              body: `${restTimerState.restTimerMins}분 눈 감기 회복이 끝났습니다. 자리로 돌아와 집중을 재개하세요!`
+            });
+          } catch (e) {}
+        }
+      } else {
+        setRestTimerState(prev => ({ ...prev, remainingSecs: remaining }));
+      }
+    };
+
+    tick();
+    const timerId = setInterval(tick, 1000);
+    return () => clearInterval(timerId);
+  }, [restTimerState.isRunning, restTimerState.restEndTimestamp]);
+
+  const handleOpenPauseModal = () => {
+    setPauseModalStep('select');
+    setShowPauseReasonModal(true);
+  };
+
+  // 선택지 1: 지루함 / 딴짓 충동 -> 안내 확인 후 바로 재개 + pauseReason 기록
+  const handleConfirmBoredomResume = () => {
     playSound('click');
-    
+    const now = new Date();
+    const actualToday = getTodayStr();
+    const nowStr = now.toTimeString().split(' ')[0].substring(0, 5);
+    const sessionSubject = timerState.currentSubject || selectedSubjectRef.current || selectedSubject || localStorage.getItem('human_os_selected_subject_v1') || (storage.getSubjects()[0] || '');
+    const sessionActivityType = timerState.currentActivityType || (activeTimerMode === 'lecture' ? 'lecture' : 'review');
+    storage.logStudySession(actualToday, 'pause', nowStr, nowStr, 1, sessionSubject, sessionActivityType, 'pause', false, {
+      pauseReason: 'boredom_mode_switch'
+    });
+    setShowPauseReasonModal(false);
+    setPauseModalStep('select');
+  };
+
+  // 선택지 2: 진짜 피곤함 / 뇌 과열 -> 15분 또는 20분 회복 알람 시작 + pause 진입
+  const handleStartFatigueRest = (mins) => {
+    const restEndTimestamp = Date.now() + mins * 60 * 1000;
+    const nextRest = {
+      isRunning: true,
+      restEndTimestamp,
+      restTimerMins: mins,
+      remainingSecs: mins * 60
+    };
+    localStorage.setItem('human_os_rest_timer_v1', JSON.stringify(nextRest));
+    setRestTimerState(nextRest);
+    setShowPauseReasonModal(false);
+    setPauseModalStep('select');
+    pauseTimer('fatigue_rest', mins);
+  };
+
+  // 선택지 3 & 공통 실제 pause 실행
+  const pauseTimer = (reason = 'urgent', restMins = null) => {
+    playSound('click');
+    setShowPauseReasonModal(false);
+    setPauseModalStep('select');
+    pauseReasonRef.current = { pauseReason: reason, restTimerMins: restMins };
+
     const now = new Date();
     const actualToday = getTodayStr();
     const nowStr = now.toTimeString().split(' ')[0].substring(0, 5);
@@ -1171,6 +1370,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       ...timerState,
       isRunning: false,
       isPaused: true,
+      pauseReason: reason,
+      restTimerMins: restMins,
       currentSubject: timerState.currentSubject || selectedSubjectRef.current
     };
     setTimerState(nextState);
@@ -2175,7 +2376,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                 </button>
               ) : (
                 <button
-                  onClick={pauseTimer}
+                  onClick={handleOpenPauseModal}
                   className="btn btn-secondary"
                   style={{ padding: '0.65rem 1.5rem', fontSize: '1rem', background: '#f59e0b', color: '#000', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
                 >
@@ -2202,6 +2403,67 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                 <RotateCcw size={18} />
               </button>
             </div>
+
+            {/* [수정 사항 1] 셈회 복습 90분 경과 은은한 경고 배지 (세법학 강의 수행 시 비활성화) */}
+            {!semhoeReviewStatus.hasTodayTaxLawLecture && semhoeReviewStatus.semhoeMins >= 90 && (
+              <div style={{
+                marginTop: '0.75rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                padding: '0.32rem 0.75rem',
+                borderRadius: '8px',
+                background: 'rgba(245, 158, 11, 0.12)',
+                border: '1px solid rgba(245, 158, 11, 0.32)',
+                color: '#fcd34d',
+                fontSize: '0.76rem',
+                fontWeight: 'bold'
+              }}>
+                <span>⏱️ 셈회 복습 90분 경과 — 마무리 단계</span>
+                <span style={{ opacity: 0.75, fontWeight: 'normal' }}>(누적 {semhoeReviewStatus.semhoeMins}분)</span>
+              </div>
+            )}
+
+            {/* [수정 사항 2] 15·20분 회복 타이머 실행 중 위젯 */}
+            {restTimerState.isRunning && (
+              <div style={{
+                marginTop: '0.75rem',
+                padding: '0.6rem 0.9rem',
+                borderRadius: '10px',
+                background: 'rgba(56, 189, 248, 0.14)',
+                border: '1.5px solid rgba(56, 189, 248, 0.45)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+                flexWrap: 'wrap'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: '#bae6fd', fontSize: '0.82rem', fontWeight: 'bold' }}>
+                  <span>🛌 뇌 과열 회복 중 ({restTimerState.restTimerMins}분 알람)</span>
+                  <span style={{ fontFamily: 'monospace', fontSize: '0.98rem', color: '#38bdf8', background: 'rgba(0,0,0,0.35)', padding: '0.15rem 0.5rem', borderRadius: '6px' }}>
+                    {formatTimeDisplay(restTimerState.remainingSecs)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    localStorage.removeItem('human_os_rest_timer_v1');
+                    setRestTimerState({ isRunning: false, restEndTimestamp: null, restTimerMins: 15, remainingSecs: 0 });
+                  }}
+                  style={{
+                    background: 'rgba(255,255,255,0.1)',
+                    border: '1px solid rgba(255,255,255,0.2)',
+                    borderRadius: '6px',
+                    color: '#e2e8f0',
+                    fontSize: '0.72rem',
+                    padding: '0.25rem 0.6rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  회복 타이머 종료
+                </button>
+              </div>
+            )}
           </>
         ) : (
           /* ========================================================= */
@@ -2587,45 +2849,84 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
             </div>
           )}
 
-          {/* Quick Input Bar */}
-          <form onSubmit={handleQuickAddSlot} style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.65rem' }}>
-            <input
-              type="text"
-              placeholder={selectedSubject ? `막힌 문제 킵 (예: ${selectedSubject}12장05번)` : '막힌 문제 킵 (예: 셈회12장05번)'}
-              value={quickSlotTitle}
-              onChange={(e) => setQuickSlotTitle(e.target.value)}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                padding: '0.4rem 0.7rem',
-                borderRadius: '6px',
-                background: 'rgba(0,0,0,0.4)',
-                border: '1px solid rgba(245, 158, 11, 0.35)',
-                color: '#fff',
-                fontSize: '0.82rem',
-                outline: 'none'
-              }}
-            />
+          {/* Quick Input Bar (문제 번호 + 개별 자료명 + 1줄 트리거) */}
+          <form onSubmit={handleQuickAddSlot} style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginBottom: '0.65rem' }}>
+            <div style={{ display: 'flex', gap: '0.4rem' }}>
+              <input
+                type="text"
+                placeholder={selectedSubject ? `문제 번호 (예: 소득-1장04)` : '문제 번호 (예: 소득-1장04)'}
+                value={quickSlotTitle}
+                onChange={(e) => setQuickSlotTitle(e.target.value)}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '0.4rem 0.7rem',
+                  borderRadius: '6px',
+                  background: 'rgba(0,0,0,0.4)',
+                  border: '1px solid rgba(245, 158, 11, 0.35)',
+                  color: '#fff',
+                  fontSize: '0.82rem',
+                  outline: 'none'
+                }}
+              />
+              <input
+                type="text"
+                placeholder="막힌 개별 자료명 (선택, 예: 자료② 내국법인 배당)"
+                value={quickSlotDetail}
+                onChange={(e) => setQuickSlotDetail(e.target.value)}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '0.4rem 0.7rem',
+                  borderRadius: '6px',
+                  background: 'rgba(0,0,0,0.4)',
+                  border: '1px solid rgba(245, 158, 11, 0.22)',
+                  color: '#fff',
+                  fontSize: '0.78rem',
+                  outline: 'none'
+                }}
+              />
+            </div>
 
-            <button
-              type="submit"
-              className="btn btn-primary"
-              style={{
-                padding: '0.4rem 0.9rem',
-                fontSize: '0.8rem',
-                fontWeight: 'bold',
-                background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
-                color: '#000',
-                border: 'none',
-                borderRadius: '6px',
-                whiteSpace: 'nowrap',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.2rem'
-              }}
-            >
-              <Plus size={15} /> 킵
-            </button>
+            <div style={{ display: 'flex', gap: '0.4rem' }}>
+              <input
+                type="text"
+                placeholder="틀린 이유 1줄 트리거 (예: 무조건 분리과세 → 종소세 제외)"
+                value={quickSlotMemo}
+                onChange={(e) => setQuickSlotMemo(e.target.value)}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '0.36rem 0.7rem',
+                  borderRadius: '6px',
+                  background: 'rgba(0,0,0,0.35)',
+                  border: '1px solid rgba(255, 255, 255, 0.14)',
+                  color: '#e2e8f0',
+                  fontSize: '0.76rem',
+                  outline: 'none'
+                }}
+              />
+
+              <button
+                type="submit"
+                className="btn btn-primary"
+                style={{
+                  padding: '0.4rem 0.9rem',
+                  fontSize: '0.8rem',
+                  fontWeight: 'bold',
+                  background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                  color: '#000',
+                  border: 'none',
+                  borderRadius: '6px',
+                  whiteSpace: 'nowrap',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.2rem'
+                }}
+              >
+                <Plus size={15} /> 킵
+              </button>
+            </div>
           </form>
 
           {/* Quick Pending Slots List */}
@@ -2688,6 +2989,34 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                       }}>
                         {slot.title}
                       </span>
+
+                      {slot.detailItem && (
+                        <span style={{
+                          fontSize: '0.68rem',
+                          color: '#93c5fd',
+                          background: 'rgba(59, 130, 246, 0.12)',
+                          padding: '0.05rem 0.35rem',
+                          borderRadius: '3px',
+                          whiteSpace: 'nowrap'
+                        }}>
+                          {slot.detailItem}
+                        </span>
+                      )}
+
+                      {Number(slot.rekeepCount) >= 2 && (
+                        <span style={{
+                          fontSize: '0.64rem',
+                          color: '#fca5a5',
+                          background: 'rgba(239, 68, 68, 0.2)',
+                          border: '1px solid rgba(239, 68, 68, 0.45)',
+                          padding: '0.05rem 0.35rem',
+                          borderRadius: '4px',
+                          fontWeight: 'bold',
+                          whiteSpace: 'nowrap'
+                        }}>
+                          🔁 재킵({slot.rekeepCount}회차) — 과정 이해 중단! 와꾸 1분 선암기 전환
+                        </span>
+                      )}
 
                       {slot.date && (
                         <span style={{
@@ -3746,6 +4075,325 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* [수정 사항 2] 일시정지(pause) 3분기 모달 */}
+      {showPauseReasonModal && (
+        <div
+          onClick={() => setShowPauseReasonModal(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.78)',
+            backdropFilter: 'blur(6px)',
+            WebkitBackdropFilter: 'blur(6px)',
+            zIndex: 10012,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="glass-panel"
+            style={{
+              width: '100%',
+              maxWidth: '460px',
+              background: 'linear-gradient(145deg, rgba(15, 23, 42, 0.98) 0%, rgba(30, 41, 59, 0.98) 100%)',
+              border: '1.5px solid rgba(245, 158, 11, 0.45)',
+              borderRadius: '16px',
+              padding: '1.35rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.9rem'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', color: '#fbbf24', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <Pause size={18} /> 일시정지 사유 선택
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowPauseReasonModal(false)}
+                style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {pauseModalStep === 'select' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setPauseModalStep('boredom')}
+                  style={{
+                    textAlign: 'left',
+                    padding: '0.8rem 0.95rem',
+                    borderRadius: '10px',
+                    background: 'rgba(59, 130, 246, 0.14)',
+                    border: '1px solid rgba(59, 130, 246, 0.4)',
+                    color: '#e2e8f0',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <div style={{ fontWeight: 'bold', fontSize: '0.9rem', color: '#93c5fd' }}>
+                    1. 지루함 / 딴짓 충동 (같은 과목 내 모드 전환)
+                  </div>
+                  <div style={{ fontSize: '0.74rem', color: '#94a3b8', marginTop: '0.2rem' }}>
+                    과목을 바꾸지 않고 손·눈 모드만 전환해서 돌파
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPauseModalStep('fatigue')}
+                  style={{
+                    textAlign: 'left',
+                    padding: '0.8rem 0.95rem',
+                    borderRadius: '10px',
+                    background: 'rgba(139, 92, 246, 0.14)',
+                    border: '1px solid rgba(139, 92, 246, 0.4)',
+                    color: '#e2e8f0',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <div style={{ fontWeight: 'bold', fontSize: '0.9rem', color: '#c4b5fd' }}>
+                    2. 진짜 피곤함 / 뇌 과열 (15~20분 누워 눈 감기)
+                  </div>
+                  <div style={{ fontSize: '0.74rem', color: '#94a3b8', marginTop: '0.2rem' }}>
+                    허리 보호 + 회복 알람 타이머 시작
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => pauseTimer('urgent')}
+                  style={{
+                    textAlign: 'left',
+                    padding: '0.8rem 0.95rem',
+                    borderRadius: '10px',
+                    background: 'rgba(100, 116, 139, 0.18)',
+                    border: '1px solid rgba(148, 163, 184, 0.35)',
+                    color: '#e2e8f0',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <div style={{ fontWeight: 'bold', fontSize: '0.9rem', color: '#cbd5e1' }}>
+                    3. 급한 일 (진짜 pause)
+                  </div>
+                  <div style={{ fontSize: '0.74rem', color: '#94a3b8', marginTop: '0.2rem' }}>
+                    즉시 기본 일시정지 상태로 전환
+                  </div>
+                </button>
+              </div>
+            )}
+
+            {pauseModalStep === 'boredom' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                <div style={{
+                  padding: '0.9rem',
+                  borderRadius: '10px',
+                  background: 'rgba(59, 130, 246, 0.12)',
+                  border: '1px solid rgba(59, 130, 246, 0.35)',
+                  color: '#dbeafe',
+                  fontSize: '0.85rem',
+                  lineHeight: 1.55
+                }}>
+                  과목 바꾸지 말고 같은 과목 안에서 손·눈 모드만 전환하세요! (강의 중 지루하면 방금 본 예제 1개 직접 풀기 / 문제 풀다 막히면 해설지 와꾸 1분 베껴 쓰기)
+                </div>
+                <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    onClick={() => setPauseModalStep('select')}
+                    className="btn btn-secondary"
+                    style={{ fontSize: '0.82rem', padding: '0.45rem 0.85rem' }}
+                  >
+                    뒤로
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmBoredomResume}
+                    className="btn btn-primary"
+                    style={{ fontSize: '0.85rem', padding: '0.5rem 1rem', fontWeight: 'bold' }}
+                  >
+                    확인하고 바로 재개
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {pauseModalStep === 'fatigue' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                <div style={{
+                  padding: '0.9rem',
+                  borderRadius: '10px',
+                  background: 'rgba(139, 92, 246, 0.12)',
+                  border: '1px solid rgba(139, 92, 246, 0.35)',
+                  color: '#ede9fe',
+                  fontSize: '0.85rem',
+                  lineHeight: 1.55
+                }}>
+                  허리 보호를 위해 책상에 엎드리지 말고, 폰을 책상에 둔 채 알람을 맞추고 침대에 15~20분 누워 눈만 감거나 낮잠을 자세요.
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => handleStartFatigueRest(15)}
+                    style={{
+                      padding: '0.7rem',
+                      borderRadius: '8px',
+                      background: 'linear-gradient(135deg, #38bdf8, #0284c7)',
+                      border: 'none',
+                      color: '#fff',
+                      fontWeight: 'bold',
+                      fontSize: '0.88rem',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    🛌 15분 알람 시작
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleStartFatigueRest(20)}
+                    style={{
+                      padding: '0.7rem',
+                      borderRadius: '8px',
+                      background: 'linear-gradient(135deg, #8b5cf6, #6d28d9)',
+                      border: 'none',
+                      color: '#fff',
+                      fontWeight: 'bold',
+                      fontSize: '0.88rem',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    🛌 20분 알람 시작
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPauseModalStep('select')}
+                  className="btn btn-secondary"
+                  style={{ fontSize: '0.8rem', padding: '0.4rem' }}
+                >
+                  뒤로
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 회복 타이머 종료 기상 알람 모달 (시각적 점멸 동반) */}
+      {showRestCompleteModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: isRestAlarmFlashing ? 'rgba(56, 189, 248, 0.32)' : 'rgba(0, 0, 0, 0.8)',
+            zIndex: 10020,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+            animation: isRestAlarmFlashing ? 'pulse 0.8s infinite' : 'none'
+          }}
+        >
+          <div
+            className="glass-panel"
+            style={{
+              width: '100%',
+              maxWidth: '400px',
+              background: '#0f172a',
+              border: '2px solid #38bdf8',
+              borderRadius: '16px',
+              padding: '1.5rem',
+              textAlign: 'center',
+              boxShadow: '0 0 32px rgba(56, 189, 248, 0.5)'
+            }}
+          >
+            <div style={{ fontSize: '2.2rem', marginBottom: '0.5rem' }}>⏰</div>
+            <h3 style={{ margin: '0 0 0.5rem 0', color: '#38bdf8', fontSize: '1.15rem' }}>
+              회복 타이머 종료!
+            </h3>
+            <p style={{ margin: '0 0 1.25rem 0', color: '#e2e8f0', fontSize: '0.88rem', lineHeight: 1.5 }}>
+              {restTimerState.restTimerMins}분 휴식이 완료되었습니다. 이제 집중 타이머를 재개하세요!
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setIsRestAlarmFlashing(false);
+                setShowRestCompleteModal(false);
+              }}
+              className="btn btn-primary"
+              style={{ width: '100%', padding: '0.7rem', fontWeight: 'bold', fontSize: '0.95rem' }}
+            >
+              확인 (알람 끄기)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* [수정 사항 1] 셈회 120분 도달 토스트 알림 */}
+      {semhoeAlertToast && (
+        <div style={{
+          position: 'fixed',
+          top: '1.25rem',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          zIndex: 10018,
+          background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.96), rgba(217, 119, 6, 0.96))',
+          color: '#000',
+          fontWeight: 'bold',
+          fontSize: '0.86rem',
+          padding: '0.75rem 1.2rem',
+          borderRadius: '12px',
+          boxShadow: '0 12px 30px rgba(0,0,0,0.45)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.6rem',
+          maxWidth: '92vw'
+        }}>
+          <span>🔔 {semhoeAlertToast}</span>
+          <button
+            type="button"
+            onClick={() => setSemhoeAlertToast(null)}
+            style={{ background: 'rgba(0,0,0,0.2)', border: 'none', borderRadius: '6px', color: '#000', padding: '0.2rem 0.45rem', cursor: 'pointer', fontWeight: 'bold' }}
+          >
+            닫기
+          </button>
+        </div>
+      )}
+
+      {/* [수정 사항 4] 재킵(Re-keep) 경고 토스트 알림 */}
+      {rekeepToast && (
+        <div style={{
+          position: 'fixed',
+          bottom: '1.5rem',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          zIndex: 10018,
+          background: 'linear-gradient(135deg, rgba(220, 38, 38, 0.96), rgba(185, 28, 28, 0.96))',
+          color: '#fff',
+          fontWeight: 'bold',
+          fontSize: '0.84rem',
+          padding: '0.7rem 1.15rem',
+          borderRadius: '12px',
+          boxShadow: '0 12px 30px rgba(0,0,0,0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.6rem',
+          maxWidth: '92vw'
+        }}>
+          <span>{rekeepToast}</span>
+          <button
+            type="button"
+            onClick={() => setRekeepToast(null)}
+            style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: '6px', color: '#fff', padding: '0.2rem 0.45rem', cursor: 'pointer', fontWeight: 'bold' }}
+          >
+            확인
+          </button>
         </div>
       )}
     </div>

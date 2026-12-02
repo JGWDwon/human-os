@@ -20,13 +20,16 @@ export default function SupplementaryModal({ isOpen, onClose }) {
 
   // New slot form state
   const [titleInput, setTitleInput] = useState('');
+  const [detailItemInput, setDetailItemInput] = useState('');
   const [subjectInput, setSubjectInput] = useState('');
   const [memoInput, setMemoInput] = useState('');
   const [showMemoField, setShowMemoField] = useState(false);
+  const [rekeepToast, setRekeepToast] = useState(null);
 
   // Edit slot state
   const [editingSlotId, setEditingSlotId] = useState(null);
   const [editTitle, setEditTitle] = useState('');
+  const [editDetailItem, setEditDetailItem] = useState('');
   const [editSubject, setEditSubject] = useState('');
   const [editMemo, setEditMemo] = useState('');
 
@@ -76,13 +79,20 @@ export default function SupplementaryModal({ isOpen, onClose }) {
     const currentSelected = localStorage.getItem('human_os_selected_subject_v1');
     const finalSubject = subjectInput.trim() || currentSelected || (subjects[0] || '기타');
 
-    storage.addSupplementarySlot({
+    const created = storage.addSupplementarySlot({
       title: trimmedTitle,
+      detailItem: detailItemInput.trim(),
       subject: finalSubject,
       memo: memoInput.trim()
     });
 
+    if (created && created.rekeepCount >= 2) {
+      setRekeepToast(`🔁 재킵(${created.rekeepCount}회차) — 과정 이해 중단! 와꾸 1분 선암기 전환`);
+      setTimeout(() => setRekeepToast(null), 5000);
+    }
+
     setTitleInput('');
+    setDetailItemInput('');
     setMemoInput('');
     setShowMemoField(false);
   };
@@ -100,6 +110,7 @@ export default function SupplementaryModal({ isOpen, onClose }) {
   const handleStartEdit = (slot) => {
     setEditingSlotId(slot.id);
     setEditTitle(slot.title);
+    setEditDetailItem(slot.detailItem || '');
     setEditSubject(slot.subject);
     setEditMemo(slot.memo || '');
   };
@@ -111,6 +122,7 @@ export default function SupplementaryModal({ isOpen, onClose }) {
     }
     storage.updateSupplementarySlot(slotId, {
       title: editTitle.trim(),
+      detailItem: editDetailItem.trim(),
       subject: editSubject.trim() || '기타',
       memo: editMemo.trim()
     });
@@ -214,7 +226,7 @@ export default function SupplementaryModal({ isOpen, onClose }) {
             <div style={{ display: 'flex', gap: '0.45rem' }}>
               <input
                 type="text"
-                placeholder="막힌 문제 입력 (예: 셈회12장05번)"
+                placeholder="문제 번호 입력 (예: 소득-1장04)"
                 value={titleInput}
                 onChange={handleTitleChange}
                 style={{
@@ -273,59 +285,42 @@ export default function SupplementaryModal({ isOpen, onClose }) {
               </button>
             </div>
 
-            {/* Optional Memo Row */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              {!showMemoField ? (
-                <button
-                  type="button"
-                  onClick={() => setShowMemoField(true)}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--text-muted)',
-                    fontSize: '0.72rem',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.2rem',
-                    padding: 0
-                  }}
-                >
-                  <Plus size={12} /> 추가 메모 (어디서 막혔는지 기록)
-                </button>
-              ) : (
-                <div style={{ display: 'flex', gap: '0.4rem', width: '100%', alignItems: 'center' }}>
-                  <input
-                    type="text"
-                    placeholder="막힌 이유나 체크 포인트 메모 (예: 물음 2번 감가상각 누계액 계산 오류)"
-                    value={memoInput}
-                    onChange={(e) => setMemoInput(e.target.value)}
-                    style={{
-                      flex: 1,
-                      padding: '0.3rem 0.6rem',
-                      borderRadius: '6px',
-                      background: 'rgba(0,0,0,0.3)',
-                      border: '1px solid rgba(255,255,255,0.1)',
-                      color: '#fff',
-                      fontSize: '0.78rem',
-                      outline: 'none'
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => { setShowMemoField(false); setMemoInput(''); }}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: 'var(--text-muted)',
-                      fontSize: '0.72rem',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    취소
-                  </button>
-                </div>
-              )}
+            {/* Detail Item (막힌 개별 자료명) & Memo (틀린 이유 1줄 트리거) */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+              <input
+                type="text"
+                placeholder="막힌 개별 자료명 (선택, 예: 자료② 내국법인 배당)"
+                value={detailItemInput}
+                onChange={(e) => setDetailItemInput(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '0.36rem 0.65rem',
+                  borderRadius: '6px',
+                  background: 'rgba(0,0,0,0.35)',
+                  border: '1px solid rgba(59, 130, 246, 0.3)',
+                  color: '#fff',
+                  fontSize: '0.78rem',
+                  outline: 'none',
+                  boxSizing: 'border-box'
+                }}
+              />
+              <input
+                type="text"
+                placeholder="틀린 이유 1줄 트리거 (예: 무조건 분리과세 → 종소세 제외)"
+                value={memoInput}
+                onChange={(e) => setMemoInput(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '0.36rem 0.65rem',
+                  borderRadius: '6px',
+                  background: 'rgba(0,0,0,0.35)',
+                  border: '1px solid rgba(255,255,255,0.12)',
+                  color: '#fff',
+                  fontSize: '0.78rem',
+                  outline: 'none',
+                  boxSizing: 'border-box'
+                }}
+              />
             </div>
           </form>
         </div>
@@ -505,7 +500,22 @@ export default function SupplementaryModal({ isOpen, onClose }) {
 
                     <input
                       type="text"
-                      placeholder="메모 수정"
+                      placeholder="막힌 개별 자료명 (선택)"
+                      value={editDetailItem}
+                      onChange={(e) => setEditDetailItem(e.target.value)}
+                      style={{
+                        padding: '0.35rem 0.55rem',
+                        borderRadius: '6px',
+                        background: 'rgba(0,0,0,0.4)',
+                        border: '1px solid rgba(59, 130, 246, 0.3)',
+                        color: '#fff',
+                        fontSize: '0.78rem'
+                      }}
+                    />
+
+                    <input
+                      type="text"
+                      placeholder="틀린 이유 1줄 트리거 (예: 무조건 분리과세 → 종소세 제외)"
                       value={editMemo}
                       onChange={(e) => setEditMemo(e.target.value)}
                       style={{
@@ -606,6 +616,33 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                         }}>
                           {slot.title}
                         </span>
+
+                        {slot.detailItem && (
+                          <span style={{
+                            fontSize: '0.7rem',
+                            color: '#93c5fd',
+                            background: 'rgba(59, 130, 246, 0.14)',
+                            border: '1px solid rgba(59, 130, 246, 0.3)',
+                            padding: '0.06rem 0.4rem',
+                            borderRadius: '4px'
+                          }}>
+                            {slot.detailItem}
+                          </span>
+                        )}
+
+                        {Number(slot.rekeepCount) >= 2 && (
+                          <span style={{
+                            fontSize: '0.68rem',
+                            fontWeight: 'bold',
+                            color: '#fca5a5',
+                            background: 'rgba(239, 68, 68, 0.2)',
+                            border: '1px solid rgba(239, 68, 68, 0.45)',
+                            padding: '0.08rem 0.45rem',
+                            borderRadius: '4px'
+                          }}>
+                            🔁 재킵({slot.rekeepCount}회차) — 과정 이해 중단! 와꾸 1분 선암기 전환
+                          </span>
+                        )}
                       </div>
 
                       {/* Memo & Date Meta */}
@@ -686,6 +723,37 @@ export default function SupplementaryModal({ isOpen, onClose }) {
             닫기
           </button>
         </div>
+
+        {/* 재킵 경고 토스트 */}
+        {rekeepToast && (
+          <div style={{
+            position: 'fixed',
+            bottom: '1.5rem',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 10025,
+            background: 'linear-gradient(135deg, rgba(220, 38, 38, 0.96), rgba(185, 28, 28, 0.96))',
+            color: '#fff',
+            fontWeight: 'bold',
+            fontSize: '0.84rem',
+            padding: '0.7rem 1.15rem',
+            borderRadius: '12px',
+            boxShadow: '0 12px 30px rgba(0,0,0,0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.6rem',
+            maxWidth: '92vw'
+          }}>
+            <span>{rekeepToast}</span>
+            <button
+              type="button"
+              onClick={() => setRekeepToast(null)}
+              style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: '6px', color: '#fff', padding: '0.2rem 0.45rem', cursor: 'pointer', fontWeight: 'bold' }}
+            >
+              확인
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
