@@ -2243,11 +2243,11 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               </p>
             )}
 
-            {/* Optional Meal Menu Input Field */}
-            <div style={{ maxWidth: '320px', margin: '0 auto 1rem auto', width: '100%' }}>
+            {/* Optional Meal Menu Input Field + Quick Presets */}
+            <div style={{ maxWidth: '360px', margin: '0 auto 1rem auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
               <input
                 type="text"
-                placeholder="식사 메뉴 (선택, 예: 키토김밥, 계란2개)"
+                placeholder="식사 메뉴 (직접 입력 또는 아래 빠른 선택)"
                 value={mealMenuInput}
                 onChange={(e) => setMealMenuInput(e.target.value)}
                 style={{
@@ -2263,6 +2263,34 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   boxSizing: 'border-box'
                 }}
               />
+              <div style={{ display: 'flex', justifyContent: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                {[
+                  { label: '🐔 닭가슴살,계란찜,아몬드', value: '닭가슴살,계란찜,아몬드' },
+                  { label: '🍝 닭가슴살,알리오올리오', value: '닭가슴살,알리오올리오' }
+                ].map((preset) => {
+                  const isSelected = mealMenuInput === preset.value;
+                  return (
+                    <button
+                      key={preset.value}
+                      type="button"
+                      onClick={() => setMealMenuInput(isSelected ? '' : preset.value)}
+                      style={{
+                        fontSize: '0.74rem',
+                        padding: '0.28rem 0.6rem',
+                        borderRadius: '6px',
+                        border: isSelected ? '1.5px solid #fb923c' : '1px solid rgba(249, 115, 22, 0.3)',
+                        background: isSelected ? 'rgba(249, 115, 22, 0.25)' : 'rgba(255, 255, 255, 0.04)',
+                        color: isSelected ? '#fed7aa' : '#cbd5e1',
+                        fontWeight: isSelected ? 'bold' : 'normal',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Meal Control Buttons */}
