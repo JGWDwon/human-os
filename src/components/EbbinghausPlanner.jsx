@@ -138,6 +138,10 @@ export default function EbbinghausPlanner({ onClose }) {
   const [reviewViewMode, setReviewViewMode] = useState('subject'); // 'subject' (과목별 모아보기) | 'cycle' (일차별 순)
   const [subjectFilter, setSubjectFilter] = useState('all'); // 'all' | 과목명
 
+  // 등록된 전체 강의 트랙 관리 필터 & 정렬 상태
+  const [trackSubjectFilter, setTrackSubjectFilter] = useState('all');
+  const [trackSortMode, setTrackSortMode] = useState('date'); // 'date' (등록일순 11.1→11.2→11.3) | 'subject' (과목별 묶음)
+
   const refreshData = () => {
     setLectures(storage.getLectures());
     setVacations(storage.getVacations());
@@ -1673,61 +1677,198 @@ export default function EbbinghausPlanner({ onClose }) {
         </button>
 
         {showLectureList && (
-          <div style={{ padding: '0 1rem 1rem 1rem', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
+          <div style={{ padding: '0.75rem 1rem 1rem 1rem', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
             {lectures.length === 0 ? (
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', margin: '0.75rem 0 0 0' }}>아직 등록된 강의가 없습니다.</p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', marginTop: '0.75rem' }}>
-                {lectures.map(lec => {
-                  const completedCount = lec.reviews.filter(r => r.isCompleted).length;
-                  const isAllDone = completedCount === 5;
-                  
-                  return (
-                    <div key={lec.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.03)', padding: '0.6rem 0.85rem', borderRadius: '6px' }}>
-                      <div>
-                        <div style={{ fontSize: '0.88rem', fontWeight: 'bold', color: isAllDone ? 'var(--text-muted)' : 'var(--text-primary)', textDecoration: isAllDone ? 'line-through' : 'none' }}>
-                          [{lec.subject}] {lec.title}
-                        </div>
-                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.1rem' }}>
-                          시작일: {lec.dateAdded} | 복습 진행률: {completedCount}/5
-                        </div>
-                        <div style={{ display: 'flex', gap: '0.3rem', marginTop: '0.35rem', flexWrap: 'wrap' }}>
-                          {lec.reviews.map(rev => {
-                            const badge = getDayOffsetBadgeStyle(rev.dayOffset);
-                            return (
-                              <span 
-                                key={rev.id}
-                                style={{
-                                  fontSize: '0.64rem',
-                                  padding: '0.06rem 0.35rem',
-                                  borderRadius: '3px',
-                                  background: rev.isCompleted ? 'rgba(16, 185, 129, 0.15)' : badge.bg,
-                                  border: `1px solid ${rev.isCompleted ? 'rgba(16, 185, 129, 0.4)' : badge.border}`,
-                                  color: rev.isCompleted ? '#34d399' : badge.color,
-                                  fontWeight: rev.isCompleted ? 'normal' : 'bold',
-                                  opacity: rev.isCompleted ? 0.75 : 1
-                                }}
-                                title={`${badge.label}: 예정 ${rev.targetDate}${rev.isCompleted ? (rev.isDelayed ? ` (${rev.completedDate}에 ${rev.delayedDays}일 지연 완료)` : ` (${rev.completedDate || rev.targetDate} 완료)`) : ' (미완료)'}`}
-                              >
-                                {badge.label} {rev.isCompleted ? '✓' : ''}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      </div>
-                      <button 
-                        onClick={() => handleDeleteLecture(lec.id)}
-                        className="btn btn-secondary"
-                        style={{ padding: '0.3rem', color: '#ef4444', background: 'rgba(239, 68, 68, 0.1)' }}
-                        title="강의 및 복습 삭제"
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', margin: 0 }}>아직 등록된 강의가 없습니다.</p>
+            ) : (() => {
+              const allTrackSubjects = Array.from(new Set([
+                ...registeredSubjects,
+                ...lectures.map(l => l.subject || '기타')
+              ]));
+
+              // 1. 과목 필터링
+              const filteredTracks = trackSubjectFilter === 'all'
+                ? [...lectures]
+                : lectures.filter(l => (l.subject || '기타') === trackSubjectFilter);
+
+              // 2. 등록일 오름차순 (11.1 -> 11.2 -> 11.3), 과목별 보기 시 과목 순서 먼저 정렬 후 등록일 오름차순
+              filteredTracks.sort((a, b) => {
+                if (trackSortMode === 'subject' && (a.subject || '기타') !== (b.subject || '기타')) {
+                  const idxA = allTrackSubjects.indexOf(a.subject || '기타');
+                  const idxB = allTrackSubjects.indexOf(b.subject || '기타');
+                  if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+                  return (a.subject || '기타').localeCompare(b.subject || '기타', 'ko');
+                }
+                const dateCmp = (a.dateAdded || '').localeCompare(b.dateAdded || '');
+                if (dateCmp !== 0) return dateCmp;
+                return (a.id || '').localeCompare(b.id || '');
+              });
+
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                  {/* 과목 필터 & 정렬 컨트롤 바 */}
+                  <div style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '0.5rem',
+                    background: 'rgba(255,255,255,0.03)',
+                    padding: '0.55rem 0.75rem',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(255,255,255,0.06)'
+                  }}>
+                    {/* 과목별 필터 버튼 */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginRight: '0.15rem' }}>과목별:</span>
+                      <button
+                        type="button"
+                        onClick={() => setTrackSubjectFilter('all')}
+                        style={{
+                          fontSize: '0.72rem',
+                          padding: '0.2rem 0.55rem',
+                          borderRadius: '5px',
+                          border: trackSubjectFilter === 'all' ? '1px solid #8b5cf6' : '1px solid rgba(255,255,255,0.1)',
+                          background: trackSubjectFilter === 'all' ? 'rgba(139, 92, 246, 0.25)' : 'rgba(255,255,255,0.04)',
+                          color: trackSubjectFilter === 'all' ? '#e9d5ff' : 'var(--text-muted)',
+                          fontWeight: trackSubjectFilter === 'all' ? 'bold' : 'normal',
+                          cursor: 'pointer'
+                        }}
                       >
-                        <Trash2 size={14} />
+                        전체 ({lectures.length})
+                      </button>
+                      {allTrackSubjects.map(sub => {
+                        const subCount = lectures.filter(l => (l.subject || '기타') === sub).length;
+                        if (subCount === 0) return null;
+                        const subCol = getSubjectColor(sub, registeredSubjects);
+                        const isActive = trackSubjectFilter === sub;
+                        return (
+                          <button
+                            key={sub}
+                            type="button"
+                            onClick={() => setTrackSubjectFilter(sub)}
+                            style={{
+                              fontSize: '0.72rem',
+                              padding: '0.2rem 0.55rem',
+                              borderRadius: '5px',
+                              border: isActive ? `1px solid ${subCol}` : '1px solid rgba(255,255,255,0.1)',
+                              background: isActive ? `${subCol}28` : 'rgba(255,255,255,0.04)',
+                              color: isActive ? subCol : 'var(--text-muted)',
+                              fontWeight: isActive ? 'bold' : 'normal',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {sub} ({subCount})
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* 정렬 방식 토글 */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                      <button
+                        type="button"
+                        onClick={() => setTrackSortMode('date')}
+                        style={{
+                          fontSize: '0.7rem',
+                          padding: '0.2rem 0.5rem',
+                          borderRadius: '5px',
+                          border: trackSortMode === 'date' ? '1px solid #38bdf8' : '1px solid rgba(255,255,255,0.1)',
+                          background: trackSortMode === 'date' ? 'rgba(56, 189, 248, 0.18)' : 'rgba(255,255,255,0.03)',
+                          color: trackSortMode === 'date' ? '#7dd3fc' : 'var(--text-muted)',
+                          fontWeight: trackSortMode === 'date' ? 'bold' : 'normal',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        📅 등록일순 (오래된순)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTrackSortMode('subject')}
+                        style={{
+                          fontSize: '0.7rem',
+                          padding: '0.2rem 0.5rem',
+                          borderRadius: '5px',
+                          border: trackSortMode === 'subject' ? '1px solid #a78bfa' : '1px solid rgba(255,255,255,0.1)',
+                          background: trackSortMode === 'subject' ? 'rgba(167, 139, 250, 0.18)' : 'rgba(255,255,255,0.03)',
+                          color: trackSortMode === 'subject' ? '#ddd6fe' : 'var(--text-muted)',
+                          fontWeight: trackSortMode === 'subject' ? 'bold' : 'normal',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        📚 과목별 묶음
                       </button>
                     </div>
-                  );
-                })}
-              </div>
-            )}
+                  </div>
+
+                  {/* 강의 트랙 목록 */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                    {filteredTracks.map(lec => {
+                      const completedCount = lec.reviews.filter(r => r.isCompleted).length;
+                      const isAllDone = completedCount === 5;
+                      const subCol = getSubjectColor(lec.subject, registeredSubjects);
+
+                      return (
+                        <div key={lec.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.03)', padding: '0.6rem 0.85rem', borderRadius: '6px', borderLeft: `3px solid ${subCol}` }}>
+                          <div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                              <span style={{
+                                fontSize: '0.68rem',
+                                fontWeight: 'bold',
+                                padding: '0.06rem 0.4rem',
+                                borderRadius: '4px',
+                                color: subCol,
+                                background: `${subCol}20`,
+                                border: `1px solid ${subCol}45`
+                              }}>
+                                {lec.subject}
+                              </span>
+                              <span style={{ fontSize: '0.88rem', fontWeight: 'bold', color: isAllDone ? 'var(--text-muted)' : 'var(--text-primary)', textDecoration: isAllDone ? 'line-through' : 'none' }}>
+                                {lec.title}
+                              </span>
+                            </div>
+                            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                              시작일: {lec.dateAdded} | 복습 진행률: {completedCount}/5
+                            </div>
+                            <div style={{ display: 'flex', gap: '0.3rem', marginTop: '0.35rem', flexWrap: 'wrap' }}>
+                              {lec.reviews.map(rev => {
+                                const badge = getDayOffsetBadgeStyle(rev.dayOffset);
+                                return (
+                                  <span 
+                                    key={rev.id}
+                                    style={{
+                                      fontSize: '0.64rem',
+                                      padding: '0.06rem 0.35rem',
+                                      borderRadius: '3px',
+                                      background: rev.isCompleted ? 'rgba(16, 185, 129, 0.15)' : (rev.isSkipped ? 'rgba(100, 116, 139, 0.18)' : badge.bg),
+                                      border: `1px solid ${rev.isCompleted ? 'rgba(16, 185, 129, 0.4)' : (rev.isSkipped ? 'rgba(148, 163, 184, 0.35)' : badge.border)}`,
+                                      color: rev.isCompleted ? '#34d399' : (rev.isSkipped ? '#94a3b8' : badge.color),
+                                      fontWeight: rev.isCompleted ? 'normal' : 'bold',
+                                      opacity: (rev.isCompleted || rev.isSkipped) ? 0.75 : 1
+                                    }}
+                                    title={`${badge.label}: 예정 ${rev.targetDate}${rev.isCompleted ? (rev.isDelayed ? ` (${rev.completedDate}에 ${rev.delayedDays}일 지연 완료)` : ` (${rev.completedDate || rev.targetDate} 완료)`) : (rev.isSkipped ? ' (스킵됨)' : ' (미완료)')}`}
+                                  >
+                                    {badge.label} {rev.isCompleted ? '✓' : (rev.isSkipped ? '⏭' : '')}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          </div>
+                          <button 
+                            onClick={() => handleDeleteLecture(lec.id)}
+                            className="btn btn-secondary"
+                            style={{ padding: '0.3rem', color: '#ef4444', background: 'rgba(239, 68, 68, 0.1)' }}
+                            title="강의 및 복습 삭제"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
       </div>
