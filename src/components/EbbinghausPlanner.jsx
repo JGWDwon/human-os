@@ -122,6 +122,7 @@ export default function EbbinghausPlanner({ onClose }) {
   const [vacStartDate, setVacStartDate] = useState(earliestVacDate);
   const [vacEndDate, setVacEndDate] = useState(earliestVacDate);
   const [vacReason, setVacReason] = useState('');
+  const [emergencyVacReason, setEmergencyVacReason] = useState('');
   const [vacations, setVacations] = useState([]);
 
   // 14일차 100점 만점 자동 채점 결과 모달 상태
@@ -430,6 +431,35 @@ export default function EbbinghausPlanner({ onClose }) {
     const reasonMsg = vacReason.trim() ? `\n사유: ${vacReason.trim()}` : '';
     alert(`🌴 휴가 모드 적용 완료!\n${vacStartDate} ~ ${vacEndDate} (총 ${result.days}일간)${reasonMsg}\n\n휴가 기간 및 이후 미완료 복습 ${result.count}개가 정확히 ${result.days}일 뒤로 연기되었습니다! 🎉`);
     setVacReason('');
+    setShowVacationModal(false);
+    refreshData();
+  };
+
+  const handleApplyEmergencyVacation = (e) => {
+    e.preventDefault();
+    const check = storage.canRegisterEmergencyVacation();
+    if (!check.allowed) {
+      alert(`⚠️ 당일 긴급휴가 사용 불가:\n${check.reason}`);
+      return;
+    }
+
+    if (!window.confirm(
+      `⚡ 오늘(${check.date}) 당일 긴급휴가(1일)를 사용하시겠습니까?\n\n` +
+      `• 이번 달 당일 긴급휴가(월 1회)가 사용 처리되며, 월 총 휴가 쿼터(2일)에서 1일이 차감됩니다.\n` +
+      `• 오늘 및 이후 미완료 복습 일정이 정확히 1일 뒤로 자동 연기됩니다.`
+    )) {
+      return;
+    }
+
+    const result = storage.addEmergencyVacation(emergencyVacReason);
+    if (!result.success) {
+      alert(`⚠️ 당일 긴급휴가 등록 실패:\n${result.reason}`);
+      return;
+    }
+
+    const reasonMsg = emergencyVacReason.trim() ? `\n사유: ${emergencyVacReason.trim()}` : '';
+    alert(`⚡ 당일 긴급휴가(1일) 적용 완료!\n${result.date} 하루만 휴가 처리되었습니다.${reasonMsg}\n\n미완료 복습 ${result.count}개가 1일 뒤로 연기되었습니다.`);
+    setEmergencyVacReason('');
     setShowVacationModal(false);
     refreshData();
   };
@@ -2126,6 +2156,8 @@ export default function EbbinghausPlanner({ onClose }) {
             {/* Vacation Quota & Anti-Escape Rule Banner */}
             {(() => {
               const vacQuota = storage.getMonthlyVacationQuota();
+              const emergencyCheck = storage.canRegisterEmergencyVacation();
+              const emergencyUsedCount = storage.getMonthlyEmergencyVacationCount();
               return (
                 <>
                   <div style={{
@@ -2141,8 +2173,8 @@ export default function EbbinghausPlanner({ onClose }) {
                       <span style={{ fontSize: '0.7rem', color: '#a7f3d0' }}>월 2회 단일 쿼터</span>
                     </div>
                     <div style={{ color: '#cbd5e1', fontSize: '0.72rem', lineHeight: 1.45 }}>
-                      • <strong>당일 즉흥 휴가 원천 차단</strong>: 오늘 및 과거 날짜 등록 불가<br />
-                      • <strong>사전 예약제</strong>: 전날 밤 22:00 이전까지만 예약 가능 (최단 예약 가능일: {earliestVacDate})<br />
+                      • <strong>일반 휴가 사전 예약제</strong>: 전날 밤 22:00 이전까지만 예약 가능 (최단 예약 가능일: {earliestVacDate})<br />
+                      • <strong>당일 긴급휴가</strong>: 월 1회, 오늘 하루(1일)만 즉시 사용 가능 (월 2일 쿼터 포함)<br />
                       • 사유 불문 월 2회 단일 한도 내에서만 차감
                     </div>
                   </div>
@@ -2202,6 +2234,73 @@ export default function EbbinghausPlanner({ onClose }) {
                       {vacQuota.remaining > 0 ? '🌴 휴가 사전 예약 등록 및 자동 연기' : '⛔ 이번 달 휴가 쿼터 소진 (0 / 2일)'}
                     </button>
                   </form>
+
+                  {/* Same-Day Emergency Vacation (1 day only, max 1/month) */}
+                  <form onSubmit={handleApplyEmergencyVacation} style={{
+                    background: 'rgba(245, 158, 11, 0.08)',
+                    border: '1px solid rgba(245, 158, 11, 0.35)',
+                    padding: '0.9rem 1rem',
+                    borderRadius: '10px',
+                    marginBottom: '1.25rem'
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
+                      <span style={{ fontSize: '0.84rem', fontWeight: 'bold', color: '#fbbf24' }}>
+                        ⚡ 당일 긴급휴가 (오늘 하루만)
+                      </span>
+                      <span style={{
+                        fontSize: '0.7rem',
+                        color: emergencyUsedCount >= 1 ? '#f87171' : '#fde68a',
+                        background: 'rgba(245, 158, 11, 0.15)',
+                        padding: '0.15rem 0.45rem',
+                        borderRadius: '4px',
+                        fontWeight: 'bold'
+                      }}>
+                        이번 달 {emergencyUsedCount} / 1회 사용
+                      </span>
+                    </div>
+                    <p style={{ margin: '0 0 0.65rem 0', fontSize: '0.72rem', color: '#cbd5e1', lineHeight: 1.4 }}>
+                      갑작스러운 컨디션 난조 등 긴급 상황 시 오늘({todayStr}) <strong>1일만</strong> 즉시 휴가 처리합니다. (월 총 휴가 2일 쿼터에서 1일 차감)
+                    </p>
+                    <div style={{ marginBottom: '0.65rem' }}>
+                      <input
+                        type="text"
+                        placeholder="긴급휴가 사유 (선택 · 예: 고열, 급체, 컨디션 난조)"
+                        value={emergencyVacReason}
+                        onChange={(e) => setEmergencyVacReason(e.target.value)}
+                        disabled={!emergencyCheck.allowed}
+                        style={{
+                          width: '100%',
+                          padding: '0.45rem',
+                          background: '#1e293b',
+                          color: '#fff',
+                          border: '1px solid rgba(255,255,255,0.1)',
+                          borderRadius: '6px',
+                          fontSize: '0.82rem',
+                          opacity: emergencyCheck.allowed ? 1 : 0.6
+                        }}
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={!emergencyCheck.allowed}
+                      className="btn"
+                      style={{
+                        width: '100%',
+                        padding: '0.52rem',
+                        background: emergencyCheck.allowed ? '#f59e0b' : '#475569',
+                        border: 'none',
+                        color: emergencyCheck.allowed ? '#000' : '#94a3b8',
+                        fontWeight: 'bold',
+                        fontSize: '0.84rem',
+                        cursor: emergencyCheck.allowed ? 'pointer' : 'not-allowed',
+                        borderRadius: '6px'
+                      }}
+                    >
+                      {emergencyCheck.allowed
+                        ? `⚡ 오늘(${todayStr}) 당일 긴급휴가 1일 사용`
+                        : `⛔ ${emergencyCheck.reason}`}
+                    </button>
+                  </form>
                 </>
               );
             })()}
@@ -2232,6 +2331,11 @@ export default function EbbinghausPlanner({ onClose }) {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                           <span style={{ fontSize: '0.82rem', color: '#34d399', fontWeight: 'bold' }}>
                             {v.startDate} ~ {v.endDate} ({v.days}일간)
+                            {v.isEmergency && (
+                              <span style={{ fontSize: '0.68rem', background: 'rgba(245, 158, 11, 0.22)', color: '#fbbf24', padding: '0.1rem 0.35rem', borderRadius: '4px', marginLeft: '0.4rem' }}>
+                                ⚡ 긴급
+                              </span>
+                            )}
                             {v.startDate <= todayStr && v.endDate >= todayStr && (
                               <span style={{ fontSize: '0.68rem', background: 'rgba(16, 185, 129, 0.2)', padding: '0.1rem 0.35rem', borderRadius: '4px', marginLeft: '0.4rem' }}>
                                 진행 중 🌴

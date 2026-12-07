@@ -697,7 +697,8 @@ export const storage = {
       ...vac,
       date: vac.date || vac.startDate,
       reservedAt: vac.reservedAt || vac.appliedAt || null,
-      countsTowardQuota: vac.countsTowardQuota === true
+      countsTowardQuota: vac.countsTowardQuota === true,
+      isEmergency: vac.isEmergency === true
     }));
 
     // Normalise dailyLogs to ensure defenseStatus explicitly exists
@@ -2838,36 +2839,46 @@ export const storage = {
     return { allowed: true, days };
   },
 
-  addVacation(startDate, endDate, reason = '', now = new Date()) {
-    if (!startDate || !endDate) return { success: false, reason: '시작일과 종료일을 입력해주세요.', days: 0, count: 0 };
-    
-    const check = this.canRegisterVacation(startDate, endDate, now);
-    if (!check.allowed) {
-      return { success: false, reason: check.reason, days: 0, count: 0 };
+  // 월간 당일 긴급휴가 사용 횟수 (월 1회, 1일 한정)
+  getMonthlyEmergencyVacationCount(monthStr) {
+    const targetMonth = monthStr || this._dateToStr(new Date()).substring(0, 7);
+    const vacations = this.getVacations();
+    return vacations.filter(vac =>
+      vac.isEmergency === true &&
+      typeof vac.startDate === 'string' &&
+      vac.startDate.substring(0, 7) === targetMonth
+    ).length;
+  },
+
+  // 당일 긴급휴가(오늘 하루만) 등록 가능 여부 검증
+  canRegisterEmergencyVacation(now = new Date()) {
+    const todayStr = this._dateToStr(now);
+    const currentMonth = todayStr.substring(0, 7);
+
+    if (this.isVacationDate(todayStr)) {
+      return { allowed: false, reason: '오늘은 이미 휴가로 등록되어 있습니다.' };
     }
 
-    const start = new Date(startDate + 'T00:00:00');
-    const end = new Date(endDate + 'T00:00:00');
-    const diffTime = end.getTime() - start.getTime();
-    const days = Math.round(diffTime / (1000 * 60 * 60 * 24)) + 1;
+    if (this.getMonthlyEmergencyVacationCount(currentMonth) >= 1) {
+      return {
+        allowed: false,
+        reason: `${currentMonth}월의 당일 긴급휴가(월 1회, 1일 한정)를 이미 사용했습니다.`
+      };
+    }
 
-    // 1. Store the vacation period first
-    const vacations = this.getVacations();
-    const newVacation = {
-      id: 'vac_' + Date.now(),
-      startDate,
-      endDate,
-      date: startDate, // 스키마 필드명: date(휴가 해당일)
-      days,
-      reason: (reason || '').trim(),
-      appliedAt: now.toISOString(),
-      reservedAt: now.toISOString(), // 스키마 필드명: reservedAt (사전 예약 타임스탬프)
-      countsTowardQuota: true // 스키마 필드명: countsTowardQuota (2026-11-21 이후 등록분은 true)
-    };
-    vacations.unshift(newVacation);
-    localStorage.setItem(STORAGE_KEYS.VACATIONS, JSON.stringify(vacations));
+    const quota = this.getMonthlyVacationQuota(currentMonth);
+    if (quota.remaining < 1) {
+      return {
+        allowed: false,
+        reason: `${currentMonth}월의 잔여 휴가(${quota.remaining}일)가 부족하여 당일 긴급휴가를 사용할 수 없습니다. (월 2일 한도)`
+      };
+    }
 
-    // 2. Exactly shift all uncompleted reviews scheduled on or after startDate forward by `days` (하루면 1칸, 이틀이면 2칸)
+    return { allowed: true, date: todayStr, days: 1 };
+  },
+
+  // 휴가 등록 시 startDate 이상 미완료 복습을 days만큼 뒤로 이동하는 공통 헬퍼
+  _shiftUncompletedReviewsForVacation(startDate, days) {
     const lectures = this.getLectures();
     let count = 0;
 
@@ -2891,6 +2902,71 @@ export const storage = {
     if (count > 0) {
       localStorage.setItem(STORAGE_KEYS.LECTURES, JSON.stringify(lectures));
     }
+    return count;
+  },
+
+  // 당일 긴급휴가(오늘 1일 한정) 등록
+  addEmergencyVacation(reason = '', now = new Date()) {
+    const check = this.canRegisterEmergencyVacation(now);
+    if (!check.allowed) {
+      return { success: false, reason: check.reason, days: 0, count: 0 };
+    }
+
+    const todayStr = check.date;
+    const days = 1;
+    const vacations = this.getVacations();
+    const newVacation = {
+      id: 'vac_emg_' + Date.now(),
+      startDate: todayStr,
+      endDate: todayStr,
+      date: todayStr,
+      days,
+      reason: (reason || '').trim() || '당일 긴급휴가',
+      isEmergency: true,
+      appliedAt: now.toISOString(),
+      reservedAt: now.toISOString(),
+      countsTowardQuota: true
+    };
+    vacations.unshift(newVacation);
+    localStorage.setItem(STORAGE_KEYS.VACATIONS, JSON.stringify(vacations));
+
+    const count = this._shiftUncompletedReviewsForVacation(todayStr, days);
+    this._dispatchSync();
+    return { success: true, days, count, date: todayStr };
+  },
+
+  addVacation(startDate, endDate, reason = '', now = new Date()) {
+    if (!startDate || !endDate) return { success: false, reason: '시작일과 종료일을 입력해주세요.', days: 0, count: 0 };
+    
+    const check = this.canRegisterVacation(startDate, endDate, now);
+    if (!check.allowed) {
+      return { success: false, reason: check.reason, days: 0, count: 0 };
+    }
+
+    const start = new Date(startDate + 'T00:00:00');
+    const end = new Date(endDate + 'T00:00:00');
+    const diffTime = end.getTime() - start.getTime();
+    const days = Math.round(diffTime / (1000 * 60 * 60 * 24)) + 1;
+
+    // 1. Store the vacation period first
+    const vacations = this.getVacations();
+    const newVacation = {
+      id: 'vac_' + Date.now(),
+      startDate,
+      endDate,
+      date: startDate, // 스키마 필드명: date(휴가 해당일)
+      days,
+      reason: (reason || '').trim(),
+      isEmergency: false,
+      appliedAt: now.toISOString(),
+      reservedAt: now.toISOString(), // 스키마 필드명: reservedAt (사전 예약 타임스탬프)
+      countsTowardQuota: true // 스키마 필드명: countsTowardQuota (2026-11-21 이후 등록분은 true)
+    };
+    vacations.unshift(newVacation);
+    localStorage.setItem(STORAGE_KEYS.VACATIONS, JSON.stringify(vacations));
+
+    // 2. Exactly shift all uncompleted reviews scheduled on or after startDate forward by `days` (하루면 1칸, 이틀이면 2칸)
+    const count = this._shiftUncompletedReviewsForVacation(startDate, days);
 
     this._dispatchSync();
     return { success: true, days, count };

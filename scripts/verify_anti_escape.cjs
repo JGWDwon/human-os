@@ -242,6 +242,36 @@ assert(sortedSlots[0].id === 'slot_1', '가장 오래된 과거(11월 18일) 문
 assert(sortedSlots[1].id === 'slot_2', '중간 과거(11월 20일) 문제가 2번째로 정렬됨');
 assert(sortedSlots[2].id === 'slot_3', '최근 날짜(11월 24일) 문제가 3번째로 정렬됨');
 
+// -------------------------------------------------------------
+// Test 5: 당일 긴급휴가 (오늘 1일 한정 · 월 1회) 검증
+// -------------------------------------------------------------
+console.log('\n--- 5. 당일 긴급휴가(1일 한정) 테스트 ---');
+
+localStorage.setItem(STORAGE_KEYS.VACATIONS, JSON.stringify([]));
+const emgDay = new Date('2026-12-08T10:00:00');
+const emgCheck1 = storage.canRegisterEmergencyVacation(emgDay);
+assert(emgCheck1.allowed === true && emgCheck1.days === 1 && emgCheck1.date === '2026-12-08', '당일 긴급휴가 사용 가능 (1일 한정)');
+
+const emgReg = storage.addEmergencyVacation('고열 및 컨디션 난조', emgDay);
+assert(emgReg.success === true && emgReg.days === 1 && emgReg.date === '2026-12-08', '당일 긴급휴가 1일 등록 성공');
+assert(storage.isVacationDate('2026-12-08') === true, '오늘(2026-12-08)이 휴가일로 즉시 반영됨');
+assert(storage.getMonthlyVacationQuota('2026-12').used === 1, '당일 긴급휴가 사용 후 12월 총 쿼터 1일 차감');
+assert(storage.getMonthlyEmergencyVacationCount('2026-12') === 1, '12월 당일 긴급휴가 사용 횟수 1회 기록');
+
+// 같은 달 다른 날 재사용 시도 차단 (월 1회 한도)
+const emgCheck2 = storage.canRegisterEmergencyVacation(new Date('2026-12-10T10:00:00'));
+assert(emgCheck2.allowed === false, '같은 달 두 번째 당일 긴급휴가 사용은 차단됨 (월 1회 한도)');
+
+// JSON 백업 isEmergency 필드 보존 확인
+const exportedAfterEmg = JSON.parse(storage.getAllData().vacations);
+const emgVacObj = exportedAfterEmg.find(v => v.startDate === '2026-12-08');
+assert(emgVacObj && emgVacObj.isEmergency === true, 'JSON 백업: isEmergency: true 정상 저장');
+
+// 취소(원복) 시 쿼터 및 긴급휴가 횟수 복원 확인
+storage.revertVacation(emgVacObj.id);
+assert(storage.getMonthlyVacationQuota('2026-12').used === 0, '당일 긴급휴가 취소 시 월 쿼터 복원');
+assert(storage.getMonthlyEmergencyVacationCount('2026-12') === 0, '당일 긴급휴가 취소 시 월 긴급휴가 횟수 복원');
+
 console.log(`\n========================================`);
 console.log(`테스트 결과: ${passed} 통과, ${failed} 실패`);
 console.log(`========================================`);
