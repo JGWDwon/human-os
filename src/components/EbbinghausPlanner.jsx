@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { BookOpen, Plus, Check, ChevronLeft, ChevronRight, Trash2, Calendar, BrainCircuit, RotateCcw, Palmtree, ArrowRight, Wand2, Settings, CheckCircle2, ChevronDown, ChevronUp, ArrowLeft, X, Sparkles, Flame, Layers } from 'lucide-react';
+import { BookOpen, Plus, Check, ChevronLeft, ChevronRight, Trash2, Calendar, BrainCircuit, RotateCcw, Palmtree, ArrowRight, Wand2, Settings, CheckCircle2, ChevronDown, ChevronUp, ArrowLeft, X, Sparkles, Flame, Layers, Edit2 } from 'lucide-react';
 import { storage, getSubjectColor, EBBINGHAUS_14_SCORES } from '../utils/storage';
 import confetti from 'canvas-confetti';
 import SubjectModal from './SubjectModal';
@@ -138,9 +138,12 @@ export default function EbbinghausPlanner({ onClose }) {
   const [reviewViewMode, setReviewViewMode] = useState('subject'); // 'subject' (과목별 모아보기) | 'cycle' (일차별 순)
   const [subjectFilter, setSubjectFilter] = useState('all'); // 'all' | 과목명
 
-  // 등록된 전체 강의 트랙 관리 필터 & 정렬 상태
+  // 등록된 전체 강의 트랙 관리 필터 & 정렬 & 인라인 수정 상태
   const [trackSubjectFilter, setTrackSubjectFilter] = useState('all');
   const [trackSortMode, setTrackSortMode] = useState('date'); // 'date' (등록일순 11.1→11.2→11.3) | 'subject' (과목별 묶음)
+  const [editingTrackId, setEditingTrackId] = useState(null);
+  const [editTrackSubject, setEditTrackSubject] = useState('');
+  const [editTrackTitle, setEditTrackTitle] = useState('');
 
   const refreshData = () => {
     setLectures(storage.getLectures());
@@ -262,6 +265,26 @@ export default function EbbinghausPlanner({ onClose }) {
   const handleUnskipReview = (e, lectureId, reviewId) => {
     if (e) e.stopPropagation();
     storage.unskipReview(lectureId, reviewId);
+    refreshData();
+  };
+
+  const handleStartEditTrack = (lec) => {
+    setEditingTrackId(lec.id);
+    setEditTrackSubject(lec.subject || '기타');
+    setEditTrackTitle(lec.title || '');
+  };
+
+  const handleSaveEditTrack = (lectureId) => {
+    const trimmed = editTrackTitle.trim();
+    if (!trimmed) {
+      alert('강의 제목을 입력해주세요 (예: 63-65).');
+      return;
+    }
+    storage.updateLecture(lectureId, {
+      subject: editTrackSubject || '기타',
+      title: trimmed
+    });
+    setEditingTrackId(null);
     refreshData();
   };
 
@@ -1807,6 +1830,104 @@ export default function EbbinghausPlanner({ onClose }) {
                       const completedCount = lec.reviews.filter(r => r.isCompleted).length;
                       const isAllDone = completedCount === 5;
                       const subCol = getSubjectColor(lec.subject, registeredSubjects);
+                      const isEditingTrack = editingTrackId === lec.id;
+
+                      if (isEditingTrack) {
+                        return (
+                          <div
+                            key={lec.id}
+                            style={{
+                              background: 'rgba(30, 41, 59, 0.85)',
+                              border: '1.5px solid #38bdf8',
+                              padding: '0.65rem 0.85rem',
+                              borderRadius: '8px',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '0.5rem'
+                            }}
+                          >
+                            <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                              <select
+                                value={editTrackSubject}
+                                onChange={(e) => setEditTrackSubject(e.target.value)}
+                                style={{
+                                  padding: '0.35rem 0.5rem',
+                                  borderRadius: '6px',
+                                  background: 'rgba(0,0,0,0.45)',
+                                  border: '1px solid rgba(255,255,255,0.2)',
+                                  color: '#fff',
+                                  fontSize: '0.8rem',
+                                  outline: 'none'
+                                }}
+                              >
+                                {allTrackSubjects.map(s => (
+                                  <option key={s} value={s} style={{ background: '#0f172a', color: '#fff' }}>{s}</option>
+                                ))}
+                                {!allTrackSubjects.includes('기타') && (
+                                  <option value="기타" style={{ background: '#0f172a', color: '#fff' }}>기타</option>
+                                )}
+                              </select>
+
+                              <input
+                                autoFocus
+                                type="text"
+                                value={editTrackTitle}
+                                onChange={(e) => setEditTrackTitle(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') handleSaveEditTrack(lec.id);
+                                  if (e.key === 'Escape') setEditingTrackId(null);
+                                }}
+                                placeholder="강의명 / 범위 입력 (예: 63-65)"
+                                style={{
+                                  flex: 1,
+                                  minWidth: '150px',
+                                  padding: '0.35rem 0.6rem',
+                                  borderRadius: '6px',
+                                  background: 'rgba(0,0,0,0.45)',
+                                  border: '1px solid rgba(56, 189, 248, 0.5)',
+                                  color: '#fff',
+                                  fontSize: '0.84rem',
+                                  outline: 'none'
+                                }}
+                              />
+
+                              <div style={{ display: 'flex', gap: '0.35rem' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSaveEditTrack(lec.id)}
+                                  style={{
+                                    background: 'linear-gradient(135deg, #10b981, #059669)',
+                                    border: 'none',
+                                    borderRadius: '6px',
+                                    color: '#fff',
+                                    fontSize: '0.76rem',
+                                    fontWeight: 'bold',
+                                    padding: '0.35rem 0.7rem',
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  저장
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingTrackId(null)}
+                                  style={{
+                                    background: 'rgba(255,255,255,0.08)',
+                                    border: '1px solid rgba(255,255,255,0.15)',
+                                    borderRadius: '6px',
+                                    color: '#cbd5e1',
+                                    fontSize: '0.76rem',
+                                    padding: '0.35rem 0.65rem',
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  취소
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      }
 
                       return (
                         <div key={lec.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.03)', padding: '0.6rem 0.85rem', borderRadius: '6px', borderLeft: `3px solid ${subCol}` }}>
@@ -1854,14 +1975,25 @@ export default function EbbinghausPlanner({ onClose }) {
                               })}
                             </div>
                           </div>
-                          <button 
-                            onClick={() => handleDeleteLecture(lec.id)}
-                            className="btn btn-secondary"
-                            style={{ padding: '0.3rem', color: '#ef4444', background: 'rgba(239, 68, 68, 0.1)' }}
-                            title="강의 및 복습 삭제"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+                            <button
+                              type="button"
+                              onClick={() => handleStartEditTrack(lec)}
+                              className="btn btn-secondary"
+                              style={{ padding: '0.3rem', color: '#38bdf8', background: 'rgba(56, 189, 248, 0.12)' }}
+                              title="과목 및 강의명 수정"
+                            >
+                              <Edit2 size={14} />
+                            </button>
+                            <button 
+                              onClick={() => handleDeleteLecture(lec.id)}
+                              className="btn btn-secondary"
+                              style={{ padding: '0.3rem', color: '#ef4444', background: 'rgba(239, 68, 68, 0.1)' }}
+                              title="강의 및 복습 삭제"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
                         </div>
                       );
                     })}

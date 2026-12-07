@@ -2060,6 +2060,27 @@ export const storage = {
     return newLecture;
   },
 
+  updateLecture(lectureId, { subject, title }) {
+    const lectures = this.getLectures();
+    let updatedLecture = null;
+    const nextLectures = lectures.map(lec => {
+      if (lec.id === lectureId) {
+        updatedLecture = {
+          ...lec,
+          ...(subject !== undefined ? { subject: (subject || '').trim() || '기타' } : {}),
+          ...(title !== undefined && title.trim() ? { title: title.trim() } : {})
+        };
+        return updatedLecture;
+      }
+      return lec;
+    });
+    if (updatedLecture) {
+      localStorage.setItem(STORAGE_KEYS.LECTURES, JSON.stringify(nextLectures));
+      this._dispatchSync();
+    }
+    return updatedLecture;
+  },
+
   deleteLecture(lectureId) {
     let lectures = this.getLectures();
     // Revert XP for any completed reviews
