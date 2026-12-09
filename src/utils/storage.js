@@ -2746,8 +2746,8 @@ export const storage = {
     return safeParse(raw, []);
   },
 
-  // 사유 불문 월간 단일 쿼터 (월 2회 한도)
-  // 소급 적용 금지: countsTowardQuota === true인 항목만 쿼터 차감 (기존 11월 데이터는 0/2일에서 시작)
+  // 사유 불문 월간 단일 쿼터 (월 4회 한도)
+  // 소급 적용 금지: countsTowardQuota === true인 항목만 쿼터 차감 (기존 11월 데이터는 0/4일에서 시작)
   getMonthlyVacationQuota(monthStr) {
     const targetMonth = monthStr || this._dateToStr(new Date()).substring(0, 7);
     const vacations = this.getVacations();
@@ -2768,7 +2768,7 @@ export const storage = {
       }
     });
 
-    const max = 2; // 월 2회(일) 한도
+    const max = 4; // 월 4회(일) 한도
     const remaining = Math.max(0, max - used);
     return { max, used, remaining };
   },
@@ -2814,7 +2814,7 @@ export const storage = {
       };
     }
 
-    // 사유 불문 월간 단일 쿼터 (월 2회 한도) 검증
+    // 사유 불문 월간 단일 쿼터 (월 4회 한도) 검증
     const endD = new Date(endDate + 'T00:00:00');
     const monthCounts = {};
     let cur = new Date(startD);
@@ -2829,7 +2829,7 @@ export const storage = {
       if (count > quota.remaining) {
         return {
           allowed: false,
-          reason: `${m}월의 잔여 휴가(${quota.remaining}일)를 초과하여 등록할 수 없습니다. (신청: ${count}일, 한도: 월 2일)`
+          reason: `${m}월의 잔여 휴가(${quota.remaining}일)를 초과하여 등록할 수 없습니다. (신청: ${count}일, 한도: 월 4일)`
         };
       }
     }
@@ -2839,7 +2839,7 @@ export const storage = {
     return { allowed: true, days };
   },
 
-  // 월간 당일 긴급휴가 사용 횟수 (월 1회, 1일 한정)
+  // 월간 당일 긴급휴가 사용 횟수 (월 2회, 1회당 1일 한정)
   getMonthlyEmergencyVacationCount(monthStr) {
     const targetMonth = monthStr || this._dateToStr(new Date()).substring(0, 7);
     const vacations = this.getVacations();
@@ -2859,10 +2859,10 @@ export const storage = {
       return { allowed: false, reason: '오늘은 이미 휴가로 등록되어 있습니다.' };
     }
 
-    if (this.getMonthlyEmergencyVacationCount(currentMonth) >= 1) {
+    if (this.getMonthlyEmergencyVacationCount(currentMonth) >= 2) {
       return {
         allowed: false,
-        reason: `${currentMonth}월의 당일 긴급휴가(월 1회, 1일 한정)를 이미 사용했습니다.`
+        reason: `${currentMonth}월의 당일 긴급휴가(월 2회, 1일 한정)를 이미 모두 사용했습니다.`
       };
     }
 
@@ -2870,7 +2870,7 @@ export const storage = {
     if (quota.remaining < 1) {
       return {
         allowed: false,
-        reason: `${currentMonth}월의 잔여 휴가(${quota.remaining}일)가 부족하여 당일 긴급휴가를 사용할 수 없습니다. (월 2일 한도)`
+        reason: `${currentMonth}월의 잔여 휴가(${quota.remaining}일)가 부족하여 당일 긴급휴가를 사용할 수 없습니다. (월 4일 한도)`
       };
     }
 

@@ -61,9 +61,9 @@ const legacyVacations = [
 localStorage.setItem('human_os_vacations_v1', JSON.stringify(legacyVacations));
 
 const quotaNov = storage.getMonthlyVacationQuota('2026-11');
-assert(quotaNov.max === 2, '월 최대 쿼터는 2일');
+assert(quotaNov.max === 4, '월 최대 쿼터는 4일');
 assert(quotaNov.used === 0, '소급 적용 금지: 기존 11월 휴가는 쿼터에 차감되지 않음 (used: 0)');
-assert(quotaNov.remaining === 2, '현재 잔여 쿼터는 2 / 2일에서 시작');
+assert(quotaNov.remaining === 4, '현재 잔여 쿼터는 4 / 4일에서 시작');
 
 // 1.2 당일 휴가 원천 차단
 const todayMock = new Date('2026-11-21T14:00:00');
@@ -87,23 +87,23 @@ assert(preCheckBlocked.allowed === false, '전날 22:30 (22:00 이후)에는 내
 const preCheckD2 = storage.canRegisterVacation('2026-11-23', '2026-11-23', new Date('2026-11-21T22:30:00'));
 assert(preCheckD2.allowed === true, '전날 22:30에도 모레(D+2) 휴가 예약은 허용');
 
-// 1.5 월 2회 단일 쿼터 차감 및 초과 등록 차단
+// 1.5 월 4회 단일 쿼터 차감 및 초과 등록 차단
 const reg1 = storage.addVacation('2026-11-24', '2026-11-24', '병원 방문', new Date('2026-11-21T14:00:00'));
 assert(reg1.success === true, '1일 휴가 신규 등록 성공');
 
 const quotaAfter1 = storage.getMonthlyVacationQuota('2026-11');
 assert(quotaAfter1.used === 1, '신규 등록 후 쿼터 사용 1일');
-assert(quotaAfter1.remaining === 1, '신규 등록 후 잔여 쿼터 1일');
+assert(quotaAfter1.remaining === 3, '신규 등록 후 잔여 쿼터 3일');
 
-const reg2 = storage.addVacation('2026-11-26', '2026-11-26', '가족 행사', new Date('2026-11-21T14:00:00'));
-assert(reg2.success === true, '두 번째 1일 휴가 신규 등록 성공');
+const reg2 = storage.addVacation('2026-11-26', '2026-11-28', '가족 행사', new Date('2026-11-21T14:00:00'));
+assert(reg2.success === true, '3일 휴가 신규 등록 성공');
 
 const quotaAfter2 = storage.getMonthlyVacationQuota('2026-11');
-assert(quotaAfter2.used === 2, '쿼터 2일 모두 소진');
+assert(quotaAfter2.used === 4, '쿼터 4일 모두 소진');
 assert(quotaAfter2.remaining === 0, '잔여 쿼터 0일');
 
 // 쿼터 초과 등록 시도 차단
-const reg3 = storage.addVacation('2026-11-28', '2026-11-28', '추가 휴식', new Date('2026-11-21T14:00:00'));
+const reg3 = storage.addVacation('2026-11-29', '2026-11-29', '추가 휴식', new Date('2026-11-21T14:00:00'));
 assert(reg3.success === false, '쿼터 소진 후 추가 휴가 등록은 원천 차단됨');
 
 // 1.6 JSON 백업 스키마 검증
@@ -243,9 +243,9 @@ assert(sortedSlots[1].id === 'slot_2', '중간 과거(11월 20일) 문제가 2�
 assert(sortedSlots[2].id === 'slot_3', '최근 날짜(11월 24일) 문제가 3번째로 정렬됨');
 
 // -------------------------------------------------------------
-// Test 5: 당일 긴급휴가 (오늘 1일 한정 · 월 1회) 검증
+// Test 5: 당일 긴급휴가 (오늘 1일 한정 · 월 2회) 검증
 // -------------------------------------------------------------
-console.log('\n--- 5. 당일 긴급휴가(1일 한정) 테스트 ---');
+console.log('\n--- 5. 당일 긴급휴가(월 2회 · 1일 한정) 테스트 ---');
 
 localStorage.setItem(STORAGE_KEYS.VACATIONS, JSON.stringify([]));
 const emgDay = new Date('2026-12-08T10:00:00');
@@ -258,9 +258,16 @@ assert(storage.isVacationDate('2026-12-08') === true, '오늘(2026-12-08)이 휴
 assert(storage.getMonthlyVacationQuota('2026-12').used === 1, '당일 긴급휴가 사용 후 12월 총 쿼터 1일 차감');
 assert(storage.getMonthlyEmergencyVacationCount('2026-12') === 1, '12월 당일 긴급휴가 사용 횟수 1회 기록');
 
-// 같은 달 다른 날 재사용 시도 차단 (월 1회 한도)
-const emgCheck2 = storage.canRegisterEmergencyVacation(new Date('2026-12-10T10:00:00'));
-assert(emgCheck2.allowed === false, '같은 달 두 번째 당일 긴급휴가 사용은 차단됨 (월 1회 한도)');
+// 같은 달 두 번째 당일 긴급휴가 사용 허용 (월 2회 한도)
+const emgDay2 = new Date('2026-12-10T10:00:00');
+const emgCheck2 = storage.canRegisterEmergencyVacation(emgDay2);
+assert(emgCheck2.allowed === true, '같은 달 두 번째 당일 긴급휴가 사용 허용 (월 2회 한도)');
+const emgReg2 = storage.addEmergencyVacation('급체', emgDay2);
+assert(emgReg2.success === true && storage.getMonthlyEmergencyVacationCount('2026-12') === 2, '두 번째 당일 긴급휴가 등록 성공 (2회 소진)');
+
+// 같은 달 세 번째 당일 긴급휴가 사용 시도 차단 (월 2회 한도 초과)
+const emgCheck3 = storage.canRegisterEmergencyVacation(new Date('2026-12-12T10:00:00'));
+assert(emgCheck3.allowed === false, '같은 달 세 번째 당일 긴급휴가 사용은 차단됨 (월 2회 한도)');
 
 // JSON 백업 isEmergency 필드 보존 확인
 const exportedAfterEmg = JSON.parse(storage.getAllData().vacations);
@@ -269,8 +276,8 @@ assert(emgVacObj && emgVacObj.isEmergency === true, 'JSON 백업: isEmergency: t
 
 // 취소(원복) 시 쿼터 및 긴급휴가 횟수 복원 확인
 storage.revertVacation(emgVacObj.id);
-assert(storage.getMonthlyVacationQuota('2026-12').used === 0, '당일 긴급휴가 취소 시 월 쿼터 복원');
-assert(storage.getMonthlyEmergencyVacationCount('2026-12') === 0, '당일 긴급휴가 취소 시 월 긴급휴가 횟수 복원');
+assert(storage.getMonthlyVacationQuota('2026-12').used === 1, '당일 긴급휴가 1건 취소 시 월 쿼터 복원 (2 -> 1)');
+assert(storage.getMonthlyEmergencyVacationCount('2026-12') === 1, '당일 긴급휴가 1건 취소 시 월 긴급휴가 횟수 복원 (2 -> 1)');
 
 console.log(`\n========================================`);
 console.log(`테스트 결과: ${passed} 통과, ${failed} 실패`);

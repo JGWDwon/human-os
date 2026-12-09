@@ -445,7 +445,7 @@ export default function EbbinghausPlanner({ onClose }) {
 
     if (!window.confirm(
       `⚡ 오늘(${check.date}) 당일 긴급휴가(1일)를 사용하시겠습니까?\n\n` +
-      `• 이번 달 당일 긴급휴가(월 1회)가 사용 처리되며, 월 총 휴가 쿼터(2일)에서 1일이 차감됩니다.\n` +
+      `• 이번 달 당일 긴급휴가(월 2회 중 1회)가 사용 처리되며, 월 총 휴가 쿼터(4일)에서 1일이 차감됩니다.\n` +
       `• 오늘 및 이후 미완료 복습 일정이 정확히 1일 뒤로 자동 연기됩니다.`
     )) {
       return;
@@ -2094,18 +2094,18 @@ export default function EbbinghausPlanner({ onClose }) {
                         🌴 여행/휴가 모드 관리
                       </div>
                       <span style={{ fontSize: '0.72rem', background: 'rgba(16, 185, 129, 0.25)', color: '#6ee7b7', padding: '0.1rem 0.45rem', borderRadius: '10px', fontWeight: 'bold' }}>
-                        잔여: {vacQuota.remaining} / 2일
+                        잔여: {vacQuota.remaining} / {vacQuota.max}일
                       </span>
                     </div>
                     <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: '0 0 0.75rem 0', lineHeight: 1.4 }}>
-                      사전 예약(전날 22:00 전)을 통해 휴가를 등록하고 복습을 자동 연기합니다. (사유 불문 월 2회 한도)
+                      사전 예약(전날 22:00 전)을 통해 휴가를 등록하고 복습을 자동 연기합니다. (사유 불문 월 {vacQuota.max}회 한도)
                     </p>
                     <button
                       onClick={() => { setShowManageModal(false); setShowVacationModal(true); }}
                       className="btn btn-secondary"
                       style={{ width: '100%', background: 'rgba(16, 185, 129, 0.2)', border: '1px solid #10b981', color: '#34d399', padding: '0.5rem', fontSize: '0.85rem', fontWeight: 'bold' }}
                     >
-                      <Palmtree size={15} /> 여행/휴가 기간 설정 열기 (이번 달 잔여: {vacQuota.remaining} / 2일)
+                      <Palmtree size={15} /> 여행/휴가 기간 설정 열기 (이번 달 잔여: {vacQuota.remaining} / {vacQuota.max}일)
                     </button>
                   </div>
                 );
@@ -2169,13 +2169,13 @@ export default function EbbinghausPlanner({ onClose }) {
                     fontSize: '0.78rem'
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 'bold', color: '#34d399', marginBottom: '0.25rem' }}>
-                      <span>🎯 이번 달 잔여 휴가: {vacQuota.remaining} / 2일</span>
-                      <span style={{ fontSize: '0.7rem', color: '#a7f3d0' }}>월 2회 단일 쿼터</span>
+                      <span>🎯 이번 달 잔여 휴가: {vacQuota.remaining} / {vacQuota.max}일</span>
+                      <span style={{ fontSize: '0.7rem', color: '#a7f3d0' }}>월 {vacQuota.max}회 단일 쿼터</span>
                     </div>
                     <div style={{ color: '#cbd5e1', fontSize: '0.72rem', lineHeight: 1.45 }}>
                       • <strong>일반 휴가 사전 예약제</strong>: 전날 밤 22:00 이전까지만 예약 가능 (최단 예약 가능일: {earliestVacDate})<br />
-                      • <strong>당일 긴급휴가</strong>: 월 1회, 오늘 하루(1일)만 즉시 사용 가능 (월 2일 쿼터 포함)<br />
-                      • 사유 불문 월 2회 단일 한도 내에서만 차감
+                      • <strong>당일 긴급휴가</strong>: 월 2회, 오늘 하루(1일)만 즉시 사용 가능 (월 {vacQuota.max}일 쿼터 포함)<br />
+                      • 사유 불문 월 {vacQuota.max}회 단일 한도 내에서만 차감
                     </div>
                   </div>
 
@@ -2231,11 +2231,11 @@ export default function EbbinghausPlanner({ onClose }) {
                         cursor: vacQuota.remaining > 0 ? 'pointer' : 'not-allowed'
                       }}
                     >
-                      {vacQuota.remaining > 0 ? '🌴 휴가 사전 예약 등록 및 자동 연기' : '⛔ 이번 달 휴가 쿼터 소진 (0 / 2일)'}
+                      {vacQuota.remaining > 0 ? '🌴 휴가 사전 예약 등록 및 자동 연기' : `⛔ 이번 달 휴가 쿼터 소진 (0 / ${vacQuota.max}일)`}
                     </button>
                   </form>
 
-                  {/* Same-Day Emergency Vacation (1 day only, max 1/month) */}
+                  {/* Same-Day Emergency Vacation (1 day only, max 2/month) */}
                   <form onSubmit={handleApplyEmergencyVacation} style={{
                     background: 'rgba(245, 158, 11, 0.08)',
                     border: '1px solid rgba(245, 158, 11, 0.35)',
@@ -2249,17 +2249,17 @@ export default function EbbinghausPlanner({ onClose }) {
                       </span>
                       <span style={{
                         fontSize: '0.7rem',
-                        color: emergencyUsedCount >= 1 ? '#f87171' : '#fde68a',
+                        color: emergencyUsedCount >= 2 ? '#f87171' : '#fde68a',
                         background: 'rgba(245, 158, 11, 0.15)',
                         padding: '0.15rem 0.45rem',
                         borderRadius: '4px',
                         fontWeight: 'bold'
                       }}>
-                        이번 달 {emergencyUsedCount} / 1회 사용
+                        이번 달 {emergencyUsedCount} / 2회 사용
                       </span>
                     </div>
                     <p style={{ margin: '0 0 0.65rem 0', fontSize: '0.72rem', color: '#cbd5e1', lineHeight: 1.4 }}>
-                      갑작스러운 컨디션 난조 등 긴급 상황 시 오늘({todayStr}) <strong>1일만</strong> 즉시 휴가 처리합니다. (월 총 휴가 2일 쿼터에서 1일 차감)
+                      갑작스러운 컨디션 난조 등 긴급 상황 시 오늘({todayStr}) <strong>1일만</strong> 즉시 휴가 처리합니다. (월 총 휴가 {vacQuota.max}일 쿼터에서 1일 차감)
                     </p>
                     <div style={{ marginBottom: '0.65rem' }}>
                       <input
