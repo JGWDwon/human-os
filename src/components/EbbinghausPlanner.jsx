@@ -464,6 +464,28 @@ export default function EbbinghausPlanner({ onClose }) {
     refreshData();
   };
 
+  const handleApplyNoQuotaVacation = () => {
+    if (storage.isVacationDate(todayStr)) {
+      alert('⚠️ 오늘은 이미 휴가로 등록되어 있습니다.');
+      return;
+    }
+    if (!window.confirm(
+      `🩺 오늘(${todayStr}) 하루만 무차감 휴가 처리하시겠습니까?\n\n` +
+      `• 월간 휴가 잔여(4일) 및 긴급휴가 횟수(2회)는 차감되지 않습니다.\n` +
+      `• 오늘 및 이후 미완료 복습 일정이 1일 뒤로 자동 연기됩니다.`
+    )) {
+      return;
+    }
+    const result = storage.addNoQuotaVacation('컨디션 회복 (잔여 차감 없음)');
+    if (!result.success) {
+      alert(`⚠️ 휴가 등록 실패:\n${result.reason}`);
+      return;
+    }
+    alert(`🩺 ${result.date} 무차감 1일 휴가 적용 완료!\n미완료 복습 ${result.count}개가 1일 뒤로 자동 연기되었습니다.`);
+    setShowVacationModal(false);
+    refreshData();
+  };
+
   const handleRevertVacation = (vacationId) => {
     if (window.confirm("이 휴가 일정을 취소하시겠습니까?\n휴가 일정이 삭제되고, 연기되었던 미완료 복습 일정이 원래대로 앞당겨집니다.")) {
       const result = storage.revertVacation(vacationId);
@@ -2301,6 +2323,55 @@ export default function EbbinghausPlanner({ onClose }) {
                         : `⛔ ${emergencyCheck.reason}`}
                     </button>
                   </form>
+
+                  {/* No-Quota 1-Day Recovery Vacation */}
+                  <div style={{
+                    background: 'rgba(56, 189, 248, 0.08)',
+                    border: '1px solid rgba(56, 189, 248, 0.35)',
+                    padding: '0.85rem 1rem',
+                    borderRadius: '10px',
+                    marginBottom: '1.25rem'
+                  }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+                      <span style={{ fontSize: '0.84rem', fontWeight: 'bold', color: '#38bdf8' }}>
+                        🩺 당일 무차감 휴가 (오늘 하루만)
+                      </span>
+                      <span style={{
+                        fontSize: '0.7rem',
+                        color: '#bae6fd',
+                        background: 'rgba(56, 189, 248, 0.15)',
+                        padding: '0.15rem 0.45rem',
+                        borderRadius: '4px',
+                        fontWeight: 'bold'
+                      }}>
+                        잔여 차감 없음
+                      </span>
+                    </div>
+                    <p style={{ margin: '0 0 0.65rem 0', fontSize: '0.72rem', color: '#cbd5e1', lineHeight: 1.4 }}>
+                      질병·회복 등으로 오늘({todayStr}) 1일만 쉬어야 할 때 잔여 휴가 차감 없이 휴가 처리하고 이후 복습을 1일씩 밉니다.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleApplyNoQuotaVacation}
+                      disabled={storage.isVacationDate(todayStr)}
+                      className="btn"
+                      style={{
+                        width: '100%',
+                        padding: '0.52rem',
+                        background: storage.isVacationDate(todayStr) ? '#475569' : '#0284c7',
+                        border: 'none',
+                        color: storage.isVacationDate(todayStr) ? '#94a3b8' : '#fff',
+                        fontWeight: 'bold',
+                        fontSize: '0.84rem',
+                        cursor: storage.isVacationDate(todayStr) ? 'not-allowed' : 'pointer',
+                        borderRadius: '6px'
+                      }}
+                    >
+                      {storage.isVacationDate(todayStr)
+                        ? `✅ 오늘(${todayStr})은 이미 휴가로 등록됨`
+                        : `🩺 오늘(${todayStr}) 무차감 1일 휴가 적용`}
+                    </button>
+                  </div>
                 </>
               );
             })()}
@@ -2334,6 +2405,11 @@ export default function EbbinghausPlanner({ onClose }) {
                             {v.isEmergency && (
                               <span style={{ fontSize: '0.68rem', background: 'rgba(245, 158, 11, 0.22)', color: '#fbbf24', padding: '0.1rem 0.35rem', borderRadius: '4px', marginLeft: '0.4rem' }}>
                                 ⚡ 긴급
+                              </span>
+                            )}
+                            {v.countsTowardQuota === false && (
+                              <span style={{ fontSize: '0.68rem', background: 'rgba(56, 189, 248, 0.22)', color: '#38bdf8', padding: '0.1rem 0.35rem', borderRadius: '4px', marginLeft: '0.4rem' }}>
+                                🩺 무차감
                               </span>
                             )}
                             {v.startDate <= todayStr && v.endDate >= todayStr && (

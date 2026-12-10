@@ -2594,14 +2594,15 @@ export const storage = {
       });
     });
 
-    // ---- Step 2: Smooth daily load (max N per day, default 3) without compressing relative spacing ----
+    // ---- Step 2: Smooth daily load (max N per day, default 3) with subject & dayOffset diversity ----
     const uncompletedReviews = [];
     lectures.forEach(lec => {
       lec.reviews.forEach(rev => {
         if (!rev.isCompleted && !rev.isSkipped) {
           uncompletedReviews.push({
-            lecDateAdded: lec.dateAdded,
+            lecDateAdded: lec.dateAdded || '9999-12-31',
             lecId: lec.id,
+            subject: lec.subject || '',
             rev: rev
           });
         }
@@ -2612,18 +2613,28 @@ export const storage = {
       if (a.rev.targetDate !== b.rev.targetDate) {
         return a.rev.targetDate.localeCompare(b.rev.targetDate);
       }
-      if (a.lecId !== b.lecId) {
-        return a.lecId.localeCompare(b.lecId);
+      if (a.rev.dayOffset !== b.rev.dayOffset) {
+        return a.rev.dayOffset - b.rev.dayOffset;
       }
-      return a.rev.dayOffset - b.rev.dayOffset;
+      if (a.lecDateAdded !== b.lecDateAdded) {
+        return a.lecDateAdded.localeCompare(b.lecDateAdded);
+      }
+      return a.lecId.localeCompare(b.lecId);
     });
 
     const dateCounts = {};
+    const subOffsetCounts = {};
+    const day30Counts = {};
+    const subjectCounts = {};
     const lastAssignedForLec = {};
+
+    const maxDay30PerDay = maxPerDay >= 4 ? 2 : 1;
+    const maxSameSubjectPerDay = Math.max(2, Math.ceil(maxPerDay * 0.6));
 
     uncompletedReviews.forEach(item => {
       let targetStr = item.rev.targetDate;
       if (targetStr < todayStr) targetStr = this.getAdjustedTargetDate(todayStr);
+      else targetStr = this.getAdjustedTargetDate(targetStr);
 
       // Ensure minimum 1 non-vacation day spacing from previous review of the SAME lecture
       if (lastAssignedForLec[item.lecId]) {
@@ -2633,9 +2644,32 @@ export const storage = {
         }
       }
 
-      // Respect daily limit (maxPerDay = 3)
-      while ((dateCounts[targetStr] || 0) >= maxPerDay) {
+      const subOffsetKey = `${item.subject}_${item.rev.dayOffset}`;
+      let steps = 0;
+
+      // Respect daily limit, same (subject + dayOffset) diversity, and 30일차 cap
+      while (steps < 180) {
+        const totalOnDay = dateCounts[targetStr] || 0;
+        if (totalOnDay >= maxPerDay) {
+          targetStr = this.getDateAfterNonVacationDays(targetStr, 1);
+          steps++;
+          continue;
+        }
+
+        const sameSubOffset = (subOffsetCounts[targetStr] && subOffsetCounts[targetStr][subOffsetKey]) || 0;
+        const day30OnDay = day30Counts[targetStr] || 0;
+        const sameSubOnDay = (subjectCounts[targetStr] && subjectCounts[targetStr][item.subject]) || 0;
+
+        const violateSubOffset = steps < 90 ? sameSubOffset >= 1 : (steps < 140 ? sameSubOffset >= 2 : false);
+        const violateDay30 = steps < 60 && item.rev.dayOffset === 30 && day30OnDay >= maxDay30PerDay;
+        const violateSubjectCap = steps < 60 && maxPerDay >= 3 && sameSubOnDay >= maxSameSubjectPerDay;
+
+        if (!violateSubOffset && !violateDay30 && !violateSubjectCap) {
+          break;
+        }
+
         targetStr = this.getDateAfterNonVacationDays(targetStr, 1);
+        steps++;
       }
 
       if (item.rev.targetDate !== targetStr) {
@@ -2643,6 +2677,13 @@ export const storage = {
         resetCount++;
       }
       dateCounts[targetStr] = (dateCounts[targetStr] || 0) + 1;
+      if (!subOffsetCounts[targetStr]) subOffsetCounts[targetStr] = {};
+      subOffsetCounts[targetStr][subOffsetKey] = (subOffsetCounts[targetStr][subOffsetKey] || 0) + 1;
+      if (item.rev.dayOffset === 30) {
+        day30Counts[targetStr] = (day30Counts[targetStr] || 0) + 1;
+      }
+      if (!subjectCounts[targetStr]) subjectCounts[targetStr] = {};
+      subjectCounts[targetStr][item.subject] = (subjectCounts[targetStr][item.subject] || 0) + 1;
       lastAssignedForLec[item.lecId] = targetStr;
     });
 
@@ -2926,6 +2967,35 @@ export const storage = {
       appliedAt: now.toISOString(),
       reservedAt: now.toISOString(),
       countsTowardQuota: true
+    };
+    vacations.unshift(newVacation);
+    localStorage.setItem(STORAGE_KEYS.VACATIONS, JSON.stringify(vacations));
+
+    const count = this._shiftUncompletedReviewsForVacation(todayStr, days);
+    this._dispatchSync();
+    return { success: true, days, count, date: todayStr };
+  },
+
+  // 잔여 휴가 차감 없는 오늘 1일 예외/병가 휴가 등록 (태블릿 등 UI에서 바로 처리)
+  addNoQuotaVacation(reason = '', now = new Date()) {
+    const todayStr = this._dateToStr(now);
+    if (this.isVacationDate(todayStr)) {
+      return { success: false, reason: '오늘은 이미 휴가로 등록되어 있습니다.', days: 0, count: 0 };
+    }
+
+    const days = 1;
+    const vacations = this.getVacations();
+    const newVacation = {
+      id: 'vac_med_' + Date.now(),
+      startDate: todayStr,
+      endDate: todayStr,
+      date: todayStr,
+      days,
+      reason: (reason || '').trim() || '컨디션 회복 (잔여 차감 없음)',
+      isEmergency: false,
+      appliedAt: now.toISOString(),
+      reservedAt: now.toISOString(),
+      countsTowardQuota: false
     };
     vacations.unshift(newVacation);
     localStorage.setItem(STORAGE_KEYS.VACATIONS, JSON.stringify(vacations));

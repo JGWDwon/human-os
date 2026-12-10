@@ -279,6 +279,47 @@ storage.revertVacation(emgVacObj.id);
 assert(storage.getMonthlyVacationQuota('2026-12').used === 1, '당일 긴급휴가 1건 취소 시 월 쿼터 복원 (2 -> 1)');
 assert(storage.getMonthlyEmergencyVacationCount('2026-12') === 1, '당일 긴급휴가 1건 취소 시 월 긴급휴가 횟수 복원 (2 -> 1)');
 
+// -------------------------------------------------------------
+// Test 6: 무차감 1일 휴가 & 과목/회차 분산 스마트 재배치 검증
+// -------------------------------------------------------------
+console.log('\n--- 6. 무차감 1일 휴가 & 과목/회차 분산 재배치 테스트 ---');
+
+localStorage.setItem(STORAGE_KEYS.VACATIONS, JSON.stringify([]));
+const todayStrReal = storage._dateToStr(new Date());
+const noQuotaRes = storage.addNoQuotaVacation('컨디션 회복', new Date());
+assert(noQuotaRes.success === true && noQuotaRes.days === 1, '무차감 1일 휴가 등록 성공');
+assert(storage.isVacationDate(todayStrReal) === true, '오늘 날짜가 휴가로 반영됨');
+assert(storage.getMonthlyVacationQuota(todayStrReal.substring(0, 7)).used === 0, '무차감 휴가는 월간 휴가 쿼터를 차감하지 않음');
+assert(storage.getMonthlyEmergencyVacationCount(todayStrReal.substring(0, 7)) === 0, '무차감 휴가는 긴급휴가 횟수를 차감하지 않음');
+
+// 과목/회차 분산 테스트: 행소 30일차 3개 + 셈회 4,7,14일 + 세법학 4일
+localStorage.setItem(STORAGE_KEYS.VACATIONS, JSON.stringify([]));
+const yesterday = new Date();
+yesterday.setDate(yesterday.getDate() - 1);
+const yStr = storage._dateToStr(yesterday);
+
+localStorage.setItem(STORAGE_KEYS.LECTURES, JSON.stringify([
+  { id: 'l_hs1', subject: '행소', title: '1-2', dateAdded: '2026-10-20', reviews: [{ id: 'r1', dayOffset: 30, targetDate: yStr, isCompleted: false }] },
+  { id: 'l_hs2', subject: '행소', title: '3-4', dateAdded: '2026-10-21', reviews: [{ id: 'r2', dayOffset: 30, targetDate: yStr, isCompleted: false }] },
+  { id: 'l_hs3', subject: '행소', title: '5-6', dateAdded: '2026-10-22', reviews: [{ id: 'r3', dayOffset: 30, targetDate: yStr, isCompleted: false }] },
+  { id: 'l_sh1', subject: '셈회', title: '10-12', dateAdded: '2026-12-03', reviews: [{ id: 'r4', dayOffset: 4, targetDate: yStr, isCompleted: false }] },
+  { id: 'l_sh2', subject: '셈회', title: '13-15', dateAdded: '2026-11-30', reviews: [{ id: 'r5', dayOffset: 7, targetDate: yStr, isCompleted: false }] },
+  { id: 'l_sh3', subject: '셈회', title: '16-18', dateAdded: '2026-11-24', reviews: [{ id: 'r6', dayOffset: 14, targetDate: yStr, isCompleted: false }] },
+  { id: 'l_sb1', subject: '세법학', title: '1-2', dateAdded: '2026-12-03', reviews: [{ id: 'r7', dayOffset: 4, targetDate: yStr, isCompleted: false }] }
+]));
+
+storage.smartEbbinghausRedistribute(5);
+const afterLecs = storage.getLectures();
+const todayItems = [];
+afterLecs.forEach(l => l.reviews.forEach(r => {
+  if (r.targetDate === todayStrReal) todayItems.push({ subject: l.subject, dayOffset: r.dayOffset });
+}));
+const haengso30OnToday = todayItems.filter(x => x.subject === '행소' && x.dayOffset === 30).length;
+assert(todayItems.length === 5, '5개/일 재배치 시 첫날에 정확히 5개 배정됨');
+assert(haengso30OnToday === 1, '같은 과목(행소) 30일차가 하루에 1개만 배정되어 몰림 방지됨');
+assert(todayItems.some(x => x.subject === '셈회' && x.dayOffset === 4), '셈회 4일차가 첫날에 포함됨');
+assert(todayItems.some(x => x.subject === '세법학' && x.dayOffset === 4), '세법학 4일차가 첫날에 포함됨');
+
 console.log(`\n========================================`);
 console.log(`테스트 결과: ${passed} 통과, ${failed} 실패`);
 console.log(`========================================`);
