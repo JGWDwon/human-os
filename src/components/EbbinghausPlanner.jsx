@@ -2378,7 +2378,7 @@ export default function EbbinghausPlanner({ onClose }) {
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
               <h3 style={{ margin: 0, fontSize: '1.15rem', color: '#c084fc', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                <Wand2 size={20} /> 밀린 복습({overdueCount}개) 분배
+                <Wand2 size={20} /> 남은 복습 체계적 재배치 {overdueCount > 0 ? `(밀린 복습 ${overdueCount}개)` : ''}
               </h3>
               <button onClick={() => setShowOverdueModal(false)} className="btn btn-secondary" style={{ padding: '0.25rem 0.5rem' }}>
                 <X size={16} />
@@ -2386,23 +2386,40 @@ export default function EbbinghausPlanner({ onClose }) {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-              <button
-                onClick={() => handleSmartRedistribute(3)}
-                className="btn"
-                style={{
-                  background: 'rgba(139, 92, 246, 0.2)', border: '1px solid #8b5cf6', color: '#c084fc',
-                  padding: '0.75rem 0.9rem', borderRadius: '8px', textAlign: 'left', cursor: 'pointer',
-                  display: 'flex', justifyContent: 'space-between', alignItems: 'center'
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 'bold', fontSize: '0.9rem' }}>✨ 하루 최대 3개씩 (회차 간격 보존 추천)</div>
-                  <div style={{ fontSize: '0.75rem', opacity: 0.8, marginTop: '0.15rem' }}>
-                    오늘부터 최대 3개씩 배정하고 이후 14714 간격을 100% 보존합니다.
-                  </div>
+              <div style={{
+                background: 'rgba(139, 92, 246, 0.12)',
+                border: '1px solid rgba(139, 92, 246, 0.45)',
+                borderRadius: '10px',
+                padding: '0.8rem 0.9rem'
+              }}>
+                <div style={{ fontWeight: 'bold', fontSize: '0.9rem', color: '#c084fc', marginBottom: '0.2rem' }}>
+                  ✨ 하루 최대 N개씩 체계적 재배치 (14714 간격 보존)
                 </div>
-                <ArrowRight size={16} />
-              </button>
+                <div style={{ fontSize: '0.74rem', color: '#cbd5e1', marginBottom: '0.65rem', lineHeight: 1.4 }}>
+                  오늘(휴가일이면 다음 공부일)부터 하루 최대 개수에 맞춰 남은 복습을 고르게 배정하고, 이후 회차 간격(+3일, +7일 등)을 유지합니다.
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.4rem' }}>
+                  {[2, 3, 4, 5].map(n => (
+                    <button
+                      key={n}
+                      onClick={() => handleSmartRedistribute(n)}
+                      className="btn"
+                      style={{
+                        background: n === 3 ? '#8b5cf6' : 'rgba(139, 92, 246, 0.22)',
+                        border: '1px solid #8b5cf6',
+                        color: '#fff',
+                        padding: '0.55rem 0.25rem',
+                        borderRadius: '6px',
+                        fontWeight: 'bold',
+                        fontSize: '0.82rem',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      하루 {n}개{n === 3 ? ' ★' : ''}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               <button
                 onClick={() => handleDistributeOverdue(2)}
