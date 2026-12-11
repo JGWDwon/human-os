@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import { storage, getSubjectColor, calculateSleepDuration } from '../utils/storage';
+import { recordedMinutes, readPomodoroRecords } from '../utils/recordCoverage';
 
 // 24 Hours starting at 05:00 to 04:00 next morning (matching 05:00 AM daily start study planner)
 const PLANNER_HOURS = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1, 2, 3, 4];
@@ -69,8 +70,8 @@ const getSessionRange = (ts) => {
 };
 
 // Build 24x6 active matrix for a given date with 5-minute half-block resolution and subject colors
-const buildActiveMatrixForDate = (dateStr, subjectsList = null) => {
-  const dayData = storage.getPomodoroByDate(dateStr);
+const buildActiveMatrixForDate = (dateStr, subjectsList = null, coverage = null) => {
+  const dayData = coverage?.label === '미도래' ? null : storage.getPomodoroByDate(dateStr);
   const timestamps = dayData?.timestamps || [];
 
   // matrix[hour_0_to_23][block_0_to_5] = { left, right, leftColor, rightColor, leftSubject, rightSubject, leftType, rightType }
@@ -310,7 +311,8 @@ const buildActiveMatrixForDate = (dateStr, subjectsList = null) => {
   });
 
   return {
-    totalMinutes: dayData?.totalMinutes || 0,
+    totalMinutes: coverage?.minutes ?? (dayData?.totalMinutes || 0),
+    recordLabel: coverage?.label ?? null,
     totalLectureMinutes,
     totalReviewMinutes,
     totalMealMinutes,
@@ -462,6 +464,7 @@ export default function StudyTimetable({
     sunday.setDate(now.getDate() - dayOfWeek);
 
     const days = [];
+    const records = readPomodoroRecords(localStorage);
     const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
 
     for (let i = 0; i < 7; i++) {
@@ -475,7 +478,7 @@ export default function StudyTimetable({
         dayName: dayNames[i],
         dateShort: `${d.getMonth() + 1}/${d.getDate()}`,
         isToday,
-        data: buildActiveMatrixForDate(dateStr, registeredSubjects)
+        data: buildActiveMatrixForDate(dateStr, registeredSubjects, recordedMinutes(records, dateStr, todayStr))
       });
     }
 
@@ -562,7 +565,7 @@ export default function StudyTimetable({
           {/* Weekly Total Time Badge with Lecture / Review Split */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', padding: '0.35rem 0.75rem', borderRadius: '8px' }}>
-              <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>주간 총 공부:</span>
+              <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>주간 기록 공부:</span>
               <span style={{ fontSize: '0.92rem', fontWeight: 'bold', color: '#34d399' }}>
                 {formatTimeRange(totalWeeklyMinutes)}
               </span>
@@ -733,7 +736,7 @@ export default function StudyTimetable({
                           lineHeight: 1.1,
                           letterSpacing: '-0.3px'
                         }}>
-                          {day.data.totalMinutes > 0 ? formatCompactTime(day.data.totalMinutes) : '-'}
+                          {day.data.recordLabel ?? formatCompactTime(day.data.totalMinutes)}
                         </div>
 
                         {/* 3단: 소형 뱃지 영역 (강의 / 복습 / 수면) */}

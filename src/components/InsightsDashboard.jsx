@@ -3,6 +3,7 @@ import { BarChart2, Trophy, Timer, Zap, Calendar, ArrowLeft, Flame, CheckCircle2
 import { storage, getSubjectColor, SUBJECT_COLORS, calculateSleepDuration } from '../utils/storage';
 import StudyTimetable from './StudyTimetable';
 import SubjectModal from './SubjectModal';
+import { recordedMinutes, readPomodoroRecords, summarizeSources } from '../utils/recordCoverage';
 
 export default function InsightsDashboard({ onClose }) {
   const [stats, setStats] = useState(() => storage.getAllTimeStats());
@@ -54,8 +55,7 @@ export default function InsightsDashboard({ onClose }) {
     const sunday = new Date(now);
     sunday.setDate(now.getDate() - dayOfWeek);
 
-    const pomoRaw = localStorage.getItem('human_os_pomodoro_v1');
-    const pomoData = pomoRaw ? JSON.parse(pomoRaw) : {};
+    const pomoData = readPomodoroRecords(localStorage);
 
     const trend = [];
     const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
@@ -67,7 +67,7 @@ export default function InsightsDashboard({ onClose }) {
       const dateStr = new Date(d.getTime() - (d.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
       const isToday = dateStr === todayStr;
 
-      const dayMins = pomoData[dateStr]?.totalMinutes || 0;
+      const { minutes: dayMins, recorded: hasRecord, label: recordLabel } = recordedMinutes(pomoData, dateStr, todayStr);
       const hoursNum = Number((dayMins / 60).toFixed(1));
       totalMins += dayMins;
 
@@ -77,6 +77,8 @@ export default function InsightsDashboard({ onClose }) {
         dateShort: `${d.getMonth() + 1}/${d.getDate()}`,
         dayLabel: `${dayNames[i]}요일 (${d.getMonth() + 1}/${d.getDate()})`,
         minutes: dayMins,
+        hasRecord,
+        recordLabel,
         hours: hoursNum,
         isToday
       });
@@ -95,8 +97,7 @@ export default function InsightsDashboard({ onClose }) {
 
   // Helper: Compute subject balance breakdown for a list of dates
   const computeSubjectBreakdown = (dateStrList) => {
-    const pomoRaw = localStorage.getItem('human_os_pomodoro_v1');
-    const pomoData = pomoRaw ? JSON.parse(pomoRaw) : {};
+    const pomoData = readPomodoroRecords(localStorage);
     const subMap = {};
 
     const safeSubjects = Array.isArray(subjects) ? subjects : [];
@@ -104,7 +105,7 @@ export default function InsightsDashboard({ onClose }) {
 
     let total = 0;
     dateStrList.forEach(dStr => {
-      const dayData = pomoData[dStr];
+      const dayData = dStr <= todayStr ? pomoData[dStr] : null;
       if (dayData && Array.isArray(dayData.timestamps)) {
         dayData.timestamps.forEach(ts => {
           const sub = (typeof ts === 'object' && ts.subject) ? ts.subject : '기타/미지정';
@@ -140,7 +141,9 @@ export default function InsightsDashboard({ onClose }) {
   }, [activeDayForDetail, subjects]);
 
   const currentStats = stats || { activeDays: 0, totalFocusMins: 0 };
-  const dailyAvgMins = Math.round(totalWeeklyMinutes / 7);
+  const recordedDays = weeklyTrend.filter(d => d.hasRecord && !d.recordLabel).length;
+  const sourceCoverage = summarizeSources(readPomodoroRecords(localStorage), weeklyTrend.map(d => d.dateStr), todayStr, d => storage.getDailySessions(d), d => storage.isVacationDate(d));
+  const dailyAvgMins = recordedDays ? Math.round(totalWeeklyMinutes / recordedDays) : null;
   const bestDay = weeklyTrend.reduce((best, cur) => (cur.minutes > (best?.minutes || 0) ? cur : best), null);
   
   // Daily goals count (6h, 7h, 8h 차등)
@@ -182,12 +185,11 @@ export default function InsightsDashboard({ onClose }) {
 
   // Helper: Compute Lecture vs Review mins for given dates
   const computeInputOutput = (dateStrList) => {
-    const pomoRaw = localStorage.getItem('human_os_pomodoro_v1');
-    const pomoData = pomoRaw ? JSON.parse(pomoRaw) : {};
+    const pomoData = readPomodoroRecords(localStorage);
     let lectureMins = 0;
     let reviewMins = 0;
     dateStrList.forEach(dStr => {
-      const dayData = pomoData[dStr];
+      const dayData = dStr <= todayStr ? pomoData[dStr] : null;
       if (dayData && Array.isArray(dayData.timestamps)) {
         dayData.timestamps.forEach(ts => {
           const mins = (typeof ts === 'object' && ts.minutes) ? Number(ts.minutes) : 25;
@@ -209,6 +211,7 @@ export default function InsightsDashboard({ onClose }) {
     return { weeklyLectureMins: res.lectureMins, weeklyReviewMins: res.reviewMins };
   }, [weeklyTrend]);
 
+  const weeklyDetailMinutes = weeklyLectureMins + weeklyReviewMins;
   const { dayLectureMins, dayReviewMins, dayInputOutputTotalMins } = useMemo(() => {
     if (!activeDayForDetail) return { dayLectureMins: 0, dayReviewMins: 0, dayInputOutputTotalMins: 0 };
     const res = computeInputOutput([activeDayForDetail.dateStr]);
@@ -285,10 +288,10 @@ export default function InsightsDashboard({ onClose }) {
         <div style={{ background: 'rgba(168, 85, 247, 0.1)', padding: '0.85rem 1.1rem', borderRadius: '10px', border: '1px solid rgba(168, 85, 247, 0.25)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-              <Timer size={14} color="#c084fc" /> 이번 주 집중 (일~토)
+              <Timer size={14} color="#c084fc" /> 선택 주 기록 집중 (일~토)
             </div>
             <div style={{ fontSize: '1.35rem', fontWeight: 'bold', color: '#c084fc', marginTop: '0.15rem' }}>
-              {formatTime(totalWeeklyMinutes)}
+              {recordedDays ? formatTime(totalWeeklyMinutes) : sourceCoverage.elapsedDays ? '미기록' : '미도래'}
             </div>
           </div>
         </div>
@@ -343,9 +346,9 @@ export default function InsightsDashboard({ onClose }) {
         {/* Weekly Total Time Badge with Lecture / Review Split */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', padding: '0.35rem 0.75rem', borderRadius: '8px' }}>
-            <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>주간 총 공부:</span>
+            <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>주간 기록 공부:</span>
             <span style={{ fontSize: '0.92rem', fontWeight: 'bold', color: '#34d399' }}>
-              {formatTime(totalWeeklyMinutes)}
+              {recordedDays ? formatTime(totalWeeklyMinutes) : sourceCoverage.elapsedDays ? '미기록' : '미도래'}
             </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', background: 'rgba(99, 102, 241, 0.12)', border: '1px solid rgba(129, 140, 248, 0.3)', padding: '0.35rem 0.6rem', borderRadius: '8px' }}>
@@ -413,12 +416,12 @@ export default function InsightsDashboard({ onClose }) {
 
           {/* 일평균 순공 */}
           <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', padding: '0.65rem 0.85rem' }}>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>일평균 순공</div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>기록일 평균 순공</div>
             <div style={{ fontSize: '1.1rem', fontWeight: 'bold', color: '#38bdf8', marginTop: '0.15rem' }}>
-              {formatTime(dailyAvgMins)}
+              {dailyAvgMins === null ? '미기록' : formatTime(dailyAvgMins)}
             </div>
             <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
-              이번 주 7일 평균
+              기록 {recordedDays}일 기준
             </div>
           </div>
 
@@ -443,16 +446,16 @@ export default function InsightsDashboard({ onClose }) {
             <div>
               <div style={{ fontSize: '0.72rem', color: '#a5b4fc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span>인풋 vs 아웃풋 밸런스 (주간)</span>
-                <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>강의:복습</span>
+                <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>강의:복습 (상세 기록 기준)</span>
               </div>
               <div style={{ fontSize: '0.9rem', fontWeight: 'bold', color: '#fff', marginTop: '0.15rem', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                <span style={{ color: '#818cf8' }}>🎧 {totalWeeklyMinutes > 0 ? Math.round((weeklyLectureMins / totalWeeklyMinutes) * 100) : 0}%</span>
+                <span style={{ color: '#818cf8' }}>🎧 {weeklyDetailMinutes > 0 ? Math.round((weeklyLectureMins / weeklyDetailMinutes) * 100) : 0}%</span>
                 <span style={{ color: 'var(--text-muted)' }}>:</span>
-                <span style={{ color: '#34d399' }}>📖 {totalWeeklyMinutes > 0 ? Math.round((weeklyReviewMins / totalWeeklyMinutes) * 100) : 0}%</span>
+                <span style={{ color: '#34d399' }}>📖 {weeklyDetailMinutes > 0 ? Math.round((weeklyReviewMins / weeklyDetailMinutes) * 100) : 0}%</span>
               </div>
               <div style={{ width: '100%', height: '5px', background: 'rgba(255,255,255,0.08)', borderRadius: '3px', marginTop: '0.3rem', overflow: 'hidden', display: 'flex' }}>
-                <div style={{ width: `${totalWeeklyMinutes > 0 ? Math.round((weeklyLectureMins / totalWeeklyMinutes) * 100) : 0}%`, background: '#818cf8', transition: 'width 0.3s' }} />
-                <div style={{ width: `${totalWeeklyMinutes > 0 ? Math.round((weeklyReviewMins / totalWeeklyMinutes) * 100) : 0}%`, background: '#34d399', transition: 'width 0.3s' }} />
+                <div style={{ width: `${weeklyDetailMinutes > 0 ? Math.round((weeklyLectureMins / weeklyDetailMinutes) * 100) : 0}%`, background: '#818cf8', transition: 'width 0.3s' }} />
+                <div style={{ width: `${weeklyDetailMinutes > 0 ? Math.round((weeklyReviewMins / weeklyDetailMinutes) * 100) : 0}%`, background: '#34d399', transition: 'width 0.3s' }} />
               </div>
             </div>
 
@@ -536,8 +539,13 @@ export default function InsightsDashboard({ onClose }) {
                 <Calendar size={16} color="#8b5cf6" /> 주간 일별 집중 시간 트렌드 (일~토)
               </h3>
               <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                요일별 순공 시간과 단계별 목표 달성 현황을 한눈에 확인할 수 있습니다.
+                타이머 일별 합계 기준 · 기록 {weeklyTrend.filter(d => d.hasRecord && d.dateStr <= todayStr).length}/{weeklyTrend.filter(d => d.dateStr <= todayStr).length}일. 미기록은 실제 0분이 아닙니다. 과목·강의·복습 분류와 타임테이블은 상세 기록 기준(기존 추정 포함)이라 합계가 다를 수 있습니다.
               </span>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.35rem', lineHeight: 1.5 }}>
+                기록 범위: {sourceCoverage.first ? `${sourceCoverage.first} ~ ${sourceCoverage.last}` : '확인된 타이머 없음'} · 휴가 등록 {sourceCoverage.vacationDays}일(실제 휴식 여부 미확인).<br />
+                일별 총계: {recordedDays ? formatTime(sourceCoverage.timerMinutes) : '미기록'} · 분 명시 상세 합: {sourceCoverage.explicitDetailCount ? formatTime(sourceCoverage.explicitDetailMinutes) : '미기록'} · 기존 분류 보완: 25분 × {sourceCoverage.fallbackCount}건 · 상세 이상값 {sourceCoverage.invalidDetailCount}건.<br />
+                별도 집중 세션 기록 합: {sourceCoverage.focusCount ? formatTime(sourceCoverage.focusMinutes) : '미기록'} (이상값 {sourceCoverage.invalidFocusCount}건). 시간 겹침 가능성이 있어 타이머 합에 더하지 않습니다.
+              </div>
             </div>
 
             {/* Goal Guideline Legend */}
@@ -622,7 +630,7 @@ export default function InsightsDashboard({ onClose }) {
                       padding: '0 4px',
                       position: 'relative'
                     }}
-                    title={`${item.dayLabel}: ${formatTime(item.minutes)} (클릭하여 상세 기록 확인)`}
+                    title={`${item.dayLabel}: ${item.recordLabel ?? formatTime(item.minutes)} (클릭하여 상세 기록 확인)`}
                   >
                     {/* The Bar Pillar */}
                     <div
@@ -630,7 +638,7 @@ export default function InsightsDashboard({ onClose }) {
                         width: '100%',
                         maxWidth: '38px',
                         height: item.minutes > 0 ? `${Math.max(4, heightPct)}%` : '3px',
-                        background: barGradient,
+                        background: item.recordLabel ? 'transparent' : barGradient,
                         borderRadius: item.minutes > 0 ? '6px 6px 2px 2px' : '2px',
                         border: item.isToday ? '1.5px solid #c084fc' : isSelected ? '1.5px solid #fff' : 'none',
                         boxShadow: item.minutes >= 240 ? '0 4px 14px rgba(16, 185, 129, 0.35)' : 'none',
@@ -653,7 +661,7 @@ export default function InsightsDashboard({ onClose }) {
                           pointerEvents: 'none'
                         }}
                       >
-                        {item.minutes > 0 ? formatTime(item.minutes) : '0분'}
+                        {item.recordLabel ?? formatTime(item.minutes)}
                       </div>
                     </div>
                   </div>

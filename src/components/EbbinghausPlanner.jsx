@@ -503,7 +503,7 @@ export default function EbbinghausPlanner({ onClose }) {
 
   const handleSmartRedistribute = (maxPerDay = 3) => {
     const count = storage.smartEbbinghausRedistribute(maxPerDay);
-    alert(`✨ 회차 간격 보존 재배치 완료!\n총 ${count}개의 밀린 복습이 오늘부터 하루 최대 ${maxPerDay}개씩 배정되었으며, 이후 회차 간격(+3일, +7일 등)도 100% 보존되었습니다.`);
+    alert(`✨ 체계적 재배치 완료!\n변경 처리 ${count}건. 하루 ${maxPerDay}개를 목표로 재배치했으며 미래 예정분도 변경될 수 있습니다. 실제 일정과 회차 간격은 목록에서 확인하세요. 처리 건수는 고유 복습 수와 다를 수 있습니다.`);
     setShowOverdueModal(false);
     refreshData();
   };
@@ -704,6 +704,7 @@ export default function EbbinghausPlanner({ onClose }) {
           )}
         </div>
 
+        <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', margin: '0 0 0.5rem' }}>현재 저장된 예정일과 완료·스킵 상태 기준입니다. 과거 기준일의 일정과 상태 전체는 변경 이력 없이는 복원할 수 없습니다.</p>
         {todayReviews.length === 0 ? (
           <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', padding: '0.6rem 0', textAlign: 'center' }}>
             🎉 오늘 예정된 복습이 없습니다. 새로운 지식을 집중 사냥해보세요!
@@ -2120,7 +2121,7 @@ export default function EbbinghausPlanner({ onClose }) {
                       </span>
                     </div>
                     <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: '0 0 0.75rem 0', lineHeight: 1.4 }}>
-                      사전 예약(전날 22:00 전)을 통해 휴가를 등록하고 복습을 자동 연기합니다. (사유 불문 월 {vacQuota.max}회 한도)
+                      사전 예약(전날 22:00 전)을 통해 휴가를 등록하고 복습을 자동 연기합니다. (월 {vacQuota.max}일 공용 한도)
                     </p>
                     <button
                       onClick={() => { setShowManageModal(false); setShowVacationModal(true); }}
@@ -2192,12 +2193,12 @@ export default function EbbinghausPlanner({ onClose }) {
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 'bold', color: '#34d399', marginBottom: '0.25rem' }}>
                       <span>🎯 이번 달 잔여 휴가: {vacQuota.remaining} / {vacQuota.max}일</span>
-                      <span style={{ fontSize: '0.7rem', color: '#a7f3d0' }}>월 {vacQuota.max}회 단일 쿼터</span>
+                      <span style={{ fontSize: '0.7rem', color: '#a7f3d0' }}>월 {vacQuota.max}일 공용 한도</span>
                     </div>
                     <div style={{ color: '#cbd5e1', fontSize: '0.72rem', lineHeight: 1.45 }}>
                       • <strong>일반 휴가 사전 예약제</strong>: 전날 밤 22:00 이전까지만 예약 가능 (최단 예약 가능일: {earliestVacDate})<br />
                       • <strong>당일 긴급휴가</strong>: 월 2회, 오늘 하루(1일)만 즉시 사용 가능 (월 {vacQuota.max}일 쿼터 포함)<br />
-                      • 사유 불문 월 {vacQuota.max}회 단일 한도 내에서만 차감
+                      • 일반·긴급휴가는 월 {vacQuota.max}일 공용 한도에서 차감하며 무차감 휴가는 제외합니다.
                     </div>
                   </div>
 
@@ -2469,10 +2470,10 @@ export default function EbbinghausPlanner({ onClose }) {
                 padding: '0.8rem 0.9rem'
               }}>
                 <div style={{ fontWeight: 'bold', fontSize: '0.9rem', color: '#c084fc', marginBottom: '0.2rem' }}>
-                  ✨ 하루 최대 N개씩 체계적 재배치 (14714 간격 보존)
+                  ✨ 체계적 재배치 (하루 N개 목표)
                 </div>
                 <div style={{ fontSize: '0.74rem', color: '#cbd5e1', marginBottom: '0.65rem', lineHeight: 1.4 }}>
-                  오늘(휴가일이면 다음 공부일)부터 하루 최대 개수에 맞춰 남은 복습을 고르게 배정하고, 이후 회차 간격(+3일, +7일 등)을 유지합니다.
+                  남은 복습을 분산 배정합니다. 미래 예정분도 이동할 수 있으며 휴가·일정 제약에 따라 실제 개수와 회차 간격이 달라질 수 있습니다.
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.4rem' }}>
                   {[2, 3, 4, 5].map(n => (
