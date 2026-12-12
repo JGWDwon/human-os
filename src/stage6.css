@@ -245,3 +245,36 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
 .hos6-shell .hos-goal-host .hos-goal-details[open]>summary{max-width:none;min-height:28px}
 @media(max-width:1250px){.hos6-shell .hos6-header[data-home=yes]{grid-template-columns:auto minmax(0,1fr) auto;gap:8px}.hos6-shell .hos-goal-host{grid-column:2;grid-row:1}.hos6-shell .hos6-header[data-home=yes] .hos-toolbar{grid-column:3;grid-row:1}.hos6-shell .hos6-header[data-home=yes] .hos-status-row{grid-column:3;grid-row:2}.hos6-shell .hos-goal-host{grid-row:1/3}.hos6-shell .hos6-header[data-home=yes] .hos6-header-top>div:first-child{grid-row:1/3}}
 @media(max-width:760px){.hos6-shell .hos6-home-grid{grid-template-columns:minmax(0,1fr)!important}.hos6-shell .hos6-header[data-home=yes]{grid-template-columns:minmax(0,1fr) auto;gap:8px}.hos6-shell .hos6-header[data-home=yes] .hos6-header-top>div:first-child{grid-row:1}.hos6-shell .hos6-header[data-home=yes] .hos-toolbar{grid-column:2;grid-row:1}.hos6-shell .hos-goal-host{grid-column:1/-1;grid-row:2}.hos6-shell .hos6-header[data-home=yes] .hos-status-row{grid-column:1/-1;grid-row:3;justify-self:end}}
+
+/* RC6: fold timeline inside timer; full-width daily record. */
+.hos6-shell .hos6-home-grid > :is(.hos-daily-host,.hos6-coach){grid-column:1/-1;min-width:0;width:100%;box-sizing:border-box}
+.hos6-shell .hos-study-focus .hos-timeline-toggle{display:block!important;flex:none!important;border:1px solid var(--panel-border);border-radius:8px;min-width:0}
+.hos-timeline-toggle>summary{cursor:pointer;min-height:40px;padding:10px;box-sizing:border-box;font-size:13px;font-weight:600;color:var(--text-primary)}
+.hos-timeline-toggle>summary span{float:right;color:var(--hos-green);font-size:12px}
+.hos6-shell .hos-timeline-toggle>.hos-timeline{margin:0!important;padding:10px!important;border-radius:0 0 8px 8px!important}
+.hos-daily-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px}
+.hos6-shell .hos-daily-host .hos-life-log{padding:16px!important}
+.hos6-shell .hos-daily-host .hos-diary-v132{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:0;border:0;background:transparent;align-items:start}
+.hos-diary-quick-column,.hos-diary-reflection-column{display:flex;flex-direction:column;gap:10px;min-width:0;padding:12px;border:1px solid var(--panel-border);border-radius:8px;box-sizing:border-box}
+.hos-diary-reflection-column .hos-reflection-heading{border:0;padding:0}
+.hos-diary-reflection-column textarea{min-height:125px}
+@media(max-width:1050px){.hos-daily-meta{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.hos6-shell .hos-daily-host .hos-diary-v132{grid-template-columns:minmax(0,1fr)}}
+
+/* RC7: native dialog, aligned desktop columns, independent coach view. */
+.hos6-shell .hos-timeline-open{min-height:34px!important;padding:4px 8px;white-space:nowrap;font-size:12px;display:inline-flex;align-items:center;gap:4px}
+.hos-timeline-dialog{box-sizing:border-box;width:min(720px,calc(100% - 32px));max-height:85dvh;overflow:auto;margin:auto;padding:12px;border:1px solid var(--panel-border);border-radius:12px;background:var(--panel-bg);color:var(--text-primary)}
+.hos-timeline-dialog::backdrop{background:rgba(0,0,0,.58)}
+.hos-timeline-dialog-head{display:flex;justify-content:flex-end;margin-bottom:6px}
+.hos6-shell .hos-daily-host .hos-diary-v132{align-items:stretch}
+.hos-diary-list-column{display:flex;flex-direction:column;gap:10px;min-width:0;padding:12px;border:1px solid var(--panel-border);border-radius:8px;box-sizing:border-box}
+.hos-diary-quick-column .hos-diary-quick{flex-direction:column;align-items:stretch}
+.hos-diary-quick-column .hos-diary-quick button{align-self:flex-end}
+.hos-legacy-reflection p{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(min-width:761px){
+.hos6-shell .hos6-home-grid{align-items:stretch!important}
+.hos6-shell .hos6-home-grid > :is(.hos-focus-column,.hos-context-column){align-self:stretch!important}
+.hos6-shell .hos6-home-grid :is(.hos-study,.hos-forest){flex:1 1 auto!important}
+.hos6-shell .hos6-home-grid :is(.hos-study-focus,.hos-calendar){flex:1 1 auto!important}
+.hos6-shell .hos-daily-meta{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+}

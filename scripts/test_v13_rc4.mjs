@@ -9,10 +9,9 @@ test('goal banner uses original metrics and details in header portal',()=>{
   assert.match(timer,/createPortal\(<section className="glass-panel hos-goal-surface"[\s\S]*?목표 세부 단계 및 남은 시간[\s\S]*?<\/details><\/section>, goalHost\)/);
   assert.equal((timer.match(/className="glass-panel hos-goal-surface"/g)||[]).length,1);
 });
-test('home restores independent columns and log directly below calendar',()=>{
-  assert.match(app,/className="hos-focus-column"[\s\S]*?<PomodoroTracker[\s\S]*?className="hos6-coach"[\s\S]*?className="hos-context-column"[\s\S]*?<ForestPixelMap/);
-  assert.match(forest,/className="glass-panel hos-calendar"[\s\S]*?<\/section>[\s\S]*?className="glass-panel hos-life-log"/);
-  assert.doesNotMatch(css,/\.hos6-home-grid :is\(\.hos-focus-column,\.hos-context-column,\.hos-study,\.hos-forest\)\{display:contents/);
+test('home preserves independent top columns and moves daily record below both',()=>{
+  assert.match(app,/className="hos-focus-column"[\s\S]*?<PomodoroTracker[\s\S]*?className="hos-context-column"[\s\S]*?<ForestPixelMap[\s\S]*?className="hos-daily-host"/);
+  assert.match(forest,/dailyHost && createPortal\(<div className="glass-panel hos-life-log"[\s\S]*?dailyHost\)\}/);
   assert.match(css,/\.hos6-home-grid :is\(\.hos-focus-column,\.hos-context-column,\.hos-study,\.hos-forest\)\{display:flex!important/);
 });
 test('all four timer mode controls have a four-column selector',()=>{

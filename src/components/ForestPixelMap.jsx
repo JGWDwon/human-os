@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { inferBedDateType } from '../utils/time-model.mjs';
 import { diaryParts, diaryPayload, updateDiaryEntry } from '../utils/diary-model.mjs';
 import { useState, useEffect, useRef } from 'react';
@@ -20,7 +21,7 @@ const changeDayBy = (dateStr, delta) => {
   return getLocalDateString(target);
 };
 
-export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSelect }) {
+export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSelect, dailyHost }) {
   const todayStr = getLocalDateString();
   const [history, setHistory] = useState([]);
   const [stats, setStats] = useState({ totalTrees: 0, totalDays: 0 });
@@ -409,7 +410,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
 
       </section>
       {/* 4. Integrated Daily Log: 수면 기록 직접 기입, 성취도 & 오늘의 한줄평/일기 (자연스러운 높이 연동) */}
-      <div className="glass-panel hos-life-log" style={{
+      {dailyHost && createPortal(<div className="glass-panel hos-life-log" style={{
         marginTop: '0.4rem',
         padding: '0.75rem 0.95rem',
         borderRadius: '10px',
@@ -453,7 +454,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
           <span className="hos-record-date" aria-live="polite">{selectedDate}{selectedDate === todayStr ? ' · 오늘' : ''}</span>
         </div>
 
-        <div className="hos-sleep-line hos-sleep-v133">
+        <div className="hos-daily-meta"><div className="hos-sleep-line hos-sleep-v133">
           <strong>🛌 수면</strong>
           <label>취침 <input type="time" value={dailyLog?.bedTime || ''} onChange={e=>handleSleepTimeChange('bedTime',e.target.value)}/><small>{sleepDur ? changeDayBy(selectedDate,(dailyLog?.bedDateType || inferBedDateType(dailyLog?.bedTime,dailyLog?.wakeTime))==='prev'?-1:0).slice(5).replace('-','.') : '날짜 자동'}</small></label>
           <span aria-hidden="true">~</span>
@@ -550,13 +551,15 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
           </div>
         </div>
 
-        <section className="hos-diary-v132">
+        </div>
+        <section className="hos-diary-v132"><div className="hos-diary-quick-column">
           <div className="hos-diary-heading"><strong><Clock size={15}/> 한 줄 기록</strong><span>{entries.length}건 · 시각 자동 저장</span></div>
           <form className="hos-diary-quick" onSubmit={handleAddQuickDiaryLine}>
-            <input aria-label="한 줄 기록" value={quickDiaryLine} onChange={e=>setQuickDiaryLine(e.target.value)} placeholder="지금의 생각이나 상태를 기록하세요"/>
+            <textarea rows={4} aria-label="한 줄 기록" value={quickDiaryLine} onChange={e=>setQuickDiaryLine(e.target.value)} placeholder="지금의 생각이나 상태를 기록하세요"/>
             <button className="btn btn-primary" disabled={!quickDiaryLine.trim()} type="submit">추가</button>
           </form>
           {quickSavedTime && <small role="status">{quickSavedTime} 기록 저장됨</small>}
+          </div><div className="hos-diary-list-column"><div className="hos-diary-heading"><strong>시간순 기록 목록</strong><span>{entries.length}건</span></div>
           <div className="hos-diary-events" aria-label="시간순 기록">
             {entries.length===0 && <span className="hos-diary-empty">아직 한 줄 기록이 없습니다.</span>}
             {entries.map(entry=><div className="hos-diary-entry" key={entry.id}>
@@ -564,11 +567,10 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
               {editingEntry===entry.id ? <div className="hos-diary-edit"><textarea aria-label="기록 수정" value={entryDraft} onChange={e=>setEntryDraft(e.target.value)}/><button className="btn btn-primary" disabled={!entryDraft.trim()} onClick={()=>{const parts=diaryParts(storage.getDailyLogByDate(selectedDate));setDailyLog(storage.saveDailyLog(selectedDate,diaryPayload(parts.reflection,updateDiaryEntry(parts.entries,entry.id,entryDraft.trim(),new Date().toISOString()))));setEditingEntry(null);}}>저장</button><button className="btn btn-secondary" onClick={()=>setEditingEntry(null)}>취소</button></div> : <><span>{entry.text}{entry.updatedAt && <small> (수정됨)</small>}</span><details className="hos-diary-menu"><summary aria-label="기록 관리">⋮</summary><div><button className="btn btn-secondary" onClick={()=>{setEditingEntry(entry.id);setEntryDraft(entry.text);}}>수정</button><button className="btn btn-secondary" onClick={()=>{if(!window.confirm('이 한 줄 기록을 삭제할까요?'))return;const parts=diaryParts(storage.getDailyLogByDate(selectedDate));setDailyLog(storage.saveDailyLog(selectedDate,diaryPayload(parts.reflection,parts.entries.filter(e=>e.id!==entry.id))));}}>삭제</button></div></details></>}
             </div>)}
           </div>
-          <div className="hos-diary-heading hos-reflection-heading"><strong><Edit3 size={15}/> 하루 마무리 회고</strong><span>{dirtyReflection.current?'저장 전':''}</span></div>
-          <textarea ref={diaryInputRef} aria-label="하루 마무리 회고" rows={3} value={diaryText} onChange={e=>handleDiaryChange(e.target.value)} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();handleManualSaveDiary();}}} placeholder="오늘 하루를 자유롭게 돌아보세요."/>
-          <div className="hos-diary-footer"><small>{diarySavedStatus?'저장됨':'Ctrl+Enter 또는 저장'}</small><button className="btn btn-primary" onClick={handleManualSaveDiary}><Save size={14}/> 회고 저장</button></div>
+          {diaryParts(dailyLog).reflection && <details className="hos-legacy-reflection"><summary>기존 회고 보기</summary><p>{diaryParts(dailyLog).reflection}</p></details>}
+          </div>
         </section>
-      </div>
+      </div>, dailyHost)}
     </div>
   );
 }

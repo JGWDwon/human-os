@@ -151,6 +151,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   const selectedDuration = activeTimerMode === 'lecture' ? lectureDuration : reviewDuration;
   const [customDuration, setCustomDuration] = useState('');
   const [showManualForm, setShowManualForm] = useState(false);
+  const timelineDialog = useRef(null);
   const [subjects, setSubjects] = useState(() => storage.getSubjects());
   const [selectedSubject, setSelectedSubject] = useState(() => {
     try {
@@ -1697,6 +1698,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
         <h2 style={{ fontSize: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0, color: 'var(--text-primary)' }}>
           뽀모도로 타이머
         </h2>
+        <button type="button" className="btn btn-secondary hos-timeline-open" aria-haspopup="dialog" onClick={()=>timelineDialog.current?.showModal()}><Clock size={15}/> 기록 {todayData.timestamps?.length || 0}회</button>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
           <div style={{ fontSize: "0.875rem", fontWeight: 'bold', color: "var(--hos-blue)", background: 'rgba(99, 102, 241, 0.15)', padding: '0.2rem 0.55rem', borderRadius: '6px' }}>
             🎧 강의 {Math.floor(todayLectureMins / 60)}h {todayLectureMins % 60}m
@@ -2412,6 +2414,196 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
         </div>
       )}
 
+      {/* Daily Timestamped Log & Collapsible Manual Input */}
+      <dialog ref={timelineDialog} className="hos-timeline-dialog" aria-label="집중 타임라인" onClick={e=>{if(e.target===e.currentTarget)e.currentTarget.close();}}>
+        <div className="hos-timeline-dialog-head"><button type="button" className="btn btn-secondary" aria-label="닫기" onClick={()=>timelineDialog.current?.close()}><X size={18}/></button></div>
+        <div className="glass-panel hos-timeline" style={{ background: "var(--hos-subtle)", padding: '1rem 1.1rem', borderRadius: 'var(--radius-sm)', border: "1px solid var(--panel-border)" }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              <Clock size={16} color="var(--accent-primary)" />
+              <h3 style={{ fontSize: '0.92rem', color: 'var(--text-primary)', margin: 0, fontWeight: 'bold' }}>
+                {selectedDate===getTodayStr()?'오늘 집중 타임라인':`${selectedDate} 집중 타임라인`}
+              </h3>
+              <span style={{ fontSize: "0.875rem", color: 'var(--accent-primary)', background: 'rgba(16, 185, 129, 0.12)', padding: '0.15rem 0.5rem', borderRadius: '10px', fontWeight: 'bold' }}>
+                집중 {todayData.timestamps?.length || 0}회
+              </span>
+              {todayMeals && todayMeals.length > 0 && (
+                <span style={{ fontSize: "0.875rem", color: "var(--hos-orange)", background: 'rgba(251, 146, 60, 0.12)', padding: '0.15rem 0.5rem', borderRadius: '10px', fontWeight: 'bold' }}>
+                  식사 {todayMeals.length}회 ({todayMeals.reduce((s, m) => s + (m.minutes || 0), 0)}분)
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowManualForm(!showManualForm)}
+              style={{
+                background: showManualForm ? 'rgba(16, 185, 129, 0.2)' : "var(--hos-subtle)",
+                border: "1px solid var(--panel-border)",
+                color: showManualForm ? "var(--hos-green)" : 'var(--text-muted)',
+                fontSize: "0.875rem",
+                padding: '0.2rem 0.55rem',
+                borderRadius: '6px',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.25rem',
+                transition: 'all 0.15s'
+              }}
+            >
+              <Plus size={13} /> {showManualForm ? '접기' : '수동 추가'}
+            </button>
+          </div>
+
+          {/* Timestamps List */}
+          <div style={{ maxHeight: '190px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.4rem', paddingRight: '0.2rem' }}>
+            {todayData.timestamps && todayData.timestamps.length > 0 ? (
+              todayData.timestamps.map((ts, idx) => {
+                const sessionInfo = getSessionTimeRange(ts);
+
+                return (
+                  <div key={idx} style={{
+                    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                    background: "var(--hos-subtle)", padding: '0.45rem 0.75rem', borderRadius: '6px',
+                    border: "1px solid var(--panel-border)", transition: 'all 0.2s'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                      <span style={{
+                        background: "var(--hos-subtle)", color: 'var(--text-muted)', fontSize: "0.875rem",
+                        fontWeight: 'bold', padding: '0.1rem 0.4rem', borderRadius: '4px'
+                      }}>
+                        {idx + 1}회
+                      </span>
+                      {sessionInfo.activityType === 'lecture' ? (
+                        <span style={{
+                          background: 'rgba(99, 102, 241, 0.2)', color: "var(--hos-blue)", fontSize: "0.875rem",
+                          fontWeight: 'bold', padding: '0.1rem 0.45rem', borderRadius: '4px', border: '1px solid rgba(129, 140, 248, 0.35)'
+                        }}>
+                          🎧 강의
+                        </span>
+                      ) : (
+                        <span style={{
+                          background: 'rgba(16, 185, 129, 0.18)', color: "var(--hos-green)", fontSize: "0.875rem",
+                          fontWeight: 'bold', padding: '0.1rem 0.45rem', borderRadius: '4px', border: '1px solid rgba(16, 185, 129, 0.3)'
+                        }}>
+                          📖 복습
+                        </span>
+                      )}
+                      {sessionInfo.subject && (
+                        <span style={{
+                          background: 'rgba(56, 189, 248, 0.15)', color: "var(--hos-blue)", fontSize: "0.875rem",
+                          fontWeight: 'bold', padding: '0.1rem 0.45rem', borderRadius: '4px', border: '1px solid rgba(56, 189, 248, 0.3)'
+                        }}>
+                          {sessionInfo.subject}
+                        </span>
+                      )}
+                      <span style={{ fontWeight: '600', fontSize: '0.85rem', color: 'var(--text-primary)' }}>
+                        {format12H(sessionInfo.startTime)} ~ {format12H(sessionInfo.endTime)}
+                      </span>
+                      <span style={{
+                        fontSize: "0.875rem", color: sessionInfo.activityType === 'lecture' ? "var(--hos-blue)" : 'var(--accent-primary)', background: sessionInfo.activityType === 'lecture' ? 'rgba(99, 102, 241, 0.12)' : 'rgba(16, 185, 129, 0.1)',
+                        padding: '0.08rem 0.4rem', borderRadius: '4px', fontWeight: 'bold'
+                      }}>
+                        {sessionInfo.minutes}분
+                      </span>
+                    </div>
+
+                    <button
+                      onClick={() => handleDeleteTimestamp(idx)}
+                      style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '0.2rem', borderRadius: '4px', display: 'flex', alignItems: 'center' }}
+                      title="기록 삭제"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                );
+              })
+            ) : (
+              <div style={{ color: 'var(--text-muted)', fontSize: "0.875rem", textAlign: 'center', padding: '1rem 0', background: "var(--hos-subtle)", borderRadius: '6px' }}>
+                🌱 오늘 완료된 집중 기록이 없습니다.
+              </div>
+            )}
+          </div>
+
+          {/* Collapsible Manual Entry Form */}
+          {showManualForm && (
+            <form onSubmit={handleManualSubmit} style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', marginTop: '0.75rem', paddingTop: '0.75rem', borderTop: "1px solid var(--panel-border)", animation: 'fadeIn 0.2s ease', flexWrap: 'wrap' }}>
+              {/* Activity Type Toggle for Manual Input */}
+              <div style={{ display: 'inline-flex', background: "var(--hos-subtle)", padding: '0.15rem', borderRadius: '8px', border: "1px solid var(--panel-border)", gap: '0.2rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setManualActivityType('lecture')}
+                  style={{
+                    padding: '0.2rem 0.45rem',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: manualActivityType === 'lecture' ? 'rgba(99, 102, 241, 0.35)' : 'transparent',
+                    color: manualActivityType === 'lecture' ? "var(--hos-blue)" : 'var(--text-muted)',
+                    fontSize: "0.875rem",
+                    fontWeight: 'bold',
+                    cursor: 'pointer'
+                  }}
+                >
+                  🎧 강의
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setManualActivityType('review')}
+                  style={{
+                    padding: '0.2rem 0.45rem',
+                    borderRadius: '6px',
+                    border: 'none',
+                    background: manualActivityType === 'review' ? 'rgba(16, 185, 129, 0.35)' : 'transparent',
+                    color: manualActivityType === 'review' ? "var(--hos-green)" : 'var(--text-muted)',
+                    fontSize: "0.875rem",
+                    fontWeight: 'bold',
+                    cursor: 'pointer'
+                  }}
+                >
+                  📖 복습
+                </button>
+              </div>
+
+              <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>시작:</span>
+              <input
+                type="time"
+                value={customTime}
+                onChange={(e) => setCustomTime(e.target.value)}
+                title="시작 시간"
+                style={{
+                  background: "var(--hos-subtle)", color: "var(--text-primary)", border: "1px solid var(--panel-border)",
+                  padding: '0.25rem 0.45rem', borderRadius: '4px', fontSize: "0.875rem"
+                }}
+              />
+              <input
+                type="number"
+                min="1"
+                max="180"
+                value={customMinutes}
+                onChange={(e) => setCustomMinutes(e.target.value)}
+                title="집중 시간(분)"
+                style={{
+                  width: '45px', background: "var(--hos-subtle)", color: "var(--text-primary)", border: "1px solid var(--panel-border)",
+                  padding: '0.25rem 0.4rem', borderRadius: '4px', fontSize: "0.875rem", textAlign: 'center'
+                }}
+              />
+              <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>분</span>
+              {selectedSubject && (
+                <span style={{ fontSize: "0.875rem", color: "var(--hos-blue)", background: 'rgba(56, 189, 248, 0.15)', padding: '0.15rem 0.45rem', borderRadius: '4px', fontWeight: 'bold' }}>
+                  {selectedSubject}
+                </span>
+              )}
+              <button type="submit" className="btn btn-secondary" style={{ padding: '0.25rem 0.6rem', fontSize: "0.875rem", background: 'rgba(16, 185, 129, 0.2)', border: '1px solid #10b981', color: "var(--hos-green)", fontWeight: 'bold' }}>
+                추가
+              </button>
+            </form>
+          )}
+        </div>
+        {/* Supplementary Problem Slot (막힌 문제 보충 슬롯 - 나중에 풀기/주말 보충) */}
+        {/* 등록·수정·삭제는 사이드바 보충 슬롯에서 제공. */}
+
+
+      </dialog>
       </section>
       {goalHost && createPortal(<section className="glass-panel hos-goal-surface"><div className="hos-section-title"><h2>학습 목표</h2><span>{selectedDate}</span></div><div className="hos-metric-grid"><StudyMetric title="선택일 순공시간" minutes={todayStudyMins} hint="기본 6시간 · 최대 8시간" progress={todayStudyMins/360*100}/><StudyMetric title="이번 주 순공시간" minutes={weeklyGoal.weeklyMinutes} hint={`목표 ${weeklyGoal.targetMinHours}~${weeklyGoal.targetMaxHours}시간`} progress={weeklyGoal.progressPct}/></div>
       <details className="hos-goal-details"><summary>목표 세부 단계 및 남은 시간</summary>
@@ -2740,198 +2932,6 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       </div>
 
       </details></section>, goalHost)}
-
-      {/* Daily Timestamped Log & Collapsible Manual Input */}
-      <div className="hos-study-log" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1 }}>
-        <div className="glass-panel hos-timeline" style={{ background: "var(--hos-subtle)", padding: '1rem 1.1rem', borderRadius: 'var(--radius-sm)', border: "1px solid var(--panel-border)" }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-              <Clock size={16} color="var(--accent-primary)" />
-              <h3 style={{ fontSize: '0.92rem', color: 'var(--text-primary)', margin: 0, fontWeight: 'bold' }}>
-                {selectedDate===getTodayStr()?'오늘 집중 타임라인':`${selectedDate} 집중 타임라인`}
-              </h3>
-              <span style={{ fontSize: "0.875rem", color: 'var(--accent-primary)', background: 'rgba(16, 185, 129, 0.12)', padding: '0.15rem 0.5rem', borderRadius: '10px', fontWeight: 'bold' }}>
-                집중 {todayData.timestamps?.length || 0}회
-              </span>
-              {todayMeals && todayMeals.length > 0 && (
-                <span style={{ fontSize: "0.875rem", color: "var(--hos-orange)", background: 'rgba(251, 146, 60, 0.12)', padding: '0.15rem 0.5rem', borderRadius: '10px', fontWeight: 'bold' }}>
-                  식사 {todayMeals.length}회 ({todayMeals.reduce((s, m) => s + (m.minutes || 0), 0)}분)
-                </span>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowManualForm(!showManualForm)}
-              style={{
-                background: showManualForm ? 'rgba(16, 185, 129, 0.2)' : "var(--hos-subtle)",
-                border: "1px solid var(--panel-border)",
-                color: showManualForm ? "var(--hos-green)" : 'var(--text-muted)',
-                fontSize: "0.875rem",
-                padding: '0.2rem 0.55rem',
-                borderRadius: '6px',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.25rem',
-                transition: 'all 0.15s'
-              }}
-            >
-              <Plus size={13} /> {showManualForm ? '접기' : '수동 추가'}
-            </button>
-          </div>
-
-          {/* Timestamps List */}
-          <div style={{ maxHeight: '190px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.4rem', paddingRight: '0.2rem' }}>
-            {todayData.timestamps && todayData.timestamps.length > 0 ? (
-              todayData.timestamps.map((ts, idx) => {
-                const sessionInfo = getSessionTimeRange(ts);
-
-                return (
-                  <div key={idx} style={{
-                    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                    background: "var(--hos-subtle)", padding: '0.45rem 0.75rem', borderRadius: '6px',
-                    border: "1px solid var(--panel-border)", transition: 'all 0.2s'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                      <span style={{
-                        background: "var(--hos-subtle)", color: 'var(--text-muted)', fontSize: "0.875rem",
-                        fontWeight: 'bold', padding: '0.1rem 0.4rem', borderRadius: '4px'
-                      }}>
-                        {idx + 1}회
-                      </span>
-                      {sessionInfo.activityType === 'lecture' ? (
-                        <span style={{
-                          background: 'rgba(99, 102, 241, 0.2)', color: "var(--hos-blue)", fontSize: "0.875rem",
-                          fontWeight: 'bold', padding: '0.1rem 0.45rem', borderRadius: '4px', border: '1px solid rgba(129, 140, 248, 0.35)'
-                        }}>
-                          🎧 강의
-                        </span>
-                      ) : (
-                        <span style={{
-                          background: 'rgba(16, 185, 129, 0.18)', color: "var(--hos-green)", fontSize: "0.875rem",
-                          fontWeight: 'bold', padding: '0.1rem 0.45rem', borderRadius: '4px', border: '1px solid rgba(16, 185, 129, 0.3)'
-                        }}>
-                          📖 복습
-                        </span>
-                      )}
-                      {sessionInfo.subject && (
-                        <span style={{
-                          background: 'rgba(56, 189, 248, 0.15)', color: "var(--hos-blue)", fontSize: "0.875rem",
-                          fontWeight: 'bold', padding: '0.1rem 0.45rem', borderRadius: '4px', border: '1px solid rgba(56, 189, 248, 0.3)'
-                        }}>
-                          {sessionInfo.subject}
-                        </span>
-                      )}
-                      <span style={{ fontWeight: '600', fontSize: '0.85rem', color: 'var(--text-primary)' }}>
-                        {format12H(sessionInfo.startTime)} ~ {format12H(sessionInfo.endTime)}
-                      </span>
-                      <span style={{
-                        fontSize: "0.875rem", color: sessionInfo.activityType === 'lecture' ? "var(--hos-blue)" : 'var(--accent-primary)', background: sessionInfo.activityType === 'lecture' ? 'rgba(99, 102, 241, 0.12)' : 'rgba(16, 185, 129, 0.1)',
-                        padding: '0.08rem 0.4rem', borderRadius: '4px', fontWeight: 'bold'
-                      }}>
-                        {sessionInfo.minutes}분
-                      </span>
-                    </div>
-
-                    <button
-                      onClick={() => handleDeleteTimestamp(idx)}
-                      style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', padding: '0.2rem', borderRadius: '4px', display: 'flex', alignItems: 'center' }}
-                      title="기록 삭제"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                );
-              })
-            ) : (
-              <div style={{ color: 'var(--text-muted)', fontSize: "0.875rem", textAlign: 'center', padding: '1rem 0', background: "var(--hos-subtle)", borderRadius: '6px' }}>
-                🌱 오늘 완료된 집중 기록이 없습니다.
-              </div>
-            )}
-          </div>
-
-          {/* Collapsible Manual Entry Form */}
-          {showManualForm && (
-            <form onSubmit={handleManualSubmit} style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', marginTop: '0.75rem', paddingTop: '0.75rem', borderTop: "1px solid var(--panel-border)", animation: 'fadeIn 0.2s ease', flexWrap: 'wrap' }}>
-              {/* Activity Type Toggle for Manual Input */}
-              <div style={{ display: 'inline-flex', background: "var(--hos-subtle)", padding: '0.15rem', borderRadius: '8px', border: "1px solid var(--panel-border)", gap: '0.2rem' }}>
-                <button
-                  type="button"
-                  onClick={() => setManualActivityType('lecture')}
-                  style={{
-                    padding: '0.2rem 0.45rem',
-                    borderRadius: '6px',
-                    border: 'none',
-                    background: manualActivityType === 'lecture' ? 'rgba(99, 102, 241, 0.35)' : 'transparent',
-                    color: manualActivityType === 'lecture' ? "var(--hos-blue)" : 'var(--text-muted)',
-                    fontSize: "0.875rem",
-                    fontWeight: 'bold',
-                    cursor: 'pointer'
-                  }}
-                >
-                  🎧 강의
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setManualActivityType('review')}
-                  style={{
-                    padding: '0.2rem 0.45rem',
-                    borderRadius: '6px',
-                    border: 'none',
-                    background: manualActivityType === 'review' ? 'rgba(16, 185, 129, 0.35)' : 'transparent',
-                    color: manualActivityType === 'review' ? "var(--hos-green)" : 'var(--text-muted)',
-                    fontSize: "0.875rem",
-                    fontWeight: 'bold',
-                    cursor: 'pointer'
-                  }}
-                >
-                  📖 복습
-                </button>
-              </div>
-
-              <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>시작:</span>
-              <input
-                type="time"
-                value={customTime}
-                onChange={(e) => setCustomTime(e.target.value)}
-                title="시작 시간"
-                style={{
-                  background: "var(--hos-subtle)", color: "var(--text-primary)", border: "1px solid var(--panel-border)",
-                  padding: '0.25rem 0.45rem', borderRadius: '4px', fontSize: "0.875rem"
-                }}
-              />
-              <input
-                type="number"
-                min="1"
-                max="180"
-                value={customMinutes}
-                onChange={(e) => setCustomMinutes(e.target.value)}
-                title="집중 시간(분)"
-                style={{
-                  width: '45px', background: "var(--hos-subtle)", color: "var(--text-primary)", border: "1px solid var(--panel-border)",
-                  padding: '0.25rem 0.4rem', borderRadius: '4px', fontSize: "0.875rem", textAlign: 'center'
-                }}
-              />
-              <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>분</span>
-              {selectedSubject && (
-                <span style={{ fontSize: "0.875rem", color: "var(--hos-blue)", background: 'rgba(56, 189, 248, 0.15)', padding: '0.15rem 0.45rem', borderRadius: '4px', fontWeight: 'bold' }}>
-                  {selectedSubject}
-                </span>
-              )}
-              <button type="submit" className="btn btn-secondary" style={{ padding: '0.25rem 0.6rem', fontSize: "0.875rem", background: 'rgba(16, 185, 129, 0.2)', border: '1px solid #10b981', color: "var(--hos-green)", fontWeight: 'bold' }}>
-                추가
-              </button>
-            </form>
-          )}
-        </div>
-        {/* Supplementary Problem Slot (막힌 문제 보충 슬롯 - 나중에 풀기/주말 보충) */}
-        {/* 등록·수정·삭제는 사이드바 보충 슬롯에서 제공. */}
-
-
-      </div>
-
-
 
       {/* Subject Confirmation Modal before Timer Start */}
       {showSubjectConfirmModal && (
