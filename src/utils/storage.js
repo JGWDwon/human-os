@@ -1,3 +1,4 @@
+import { inferBedDateType } from './time-model.mjs';
 const STORAGE_KEYS = {
   QUESTS: 'human_os_quests_v1',
   DIARY: 'human_os_diary_v1',
@@ -21,7 +22,7 @@ export function calculateSleepDuration(bedTime, wakeTime, bedDateType = null) {
   if (bParts.length < 2 || wParts.length < 2) return null;
   const [bH, bM] = bParts;
   const [wH, wM] = wParts;
-  if (isNaN(bH) || isNaN(bM) || isNaN(wH) || isNaN(wM)) return null;
+  if (![bH,bM,wH,wM].every(Number.isInteger) || bH<0 || bH>23 || wH<0 || wH>23 || bM<0 || bM>59 || wM<0 || wM>59) return null;
 
   let bedMinutes = bH * 60 + bM;
   let wakeMinutes = wH * 60 + wM;
@@ -30,17 +31,16 @@ export function calculateSleepDuration(bedTime, wakeTime, bedDateType = null) {
     // 전날 취침: 기상 시각에 24시간(1440분) 더함
     wakeMinutes += 24 * 60;
   } else if (bedDateType === 'same') {
-    // 당일 취침: 당일 기상
-    if (wakeMinutes <= bedMinutes) {
-      wakeMinutes += 24 * 60;
-    }
+    if (wakeMinutes <= bedMinutes) return null;
   } else {
     // 자동 판별 (자정 넘김)
-    if (wakeMinutes <= bedMinutes) {
+    if (wakeMinutes === bedMinutes) return null;
+    if (wakeMinutes < bedMinutes) {
       wakeMinutes += 24 * 60;
     }
   }
   const diffMinutes = wakeMinutes - bedMinutes;
+  if (diffMinutes <= 0 || diffMinutes > 1440) return null;
   const hours = Math.floor(diffMinutes / 60);
   const mins = diffMinutes % 60;
   return { hours, mins, totalMinutes: diffMinutes };
@@ -64,7 +64,7 @@ export function normalizeAchievement(val) {
 }
 
 export function calculateLecture14Score(lec) {
-  if (!lec || !Array.isArray(lec.reviews)) return null;
+  if (!lec || lec.scoringEnabled !== true || !Array.isArray(lec.reviews)) return null;
   const rev1 = lec.reviews.find(r => Number(r.dayOffset) === 1 && r.isCompleted);
   const rev4 = lec.reviews.find(r => Number(r.dayOffset) === 4 && (r.isCompleted || r.isSkipped));
   const rev7 = lec.reviews.find(r => Number(r.dayOffset) === 7 && (r.isCompleted || r.isSkipped));
@@ -488,37 +488,6 @@ export const storage = {
     localStorage.setItem(STORAGE_KEYS.POMODORO, JSON.stringify(data));
     this.addXP(minutes);
 
-    // Check for daily goal milestones bonus XP (4h: +50XP, 6h: +100XP, 8h: +150XP)
-    const currentDayTotal = data[dateStr].totalMinutes;
-    const prevDayTotal = currentDayTotal - minutes;
-    const milestonesRaw = localStorage.getItem('human_os_daily_milestones_awarded');
-    const milestonesAwarded = safeParse(milestonesRaw, {});
-    if (!milestonesAwarded[dateStr]) milestonesAwarded[dateStr] = {};
-
-    const milestoneChecks = [
-      { threshold: 240, bonus: 40, icon: '🌱', label: '새싹 달성 (4시간 집중)' },
-      { threshold: 360, bonus: 80, icon: '🌿', label: '1단계 일간 목표 (6시간 집중) 달성' },
-      { threshold: 420, bonus: 120, icon: '🌳', label: '2단계 우수 목표 (7시간 집중) 달성' },
-      { threshold: 480, bonus: 160, icon: '🌲', label: '3단계 완벽 목표 (8시간 울창) 달성' },
-    ];
-
-    milestoneChecks.forEach(m => {
-      if (prevDayTotal < m.threshold && currentDayTotal >= m.threshold && !milestonesAwarded[dateStr][m.threshold]) {
-        milestonesAwarded[dateStr][m.threshold] = true;
-        localStorage.setItem('human_os_daily_milestones_awarded', JSON.stringify(milestonesAwarded));
-        this.addXP(m.bonus);
-        window.dispatchEvent(new CustomEvent('milestone-achieved', {
-          detail: {
-            threshold: m.threshold,
-            bonus: m.bonus,
-            icon: m.icon,
-            label: m.label,
-            totalMinutes: currentDayTotal
-          }
-        }));
-      }
-    });
-
     this._dispatchSync();
     
     return data[dateStr];
@@ -716,7 +685,8 @@ export const storage = {
       customQuests: localStorage.getItem('human-os-custom-quests'),
       pomodoro: localStorage.getItem(STORAGE_KEYS.POMODORO),
       diary: localStorage.getItem(STORAGE_KEYS.DIARY),
-      lectures: localStorage.getItem(STORAGE_KEYS.LECTURES),
+      lectures: JSON.stringify(this.getLectures()),
+      scoringEnabledAt: this.getScoringEnabledAt(),
       vacations: JSON.stringify(normalisedVacations),
       studySessions: localStorage.getItem(STORAGE_KEYS.STUDY_SESSIONS),
       subjects: localStorage.getItem(STORAGE_KEYS.SUBJECTS),
@@ -732,6 +702,32 @@ export const storage = {
   },
 
   importData(jsonData) {
+    if (!jsonData || typeof jsonData !== 'object' || Array.isArray(jsonData)) return false;
+    const objectFields = ['quests','pomodoro','studySessions','meals','dailyLogs','profile'];
+    const arrayFields = ['customQuests','diary','lectures','vacations','subjects','ddays','supplementarySlots'];
+    const valid = (v, array) => {
+      if (v == null) return true;
+      try { const x = typeof v === 'string' ? JSON.parse(v) : v;
+        return x !== null && typeof x === 'object' && Array.isArray(x) === array;
+      } catch { return false; }
+    };
+    if (!objectFields.every(k => valid(jsonData[k], false)) || !arrayFields.every(k => valid(jsonData[k], true))) return false;
+    const keys = [...Object.values(STORAGE_KEYS), 'human-os-custom-quests', 'human_os_selected_subject_v1', 'dairy_theme', 'human_os_scoring_enabled_at'];
+    const before = keys.map(k => [k, localStorage.getItem(k)]);
+    try {
+      return this._importDataUnchecked({ ...jsonData });
+    } catch (error) {
+      const failed = [];
+      for (const [k,v] of before) {
+        try { if (localStorage.getItem(k) !== v) { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k,v); } }
+        catch { failed.push(k); }
+      }
+      if (failed.length) throw new Error('Restore rollback incomplete: ' + failed.join(', '));
+      return false;
+    }
+  },
+
+  _importDataUnchecked(jsonData) {
     if (!jsonData || typeof jsonData !== 'object') return false;
     
     // 파이어베이스에서 객체 형태로 직접 다운로드되었을 경우를 대비하여 stringify 처리
@@ -804,6 +800,7 @@ export const storage = {
       }
     }
     
+    if (jsonData.scoringEnabledAt && Number.isFinite(Date.parse(jsonData.scoringEnabledAt))) localStorage.setItem('human_os_scoring_enabled_at', jsonData.scoringEnabledAt);
     this._dispatchSync();
     return true;
   },
@@ -845,7 +842,6 @@ export const storage = {
     // Active days (days with at least pomodoro or quest or diary)
     const activeDaysSet = new Set([
       ...Object.keys(pomoData).filter(d => (!startDate || d >= startDate) && (pomoData[d].totalMinutes || 0) > 0),
-      ...Object.keys(questsData).filter(d => (!startDate || d >= startDate) && Array.isArray(questsData[d]) && questsData[d].some(q => q.isCompleted || q.skippedReason)),
       ...filteredDiary.map(e => e.dateStr || (e.date ? e.date.substring(0, 10) : '')).filter(Boolean)
     ]);
 
@@ -1034,6 +1030,8 @@ export const storage = {
     };
 
     // 수면 시간(bedTime, wakeTime)이 입력된 경우, 취침일(bedDate)과 기상일(wakeDate)을 판별하여 JSON에 명시 기록
+    const sleepChanged = ['bedTime','wakeTime','bedDateType'].some(k => Object.hasOwn(logData,k));
+    if (sleepChanged && !Object.hasOwn(logData,'bedDateType')) nextLog.bedDateType = inferBedDateType(nextLog.bedTime,nextLog.wakeTime);
     const finalBedTime = nextLog.bedTime;
     const finalWakeTime = nextLog.wakeTime;
     if (finalBedTime && finalWakeTime) {
@@ -1047,11 +1045,13 @@ export const storage = {
         // 없으면 bTotal > wTotal 또는 12:00 이후 취침 시 전날(prev)로 기본 추론
         let bedDateType = nextLog.bedDateType;
         if (!bedDateType || (bedDateType !== 'prev' && bedDateType !== 'same')) {
-          bedDateType = (bTotal > wTotal || bH >= 12) ? 'prev' : 'same';
+          bedDateType = inferBedDateType(finalBedTime, finalWakeTime);
         }
         nextLog.bedDateType = bedDateType;
 
-        if (bedDateType === 'prev') {
+        if (!calculateSleepDuration(finalBedTime, finalWakeTime, bedDateType)) {
+          delete nextLog.bedDate; delete nextLog.wakeDate;
+        } else if (bedDateType === 'prev') {
           const [y, m, d] = dateStr.split('-').map(Number);
           const prevDate = new Date(y, m - 1, d - 1);
           const prevDateStr = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}-${String(prevDate.getDate()).padStart(2, '0')}`;
@@ -1062,10 +1062,10 @@ export const storage = {
           nextLog.wakeDate = dateStr;
         }
       }
-    } else if (!finalBedTime && !finalWakeTime) {
+    } else {
       delete nextLog.bedDate;
       delete nextLog.wakeDate;
-      delete nextLog.bedDateType;
+      // Keep the user-selected date type while entering the other time.
     }
 
     all[dateStr] = nextLog;
@@ -1112,7 +1112,7 @@ export const storage = {
     // 2단계 [정상 주행]: 오늘 새 강의 수강 + 해당 강의 1일차 복습 완료
     const dailySessions = this.getDailySessions(dateStr);
     const hasLectureStudySession = (dailySessions || []).some(s => s.activityType === 'lecture' && s.type === 'focus');
-    const lecturesCreatedToday = lectures.filter(lec => lec.createdAt === dateStr);
+    const lecturesCreatedToday = lectures.filter(lec => (lec.dateAdded || lec.createdAt) === dateStr);
     const hasNewLecture = lecturesCreatedToday.length > 0 || hasLectureStudySession;
 
     // 해당 강의 1일차 복습 완료: 오늘 생성된 강의 중 1일차(dayOffset === 1) 복습이 완료되었는지 확인
@@ -1850,35 +1850,8 @@ export const storage = {
     return calculatedXP;
   },
 
-  addXP(points) {
-    const profile = this.getUserProfile();
-    const oldLevelInfo = this.getLevelInfo(profile.totalXP);
-    
-    profile.totalXP += points;
-    if (profile.totalXP < 0) profile.totalXP = 0; // 마이너스 방지
-    localStorage.setItem(STORAGE_KEYS.USER_PROFILE, JSON.stringify(profile));
-    this._dispatchSync();
-
-    if (points > 0) {
-      const newLevelInfo = this.getLevelInfo(profile.totalXP);
-      if (newLevelInfo.level > oldLevelInfo.level) {
-        // Dispatch level-up event for celebration fanfare
-        window.dispatchEvent(new CustomEvent('level-up', {
-          detail: {
-            oldLevel: oldLevelInfo.level,
-            newLevel: newLevelInfo.level,
-            title: newLevelInfo.title,
-            tier: newLevelInfo.tier,
-            tierName: newLevelInfo.tierName,
-            tierColor: newLevelInfo.tierColor,
-            avatarRank: newLevelInfo.avatarRank
-          }
-        }));
-      }
-    }
-
-    return profile.totalXP;
-  },
+  // Legacy API retained for old callers; no new XP is earned or deducted.
+  addXP(points) { return this.getUserProfile().totalXP; },
 
   getLevelInfo(totalXP) {
     let level = 1;
@@ -1954,14 +1927,21 @@ export const storage = {
   },
 
   // --- Phase 2: Ebbinghaus Lectures ---
+  getScoringEnabledAt() { return localStorage.getItem('human_os_scoring_enabled_at'); },
+  enableScoring() {
+    if (!this.getScoringEnabledAt()) { localStorage.setItem('human_os_scoring_enabled_at', new Date().toISOString()); this._dispatchSync(); }
+    return this.getScoringEnabledAt();
+  },
   getLectures() {
     const raw = localStorage.getItem(STORAGE_KEYS.LECTURES);
     const parsed = safeParse(raw, []);
     if (!Array.isArray(parsed)) return [];
     return parsed.map(lec => ({
       ...lec,
+      ...(lec.scoringEnabled === true ? {} : {score14: undefined, verdict14: undefined, score14CalculatedAt: undefined, score14Breakdown: undefined}),
       reviews: Array.isArray(lec.reviews) ? lec.reviews.map(rev => ({
         ...rev,
+        ...(lec.scoringEnabled === true ? {} : {score14: undefined, verdict14: undefined, score14CalculatedAt: undefined, score14Breakdown: undefined}),
         isSkipped: Boolean(rev.isSkipped),
         skippedAt: rev.skippedAt || null,
         markedOnly: Boolean(rev.markedOnly)
@@ -2050,6 +2030,8 @@ export const storage = {
     const newLecture = {
       id: `lec_${Date.now()}`,
       dateAdded: dateStr,
+      registeredAt: new Date().toISOString(),
+      scoringEnabled: !!this.getScoringEnabledAt(),
       subject: subject || '기타',
       title: title,
       reviews: reviews
@@ -3313,6 +3295,8 @@ export const storage = {
       return {
         id: `lec_${Date.now()}_${unitIdx}_${Math.random().toString(36).substring(2, 6)}`,
         dateAdded: displayDateStr,
+        registeredAt: new Date().toISOString(),
+        scoringEnabled: !!this.getScoringEnabledAt(),
         subject: subject,
         title: unit.title,
         reviews: unitReviews
@@ -3349,4 +3333,3 @@ export const storage = {
     return newLectures.length;
   }
 };
-

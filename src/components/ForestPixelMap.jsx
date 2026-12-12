@@ -1,3 +1,5 @@
+import { inferBedDateType } from '../utils/time-model.mjs';
+import { diaryParts, diaryPayload, updateDiaryEntry } from '../utils/diary-model.mjs';
 import { useState, useEffect, useRef } from 'react';
 import { TreePine, Trophy, Flame, ChevronLeft, ChevronRight, Moon, Check, Edit3, Save, Plus, Clock } from 'lucide-react';
 import { storage, calculateSleepDuration } from '../utils/storage';
@@ -21,18 +23,22 @@ const changeDayBy = (dateStr, delta) => {
 export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSelect }) {
   const todayStr = getLocalDateString();
   const [history, setHistory] = useState([]);
-  const [stats, setStats] = useState({ totalTrees: 0, currentStreak: 0 });
+  const [stats, setStats] = useState({ totalTrees: 0, totalDays: 0 });
   const [calendarInfo, setCalendarInfo] = useState({ year: 2026, month: 8, firstDay: 0 }); // month is 0-indexed
   const [viewDate, setViewDate] = useState(() => new Date());
   const [dailyLog, setDailyLog] = useState(() => storage.getDailyLogByDate(selectedDate));
   const [diaryText, setDiaryText] = useState(() => {
     const l = storage.getDailyLogByDate(selectedDate);
-    return l?.diary || l?.note || '';
+    return diaryParts(l).reflection;
   });
   const [diarySavedStatus, setDiarySavedStatus] = useState(false);
   const [quickDiaryLine, setQuickDiaryLine] = useState('');
   const [quickSavedTime, setQuickSavedTime] = useState('');
   const diaryInputRef = useRef(null);
+  const [editingEntry,setEditingEntry]=useState(null);
+  const [entryDraft,setEntryDraft]=useState('');
+  const dirtyReflection=useRef(false);
+  const entries=diaryParts(dailyLog).entries;
 
   const handlePrevMonth = () => {
     setViewDate(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
@@ -44,6 +50,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
 
   const handleTodayMonth = () => {
     setViewDate(new Date());
+    onDateSelect?.(getLocalDateString());
   };
 
   const isCurrentMonth = () => {
@@ -54,9 +61,11 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
   useEffect(() => {
     const log = storage.getDailyLogByDate(selectedDate);
     setDailyLog(log);
-    setDiaryText(log?.diary || log?.note || '');
+    setDiaryText(diaryParts(log).reflection);
+    dirtyReflection.current=false; setEditingEntry(null); setQuickDiaryLine('');
     setDiarySavedStatus(false);
-  }, [selectedDate, refreshTrigger]);
+  }, [selectedDate]);
+  useEffect(()=>{const log=storage.getDailyLogByDate(selectedDate);setDailyLog(log);if(!dirtyReflection.current)setDiaryText(diaryParts(log).reflection);},[refreshTrigger,selectedDate]);
 
   // 선택한 날짜의 월과 캘린더 뷰 월 동기화
   useEffect(() => {
@@ -79,7 +88,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
       if (!e.detail || e.detail.date === selectedDate) {
         const log = storage.getDailyLogByDate(selectedDate);
         setDailyLog(log);
-        setDiaryText(log?.diary || log?.note || '');
+        if(!dirtyReflection.current)setDiaryText(diaryParts(log).reflection);
       }
     };
     window.addEventListener('daily-logs-updated', handleDailyLogsUpdate);
@@ -93,13 +102,15 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
 
   // 일기는 자동 저장하지 않고 상태만 갱신
   const handleDiaryChange = (value) => {
+    dirtyReflection.current=true;
     setDiaryText(value);
     setDiarySavedStatus(false);
   };
 
   // 수동 저장 버튼 클릭 또는 Ctrl+Enter 시에만 저장
   const handleManualSaveDiary = () => {
-    const updated = storage.saveDailyLog(selectedDate, { diary: diaryText, note: diaryText });
+    const updated = storage.saveDailyLog(selectedDate, diaryPayload(diaryText,diaryParts(storage.getDailyLogByDate(selectedDate)).entries));
+    dirtyReflection.current=false;
     setDailyLog(updated);
     setDiarySavedStatus(true);
     setTimeout(() => setDiarySavedStatus(false), 2000);
@@ -113,14 +124,10 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
 
     const now = new Date();
     const timeTag = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const newEntry = `[${timeTag}] ${trimmed}`;
-    const updatedText = diaryText.trim()
-      ? `${diaryText.trimEnd()}\n${newEntry}`
-      : newEntry;
-
-    const updated = storage.saveDailyLog(selectedDate, { diary: updatedText, note: updatedText });
+    const parts=diaryParts(storage.getDailyLogByDate(selectedDate));
+    const entry={id:`entry_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,text:trimmed,createdAt:now.toISOString(),time:timeTag};
+    const updated=storage.saveDailyLog(selectedDate,diaryPayload(parts.reflection,[...parts.entries,entry]));
     setDailyLog(updated);
-    setDiaryText(updatedText);
     setQuickDiaryLine('');
     setQuickSavedTime(timeTag);
     setDiarySavedStatus(true);
@@ -171,30 +178,10 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
     
     // Get data for the calendar view
     const monthlyHist = storage.getMonthlyHistory(year, month);
-    const recentHist = storage.getQuestHistory(30); 
-    const firstDay = new Date(year, month, 1).getDay(); // 0 (Sun) to 6 (Sat)
-    
+    const firstDay = new Date(year, month, 1).getDay();
     setCalendarInfo({ year, month, firstDay });
     setHistory(monthlyHist);
-    
-    // Calculate simple stats for focus trees (6h+ = 1 tree point)
-    let totalTrees = 0;
-    let streak = 0;
-    let isStreakActive = true;
-    
-    for (let i = recentHist.length - 1; i >= 0; i--) {
-      const mins = recentHist[i].totalMinutes || 0;
-      if (mins >= 360) { // 일간 목표(6시간) 이상 달성 시
-        totalTrees++;
-        if (isStreakActive) streak++;
-      } else if (recentHist[i].status === 'hibernation') {
-        // 휴가는 스트릭 보존
-      } else {
-        isStreakActive = false;
-      }
-    }
-    
-    setStats({ totalTrees, currentStreak: streak });
+    setStats({totalTrees: monthlyHist.filter(d=>(d.totalMinutes||0)>=360).length});
   }, [refreshTrigger, viewDate, dailyLog]);
 
   const getColor = (status) => {
@@ -303,9 +290,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', color: 'var(--accent-primary)', fontSize: '0.85rem' }}>
             <Trophy size={14} /> <span style={{ fontWeight: 'bold' }}>{stats.totalTrees}</span>달성
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', color: '#f97316', fontSize: '0.85rem' }}>
-            <Flame size={14} /> <span style={{ fontWeight: 'bold' }}>{stats.currentStreak}</span>일 연속
-          </div>
+
         </div>
       </div>
       
@@ -465,273 +450,21 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
             )}
           </div>
 
-          {/* 날짜 빠른 선택 (전날/오늘/다음날) 및 직접 날짜 Picker */}
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '0.25rem',
-            background: "var(--hos-subtle)",
-            padding: '0.15rem 0.35rem',
-            borderRadius: '6px',
-            border: '1px solid rgba(139, 92, 246, 0.35)'
-          }}>
-            <button
-              type="button"
-              onClick={() => onDateSelect && onDateSelect(changeDayBy(selectedDate, -1))}
-              title="전날 기록으로 이동"
-              style={{
-                background: 'none',
-                border: 'none',
-                color: "var(--hos-purple)",
-                cursor: 'pointer',
-                padding: '2px 5px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '2px',
-                borderRadius: '4px'
-              }}
-              onMouseEnter={e => e.currentTarget.style.color = 'var(--text-primary)'}
-              onMouseLeave={e => e.currentTarget.style.color = '#c084fc'}
-            >
-              <ChevronLeft size={14} />
-              <span style={{ fontSize: "0.875rem", fontWeight: 600 }}>전날</span>
-            </button>
-
-            {/* 날짜 직접 선택 Input */}
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => {
-                if (e.target.value && onDateSelect) {
-                  onDateSelect(e.target.value);
-                }
-              }}
-              title="클릭하여 날짜 직접 선택"
-              style={{
-                background: 'rgba(139, 92, 246, 0.18)',
-                border: '1px solid rgba(139, 92, 246, 0.5)',
-                borderRadius: '4px',
-                color: "var(--text-primary)",
-                padding: '0.12rem 0.35rem',
-                fontSize: "0.875rem",
-                fontWeight: 'bold',
-                cursor: 'pointer',
-                fontFamily: 'inherit'
-              }}
-            />
-
-            <button
-              type="button"
-              onClick={() => onDateSelect && onDateSelect(todayStr)}
-              title="오늘 날짜로 이동"
-              style={{
-                background: selectedDate === todayStr ? 'rgba(139, 92, 246, 0.35)' : "var(--hos-subtle)",
-                border: selectedDate === todayStr ? '1px solid #c084fc' : "1px solid var(--panel-border)",
-                color: selectedDate === todayStr ? "var(--text-primary)" : 'var(--text-muted)',
-                cursor: 'pointer',
-                padding: '2px 6px',
-                fontSize: "0.78rem",
-                borderRadius: '4px',
-                fontWeight: 'bold'
-              }}
-            >
-              오늘
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onDateSelect && onDateSelect(changeDayBy(selectedDate, 1))}
-              title="다음날 기록으로 이동"
-              style={{
-                background: 'none',
-                border: 'none',
-                color: "var(--hos-purple)",
-                cursor: 'pointer',
-                padding: '2px 5px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '2px',
-                borderRadius: '4px'
-              }}
-              onMouseEnter={e => e.currentTarget.style.color = 'var(--text-primary)'}
-              onMouseLeave={e => e.currentTarget.style.color = '#c084fc'}
-            >
-              <span style={{ fontSize: "0.875rem", fontWeight: 600 }}>다음날</span>
-              <ChevronRight size={14} />
-            </button>
-          </div>
+          <span className="hos-record-date" aria-live="polite">{selectedDate}{selectedDate === todayStr ? ' · 오늘' : ''}</span>
         </div>
 
-        {/* 수면 시간 직접 기입 (취침 ~ 기상) */}
-        <div style={{
-          background: "var(--hos-subtle)",
-          padding: '0.55rem 0.75rem',
-          borderRadius: '8px',
-          border: "1px solid var(--panel-border)"
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', flexWrap: 'wrap', gap: '0.35rem' }}>
-            <span style={{ fontSize: "0.875rem", color: "var(--text-primary)", fontWeight: 'bold' }}>
-              🛌 수면 시간 기록
-            </span>
-            {sleepDur ? (
-              <span style={{
-                fontSize: "0.875rem",
-                color: "var(--hos-purple)",
-                background: 'rgba(139, 92, 246, 0.2)',
-                border: '1px solid rgba(139, 92, 246, 0.4)',
-                padding: '0.1rem 0.5rem',
-                borderRadius: '10px',
-                fontWeight: 'bold'
-              }}>
-                💤 총 {sleepDur.hours}시간 {sleepDur.mins > 0 ? `${sleepDur.mins}분 ` : ''}수면
-              </span>
-            ) : (
-              <span style={{ fontSize: "0.78rem", color: 'var(--text-muted)' }}>
-                취침·기상 시각 직접 입력
-              </span>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-            {(() => {
-              const currentBedType = dailyLog?.bedDateType || (() => {
-                if (!dailyLog?.bedTime) return 'prev';
-                const [bH] = dailyLog.bedTime.split(':').map(Number);
-                return bH >= 12 ? 'prev' : 'same';
-              })();
-
-              const handleBedDateTypeChange = (type) => {
-                const updated = storage.saveDailyLog(selectedDate, { bedDateType: type });
-                setDailyLog(updated);
-              };
-
-              return (
-                <>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>취침:</span>
-                    <input
-                      type="time"
-                      value={dailyLog?.bedTime || ''}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        const patch = { bedTime: val };
-                        if (val && !dailyLog?.bedDateType) {
-                          const [h] = val.split(':').map(Number);
-                          patch.bedDateType = h >= 12 ? 'prev' : 'same';
-                        }
-                        const updated = storage.saveDailyLog(selectedDate, patch);
-                        setDailyLog(updated);
-                      }}
-                      style={{
-                        background: "var(--hos-subtle)",
-                        border: '1px solid rgba(139, 92, 246, 0.35)',
-                        borderRadius: '5px',
-                        color: "var(--text-primary)",
-                        padding: '0.2rem 0.4rem',
-                        fontSize: "0.875rem"
-                      }}
-                    />
-
-                    {/* 전날 / 당일 선택 토글 버튼 */}
-                    <div style={{
-                      display: 'inline-flex',
-                      borderRadius: '4px',
-                      overflow: 'hidden',
-                      border: '1px solid rgba(139, 92, 246, 0.4)',
-                      background: "var(--hos-subtle)"
-                    }}>
-                      <button
-                        type="button"
-                        onClick={() => handleBedDateTypeChange('prev')}
-                        title="취침일: 전날 밤 취침"
-                        style={{
-                          background: currentBedType === 'prev' ? '#8b5cf6' : 'transparent',
-                          color: currentBedType === 'prev' ? "var(--text-primary)" : "var(--text-secondary)",
-                          border: 'none',
-                          padding: '0.15rem 0.45rem',
-                          fontSize: "0.78rem",
-                          fontWeight: currentBedType === 'prev' ? 'bold' : 'normal',
-                          cursor: 'pointer',
-                          transition: 'all 0.15s ease'
-                        }}
-                      >
-                        전날
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleBedDateTypeChange('same')}
-                        title="취침일: 당일 새벽 취침"
-                        style={{
-                          background: currentBedType === 'same' ? '#8b5cf6' : 'transparent',
-                          color: currentBedType === 'same' ? "var(--text-primary)" : "var(--text-secondary)",
-                          border: 'none',
-                          borderLeft: '1px solid rgba(139, 92, 246, 0.35)',
-                          padding: '0.15rem 0.45rem',
-                          fontSize: "0.78rem",
-                          fontWeight: currentBedType === 'same' ? 'bold' : 'normal',
-                          cursor: 'pointer',
-                          transition: 'all 0.15s ease'
-                        }}
-                      >
-                        당일
-                      </button>
-                    </div>
-                  </div>
-
-                  <span style={{ color: 'var(--text-muted)', fontSize: "0.875rem" }}>~</span>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>기상:</span>
-                    <input
-                      type="time"
-                      value={dailyLog?.wakeTime || ''}
-                      onChange={(e) => handleSleepTimeChange('wakeTime', e.target.value)}
-                      style={{
-                        background: "var(--hos-subtle)",
-                        border: '1px solid rgba(139, 92, 246, 0.35)',
-                        borderRadius: '5px',
-                        color: "var(--text-primary)",
-                        padding: '0.2rem 0.4rem',
-                        fontSize: "0.875rem"
-                      }}
-                    />
-                    <span style={{
-                      fontSize: "0.78rem",
-                      color: "var(--hos-purple)",
-                      background: 'rgba(139, 92, 246, 0.15)',
-                      border: '1px solid rgba(139, 92, 246, 0.3)',
-                      borderRadius: '4px',
-                      padding: '0.12rem 0.38rem',
-                      fontWeight: 'bold'
-                    }}>
-                      당일
-                    </span>
-                  </div>
-                </>
-              );
-            })()}
-
-            {(dailyLog?.bedTime || dailyLog?.wakeTime) && (
-              <button
-                type="button"
-                onClick={() => {
-                  storage.saveDailyLog(selectedDate, { bedTime: '', wakeTime: '', bedDateType: null });
-                  setDailyLog(storage.getDailyLogByDate(selectedDate));
-                }}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--text-muted)',
-                  fontSize: "0.78rem",
-                  cursor: 'pointer',
-                  marginLeft: 'auto',
-                  textDecoration: 'underline'
-                }}
-              >
-                초기화
-              </button>
-            )}
-          </div>
+        <div className="hos-sleep-line hos-sleep-v133">
+          <strong>🛌 수면</strong>
+          <label>취침 <input type="time" value={dailyLog?.bedTime || ''} onChange={e=>handleSleepTimeChange('bedTime',e.target.value)}/><small>{sleepDur ? changeDayBy(selectedDate,(dailyLog?.bedDateType || inferBedDateType(dailyLog?.bedTime,dailyLog?.wakeTime))==='prev'?-1:0).slice(5).replace('-','.') : '날짜 자동'}</small></label>
+          <span aria-hidden="true">~</span>
+          <label>기상 <input type="time" value={dailyLog?.wakeTime || ''} onChange={e=>handleSleepTimeChange('wakeTime',e.target.value)}/><small>{selectedDate.slice(5).replace('-','.')}</small></label>
+          {sleepDur && <strong className="hos-sleep-total">{sleepDur.hours}시간 {sleepDur.mins}분</strong>}
+          <details className="hos-sleep-options"><summary aria-label="수면 날짜 직접 수정">⋮</summary><div>
+            <button type="button" onClick={()=>setDailyLog(storage.saveDailyLog(selectedDate,{bedDateType:inferBedDateType(dailyLog?.bedTime,dailyLog?.wakeTime)}))}>날짜 자동</button>
+            {['prev','same'].map(type=><button key={type} type="button" disabled={!calculateSleepDuration(dailyLog?.bedTime,dailyLog?.wakeTime,type)} onClick={()=>setDailyLog(storage.saveDailyLog(selectedDate,{bedDateType:type}))}>{type==='prev'?'전날 취침':'당일 취침'}</button>)}
+            <button type="button" onClick={()=>setDailyLog(storage.saveDailyLog(selectedDate,{bedTime:'',wakeTime:'',bedDateType:null}))}>초기화</button>
+          </div></details>
+          {dailyLog?.bedTime && dailyLog?.wakeTime && !sleepDur && <small role="alert">취침·기상 시각을 확인하세요.</small>}
         </div>
 
         {/* 오늘의 성취도 (상 / 중 / 하 3단계 버튼) */}
@@ -817,154 +550,24 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
           </div>
         </div>
 
-        {/* 오늘의 일기 (생각나는 그때그때 누적 기록 + JSON 저장) */}
-        <details open className="hos-disclosure hos-diary"><summary>일기 · 한 줄 기록 <span>{(diaryText || '').length}자</span></summary><div style={{
-          background: "var(--hos-subtle)",
-          padding: '0.6rem 0.75rem',
-          borderRadius: '8px',
-          border: '1px solid rgba(192, 132, 252, 0.2)',
-          display: 'flex',
-          flexDirection: 'column',
-          flex: 1,
-          minHeight: '135px',
-          gap: '0.45rem'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: "0.875rem", color: "var(--text-primary)", fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <Edit3 size={13} color="#c084fc" /> {selectedDate === todayStr ? '오늘의 일기' : `${selectedDate} 일기`}
-            </span>
-            <span style={{ fontSize: "0.78rem", color: 'var(--text-muted)' }}>
-              {(diaryText || '').length}자
-            </span>
-          </div>
-
-          {/* 생각나는 그때그때 바로 추가하는 퀵 입력줄 */}
-          <form onSubmit={handleAddQuickDiaryLine} style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
-            <div style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center' }}>
-              <Clock size={12} color="#c084fc" style={{ position: 'absolute', left: '0.5rem', pointerEvents: 'none', opacity: 0.8 }} />
-              <input
-                type="text"
-                value={quickDiaryLine}
-                onChange={(e) => setQuickDiaryLine(e.target.value)}
-                placeholder="한 줄 기록 · Enter로 추가"
-                style={{
-                  width: '100%',
-                  background: "var(--hos-subtle)",
-                  border: '1px solid rgba(192, 132, 252, 0.35)',
-                  borderRadius: '6px',
-                  color: "var(--text-primary)",
-                  fontSize: "0.875rem",
-                  padding: '0.38rem 0.55rem 0.38rem 1.65rem',
-                  outline: 'none',
-                  boxSizing: 'border-box'
-                }}
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={!quickDiaryLine.trim()}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.2rem',
-                background: quickDiaryLine.trim()
-                  ? 'linear-gradient(135deg, #a855f7, #7c3aed)'
-                  : "var(--hos-subtle)",
-                border: '1px solid rgba(192, 132, 252, 0.35)',
-                borderRadius: '6px',
-                color: quickDiaryLine.trim() ? "var(--text-primary)" : 'var(--text-muted)',
-                fontSize: "0.875rem",
-                fontWeight: 'bold',
-                padding: '0.36rem 0.6rem',
-                cursor: quickDiaryLine.trim() ? 'pointer' : 'not-allowed',
-                whiteSpace: 'nowrap'
-              }}
-            >
-              <Plus size={12} /> 추가
-            </button>
+        <section className="hos-diary-v132">
+          <div className="hos-diary-heading"><strong><Clock size={15}/> 한 줄 기록</strong><span>{entries.length}건 · 시각 자동 저장</span></div>
+          <form className="hos-diary-quick" onSubmit={handleAddQuickDiaryLine}>
+            <input aria-label="한 줄 기록" value={quickDiaryLine} onChange={e=>setQuickDiaryLine(e.target.value)} placeholder="지금의 생각이나 상태를 기록하세요"/>
+            <button className="btn btn-primary" disabled={!quickDiaryLine.trim()} type="submit">추가</button>
           </form>
-
-          <textarea
-            ref={diaryInputRef}
-            value={diaryText}
-            onChange={(e) => handleDiaryChange(e.target.value)}
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                e.preventDefault();
-                handleManualSaveDiary();
-              }
-            }}
-            placeholder="오늘의 생각과 학습 회고를 기록하세요."
-            style={{
-              width: '100%',
-              flex: 1,
-              minHeight: '65px',
-              resize: 'none',
-              background: "var(--hos-subtle)",
-              border: '1px solid rgba(139, 92, 246, 0.25)',
-              borderRadius: '6px',
-              color: "var(--text-primary)",
-              fontSize: "0.875rem",
-              lineHeight: '1.45',
-              padding: '0.45rem 0.55rem',
-              fontFamily: 'inherit',
-              outline: 'none',
-              boxSizing: 'border-box',
-              transition: 'all 0.15s ease'
-            }}
-            onFocus={(e) => {
-              e.target.style.borderColor = '#c084fc';
-              e.target.style.boxShadow = '0 0 8px rgba(192, 132, 252, 0.25)';
-            }}
-            onBlurCapture={(e) => {
-              e.target.style.borderColor = 'rgba(139, 92, 246, 0.25)';
-              e.target.style.boxShadow = 'none';
-            }}
-          />
-
-          {/* 저장 버튼 및 피드백 알림 행 */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
-              {quickSavedTime ? (
-                <span style={{ fontSize: "0.875rem", color: "var(--hos-green)", fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                  <Check size={12} /> [{quickSavedTime}] 한 줄 추가 & 저장 완료
-                </span>
-              ) : diarySavedStatus ? (
-                <span style={{ fontSize: "0.875rem", color: "var(--hos-green)", fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                  <Check size={12} /> 저장 완료
-                </span>
-              ) : (
-                <span style={{ fontSize: "0.78rem", color: 'var(--text-muted)' }}>
-                  수정 후 저장
-                </span>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={handleManualSaveDiary}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.3rem',
-                background: 'linear-gradient(135deg, #8b5cf6, #7c3aed)',
-                border: '1px solid rgba(192, 132, 252, 0.4)',
-                borderRadius: '5px',
-                color: "var(--text-primary)",
-                fontSize: "0.875rem",
-                fontWeight: 'bold',
-                padding: '0.25rem 0.65rem',
-                cursor: 'pointer',
-                boxShadow: "none",
-                transition: 'all 0.15s ease'
-              }}
-              onMouseEnter={(e) => e.currentTarget.style.opacity = '0.9'}
-              onMouseLeave={(e) => e.currentTarget.style.opacity = '1'}
-            >
-              <Save size={12} /> 저장
-            </button>
+          {quickSavedTime && <small role="status">{quickSavedTime} 기록 저장됨</small>}
+          <div className="hos-diary-events" aria-label="시간순 기록">
+            {entries.length===0 && <span className="hos-diary-empty">아직 한 줄 기록이 없습니다.</span>}
+            {entries.map(entry=><div className="hos-diary-entry" key={entry.id}>
+              <time>{entry.time || '시각 미상'}</time>
+              {editingEntry===entry.id ? <div className="hos-diary-edit"><textarea aria-label="기록 수정" value={entryDraft} onChange={e=>setEntryDraft(e.target.value)}/><button className="btn btn-primary" disabled={!entryDraft.trim()} onClick={()=>{const parts=diaryParts(storage.getDailyLogByDate(selectedDate));setDailyLog(storage.saveDailyLog(selectedDate,diaryPayload(parts.reflection,updateDiaryEntry(parts.entries,entry.id,entryDraft.trim(),new Date().toISOString()))));setEditingEntry(null);}}>저장</button><button className="btn btn-secondary" onClick={()=>setEditingEntry(null)}>취소</button></div> : <><span>{entry.text}{entry.updatedAt && <small> (수정됨)</small>}</span><details className="hos-diary-menu"><summary aria-label="기록 관리">⋮</summary><div><button className="btn btn-secondary" onClick={()=>{setEditingEntry(entry.id);setEntryDraft(entry.text);}}>수정</button><button className="btn btn-secondary" onClick={()=>{if(!window.confirm('이 한 줄 기록을 삭제할까요?'))return;const parts=diaryParts(storage.getDailyLogByDate(selectedDate));setDailyLog(storage.saveDailyLog(selectedDate,diaryPayload(parts.reflection,parts.entries.filter(e=>e.id!==entry.id))));}}>삭제</button></div></details></>}
+            </div>)}
           </div>
-        </div></details>
+          <div className="hos-diary-heading hos-reflection-heading"><strong><Edit3 size={15}/> 하루 마무리 회고</strong><span>{dirtyReflection.current?'저장 전':''}</span></div>
+          <textarea ref={diaryInputRef} aria-label="하루 마무리 회고" rows={3} value={diaryText} onChange={e=>handleDiaryChange(e.target.value)} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();handleManualSaveDiary();}}} placeholder="오늘 하루를 자유롭게 돌아보세요."/>
+          <div className="hos-diary-footer"><small>{diarySavedStatus?'저장됨':'Ctrl+Enter 또는 저장'}</small><button className="btn btn-primary" onClick={handleManualSaveDiary}><Save size={14}/> 회고 저장</button></div>
+        </section>
       </div>
     </div>
   );

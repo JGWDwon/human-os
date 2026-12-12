@@ -23,6 +23,7 @@ const storageCode = fs.readFileSync(path.resolve(__dirname, '../src/utils/storag
 
 // Replace ES module exports with CommonJS export for Node testing
 let cjsCode = storageCode
+  .replace("import { inferBedDateType } from './time-model.mjs';", "const { inferBedDateType } = require('../src/utils/time-model.mjs');")
   .replace(/export\s+const\s+(\w+)\s*=/g, 'const $1 =')
   .replace(/export\s+function\s+(\w+)/g, 'function $1');
 

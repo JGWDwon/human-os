@@ -127,6 +127,7 @@ export default function EbbinghausPlanner({ onClose }) {
 
   // 14일차 100점 만점 자동 채점 결과 모달 상태
   const [score14ModalTarget, setScore14ModalTarget] = useState(null);
+  const [scoringAt,setScoringAt]=useState(()=>storage.getScoringEnabledAt());
 
   // 복습 카드 클릭 시 상/중/하 성취도 선택 알림박스 모달 상태
   const [achievementModalTarget, setAchievementModalTarget] = useState(null);
@@ -648,6 +649,7 @@ export default function EbbinghausPlanner({ onClose }) {
             <Settings size={15} /> 복습 설정
           </button>
 
+          {scoringAt ? <span className="hos-score-status">객관식 점수화 활성</span> : <button className="btn btn-secondary" onClick={()=>{if(window.confirm('앞으로 등록하는 복습에만 14일차 점수화를 적용합니다. 활성화할까요?')) setScoringAt(storage.enableScoring());}}>점수화 활성화</button>}
           {onClose && (
             <button 
               onClick={onClose}
@@ -742,7 +744,7 @@ export default function EbbinghausPlanner({ onClose }) {
                   </span>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(275px, 1fr))', gap: '0.6rem' }}>
+                <div className="hos-review-today-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(275px, 1fr))', gap: '0.6rem' }}>
                   {sec.items.map(rev => {
                     const badge = getDayOffsetBadgeStyle(rev.dayOffset);
                     const isPrinciple1 = Number(rev.dayOffset) === 1;
@@ -1495,7 +1497,7 @@ export default function EbbinghausPlanner({ onClose }) {
                   return (
                     <div key={rev.id} style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                       {/* 과목별 모아보기 모드일 때 과목 헤더 표시 */}
-                      {isFirstOfSubject && (
+                      {false && isFirstOfSubject && (
                         <div style={{
                           fontSize: "0.78rem",
                           fontWeight: 'bold',
@@ -1577,7 +1579,7 @@ export default function EbbinghausPlanner({ onClose }) {
                           )}
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
-                        {!rev.isCompleted && !rev.isSkipped && (
+                        {(!rev.isCompleted || rev.isSkipped) && (<details className="hos-review-menu" onClick={e=>e.stopPropagation()}><summary aria-label="복습 일정 조작">⋮</summary><div className="hos-review-menu-actions">{!rev.isCompleted && !rev.isSkipped && (
                           <>
                             {Number(rev.dayOffset) !== 1 && (
                               <button
@@ -1646,7 +1648,8 @@ export default function EbbinghausPlanner({ onClose }) {
                             ↩️
                           </button>
                         )}
-                        {(() => {
+                        </div></details>
+                        )}{(() => {
                           const curAch = rev.achievement || (rev.difficulty === 'easy' ? 'high' : (rev.difficulty === 'normal' ? 'mid' : (rev.difficulty === 'hard' ? 'low' : null)));
                           return (
                             <>
@@ -2548,7 +2551,8 @@ export default function EbbinghausPlanner({ onClose }) {
         const currentRev = currentLec?.reviews.find(r => r.id === reviewId);
         const isCompleted = currentRev ? Boolean(currentRev.isCompleted) : Boolean(target.isCompleted);
         const dayNum = Number(target.dayOffset);
-        const scoreInfo = EBBINGHAUS_14_SCORES ? EBBINGHAUS_14_SCORES[dayNum] : null;
+        const scoringEnabled = currentLec?.scoringEnabled === true;
+        const scoreInfo = scoringEnabled ? EBBINGHAUS_14_SCORES[dayNum] : null;
         const badge = getDayOffsetBadgeStyle(target.dayOffset);
         const subColor = getSubjectColor(target.subject, registeredSubjects);
         const rawAch = currentRev ? (currentRev.achievement || currentRev.difficulty) : (target.achievement || target.difficulty);
@@ -2683,11 +2687,11 @@ export default function EbbinghausPlanner({ onClose }) {
                   <div style={{ fontSize: "0.875rem", color: "var(--text-primary)", lineHeight: 1.4 }}>
                     💡 1·4·7·14일차 복습 완료 시 <strong style={{ color: "var(--hos-blue)" }}>100점 만점 자동 채점 & 재복습 판정</strong>에 반영됩니다.
                   </div>
-                ) : (
+                ) : scoringEnabled && dayNum === 30 ? (
                   <div style={{ fontSize: "0.875rem", color: "var(--hos-gold)", lineHeight: 1.4 }}>
                     🏆 <strong>30일차 최종 인출 단계</strong>입니다. (100점 채점 외 5회독 완주 기록)
                   </div>
-                )}
+                ) : null}
 
                 {isCompleted && (
                   <div style={{

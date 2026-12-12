@@ -1,3 +1,6 @@
+import { createPortal } from 'react-dom';
+import { inferBedDateType } from '../utils/time-model.mjs';
+import { minute, sessionInterval } from '../utils/time-model.mjs';
 import { FocusClock, StudyMetric } from './WorkspaceUI';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { Plus, CalendarDays, Trash2, Clock, Play, Pause, RotateCcw, Bell, Check, BookOpen, Target, X, UtensilsCrossed, Headphones, Moon, Sun, Edit2, Bookmark, CheckSquare, Square, ExternalLink, Sparkles, Zap } from 'lucide-react';
@@ -58,11 +61,11 @@ const ensurePopupChannel = async () => {
   }
 };
 
-export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSupplementary }) {
+export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSupplementary, goalHost }) {
   // Timer Mode: 'lecture' (🎧 강의 수강) | 'review' (📖 복습·자습) | 'meal' (🍱 식사 시간)
   const [activeTimerMode, setActiveTimerMode] = useState(() => {
     const saved = localStorage.getItem('human_os_timer_mode_v1');
-    if (saved === 'lecture' || saved === 'meal') return saved;
+    if (saved === 'lecture' || saved === 'meal' || saved === 'rest') return saved;
     return 'review'; // default to review (covers legacy 'study' as well)
   });
 
@@ -166,7 +169,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   const [showCircuitBreakerCompleteModal, setShowCircuitBreakerCompleteModal] = useState(false);
   const [modalBedTime, setModalBedTime] = useState('23:30');
   const [modalWakeTime, setModalWakeTime] = useState('06:30');
-  const [modalBedDateType, setModalBedDateType] = useState('prev');
+  const [modalBedDateType, setModalBedDateType] = useState('auto');
+  const effectiveModalBedType = modalBedDateType === 'auto' ? inferBedDateType(modalBedTime,modalWakeTime) : modalBedDateType;
   const pendingTimerStartRef = useRef(false);
   const selectedSubjectRef = useRef(selectedSubject);
 
@@ -179,11 +183,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     if (!isVac && !hasSleep) {
       if (todayLog?.bedTime) setModalBedTime(todayLog.bedTime);
       if (todayLog?.wakeTime) setModalWakeTime(todayLog.wakeTime);
-      if (todayLog?.bedDateType) setModalBedDateType(todayLog.bedDateType);
-      else if (todayLog?.bedTime) {
-        const [bH] = todayLog.bedTime.split(':').map(Number);
-        setModalBedDateType(bH >= 12 ? 'prev' : 'same');
-      }
+      setModalBedDateType('auto');
       setShowSleepModal(true);
     }
   }, []);
@@ -423,6 +423,12 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   });
 
   const handleSwitchMode = (mode) => {
+    if (restTimerState.isRunning && mode !== 'rest') { alert('휴식을 먼저 종료해주세요.'); return; }
+    if (mealTimerState.isRunning && mode !== 'meal') { alert('식사를 먼저 종료해주세요.'); return; }
+    if (mode === 'rest') {
+      if (timerState.isRunning) { alert('공부를 일시정지하거나 완료해주세요.'); return; }
+      setActiveTimerMode('rest'); localStorage.setItem('human_os_timer_mode_v1','rest'); return;
+    }
     if (mode === activeTimerMode) return;
 
     if (mode === 'meal') {
@@ -774,45 +780,11 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     const minutesCompleted = Math.round(timerState.duration / 60);
     const subjectToLog = timerState.currentSubject || selectedSubjectRef.current || localStorage.getItem('human_os_selected_subject_v1') || (storage.getSubjects()[0] || '공부');
 
-    // 1. Trigger Native Status Bar Heads-Up Notification (상태바 헤드업 알림 팝업)
-    if (Capacitor.isNativePlatform()) {
-      try {
-        const channelId = await ensurePopupChannel();
-        await LocalNotifications.cancel({ notifications: [{ id: 1001 }] }).catch(() => {});
-        if (!isFromCatchUp) {
-          await LocalNotifications.schedule({
-            notifications: [
-              {
-                id: 1002,
-                title: '성장의 숲 🍅 집중 완료!',
-                body: `🎉 [${subjectToLog}] ${minutesCompleted}분 집중 완료! 기록이 안전하게 저장되었습니다.`,
-                channelId: channelId,
-                sound: 'bell2',
-                vibrationPattern: [200, 100, 200, 100, 400],
-                actionTypeId: 'OPEN_APP',
-                extra: { route: '/' }
-              }
-            ]
-          });
-        }
-      } catch (e) {
-        console.error('Failed to trigger heads-up notification:', e);
-      }
-    }
-
-    // 2. Play Sound (11월 12일 방식: 포그라운드 완료 시 1회 재생, 백그라운드 복귀 시에는 이미 시스템 헤드업 사운드가 울렸으므로 중복 재생 스킵)
-    if (!isFromCatchUp) {
-      playSound('complete');
-    }
+    // Android scheduled notification is the sole automatic completion sound.
+    if (!Capacitor.isNativePlatform() && !isFromCatchUp) playSound('complete');
 
     // 3. Trigger celebration confetti
-    try {
-      confetti({
-        particleCount: 65,
-        spread: 75,
-        origin: { y: 0.3 }
-      });
-    } catch (e) {}
+
 
     // 4. Haptic Vibration
     try {
@@ -863,7 +835,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     const isCircuitBreakerSession = !!timerState.isCircuitBreaker;
 
     if (sessionStartTsRef.current) {
-      const focusSecs = Math.round((Date.now() - sessionStartTsRef.current) / 1000);
+      const focusSecs = Math.round((targetEndTimeMs - sessionStartTsRef.current) / 1000);
       const focusMins = Math.max(1, Math.round(focusSecs / 60));
       const sStartStr = new Date(sessionStartTsRef.current).toTimeString().split(' ')[0].substring(0, 5);
       storage.logStudySession(actualToday, 'focus', sStartStr, endTimeStr, focusMins, subjectToLog, activityTypeToLog, 'completed', isCircuitBreakerSession);
@@ -896,7 +868,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   };
 
   const handleStartButtonClick = () => {
-    if (timerState.isRunning) return;
+    if (timerState.isRunning || mealTimerState.isRunning || restTimerState.isRunning) return;
     if (timerState.isPaused) {
       // Resuming existing paused session
       executeStartTimer();
@@ -910,11 +882,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       if (!isVac && !hasSleep) {
         if (todayLog?.bedTime) setModalBedTime(todayLog.bedTime);
         if (todayLog?.wakeTime) setModalWakeTime(todayLog.wakeTime);
-        if (todayLog?.bedDateType) setModalBedDateType(todayLog.bedDateType);
-        else if (todayLog?.bedTime) {
-          const [bH] = todayLog.bedTime.split(':').map(Number);
-          setModalBedDateType(bH >= 12 ? 'prev' : 'same');
-        }
+        setModalBedDateType('auto');
         pendingTimerStartRef.current = true;
         setShowSleepModal(true);
         return;
@@ -936,11 +904,12 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       alert("취침 시각과 기상 시각을 모두 입력해주세요.");
       return;
     }
+    if (!calculateSleepDuration(modalBedTime,modalWakeTime,effectiveModalBedType) || !effectiveModalBedType) { alert('취침·기상 시각을 확인하세요.'); return; }
     const actualToday = getTodayStr();
     storage.saveDailyLog(actualToday, {
       bedTime: modalBedTime,
       wakeTime: modalWakeTime,
-      bedDateType: modalBedDateType
+      bedDateType: effectiveModalBedType
     });
     setShowSleepModal(false);
     playSound('click');
@@ -956,6 +925,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   };
 
   const executeStartTimer = async (chosenSubject = null) => {
+    if (restTimerState.isRunning || mealTimerState.isRunning) return;
     if (timerState.isRunning) return;
     const targetSubject = chosenSubject || timerState.currentSubject || selectedSubjectRef.current || selectedSubject || (storage.getSubjects()[0] || '');
     handleSelectSubject(targetSubject);
@@ -1059,12 +1029,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
           ]
         });
 
-        // 2. 보조: 네이티브 PomodoroNative 플러그인이 탑재된 환경을 위한 병렬 예약
-        try {
-          await PomodoroNative.schedule({
-            triggerAtMillis: endTime
-          });
-        } catch (nativeErr) {}
+        // One scheduled notification only; no parallel native alarm.
       } catch (e) {
         console.error('Failed to schedule native alarm:', e);
       }
@@ -1086,6 +1051,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
 
   // ⚡ 15분 서킷 브레이커: 원클릭 도피 충동 차단 비상 타이머
   const handleStartCircuitBreaker = async () => {
+    if (restTimerState.isRunning || mealTimerState.isRunning) return;
     playSound('click');
     cancelNativeAlarm();
 
@@ -1168,9 +1134,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
           ]
         });
 
-        try {
-          await PomodoroNative.schedule({ triggerAtMillis: endTime });
-        } catch (nativeErr) {}
+        // One scheduled notification only.
       } catch (e) {
         console.error('Failed to schedule native alarm for circuit breaker:', e);
       }
@@ -1243,7 +1207,6 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     if (semhoeMins >= 120 && !alertState.fired120) {
       alertState.fired120 = true;
       changed = true;
-      playSound('complete');
       setSemhoeAlertToast('셈회 2h 도달 — 남은 건 4·7·14·30으로 넘기고 세법학 강의 시작 권장');
       setTimeout(() => setSemhoeAlertToast(null), 8000);
     }
@@ -1279,35 +1242,46 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     } catch (e) {}
   };
 
-  // [수정 사항 2] 15·20분 회복 타이머 (startTimestamp/restEndTimestamp 대비 경과 시간 계산으로 새로고침/백그라운드 밀림 방지)
-  useEffect(() => {
-    if (!restTimerState.isRunning || !restTimerState.restEndTimestamp) return;
-
-    const tick = () => {
-      const remaining = Math.max(0, Math.ceil((restTimerState.restEndTimestamp - Date.now()) / 1000));
-      if (remaining <= 0) {
-        localStorage.removeItem('human_os_rest_timer_v1');
-        setRestTimerState(prev => ({ ...prev, isRunning: false, restEndTimestamp: null, remainingSecs: 0 }));
-        setIsRestAlarmFlashing(true);
-        setShowRestCompleteModal(true);
-        playRestAlarmBeep();
-
-        if ('Notification' in window && Notification.permission === 'granted') {
-          try {
-            new Notification('성장의 숲 🛌 회복 타이머 종료!', {
-              body: `${restTimerState.restTimerMins}분 눈 감기 회복이 끝났습니다. 자리로 돌아와 집중을 재개하세요!`
-            });
-          } catch (e) {}
-        }
-      } else {
-        setRestTimerState(prev => ({ ...prev, remainingSecs: remaining }));
-      }
-    };
-
-    tick();
-    const timerId = setInterval(tick, 1000);
-    return () => clearInterval(timerId);
-  }, [restTimerState.isRunning, restTimerState.restEndTimestamp]);
+  const [restMins,setRestMins] = useState(()=>Math.min(180,Math.max(1,Number(localStorage.getItem('human_os_rest_preset'))||15)));
+  const restDoneRef=useRef(null);
+  const scheduleRest = async (rest) => {
+    if (!Capacitor.isNativePlatform()) return;
+    const channelId=await ensurePopupChannel();
+    await LocalNotifications.cancel({notifications:[{id:1013}]}).catch(()=>{});
+    await LocalNotifications.schedule({notifications:[{id:1013,title:'휴식 완료',body:'휴식 시간이 끝났습니다.',schedule:{at:new Date(rest.restEndTimestamp),allowWhileIdle:true},channelId,sound:'bell2'}]});
+  };
+  const finishRest = async (early=false) => {
+    const r=restTimerState;
+    if (!r.isRunning || restDoneRef.current===r.restEndTimestamp) return;
+    restDoneRef.current=r.restEndTimestamp;
+    const end=Math.min(Date.now(),r.restEndTimestamp); early=early && end<r.restEndTimestamp;
+    const start=r.startTimestamp || r.restEndTimestamp-r.restTimerMins*60000;
+    const date=new Date(end); const day=new Date(end-date.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    const hhmm=t=>new Date(t).toTimeString().slice(0,5);
+    if (end-start>=60000) storage.logStudySession(day,'rest',hhmm(start),hhmm(end),Math.round((end-start)/60000),'휴식','rest',early?'completed_early':'completed',false,{startTimestamp:start,endTimestamp:end});
+    localStorage.removeItem('human_os_rest_timer_v1');
+    setRestTimerState({...r,isRunning:false,remainingSecs:0});
+    if (early && Capacitor.isNativePlatform()) {
+      await LocalNotifications.cancel({notifications:[{id:1013}]}).catch(()=>{});
+      const channelId=await ensurePopupChannel();
+      await LocalNotifications.schedule({notifications:[{id:1014,title:'휴식 완료',body:'휴식을 종료했습니다.',channelId,sound:'bell2'}]}).catch(console.error);
+    } else if (!Capacitor.isNativePlatform()) playSound('complete');
+    if(onUpdate) onUpdate();
+  };
+  const startStandaloneRest = () => {
+    if(timerState.isRunning || mealTimerState.isRunning || restTimerState.isRunning) return;
+    const mins=Math.max(1,Math.min(180,Math.floor(Number(restMins)||15)));
+    const startTimestamp=Date.now();
+    const r={isRunning:true,startTimestamp,restEndTimestamp:startTimestamp+mins*60000,restTimerMins:mins,remainingSecs:mins*60};
+    localStorage.setItem('human_os_rest_preset',String(mins));
+    localStorage.setItem('human_os_rest_timer_v1',JSON.stringify(r)); setRestTimerState(r); scheduleRest(r).catch(console.error);
+  };
+  useEffect(()=>{
+    if(!restTimerState.isRunning || !restTimerState.restEndTimestamp)return;
+    const tick=()=>{const remaining=Math.max(0,Math.ceil((restTimerState.restEndTimestamp-Date.now())/1000));
+      if(remaining<=0) finishRest(false); else setRestTimerState(prev=>({...prev,remainingSecs:remaining}));};
+    tick(); const id=setInterval(tick,500); return ()=>clearInterval(id);
+  },[restTimerState.isRunning,restTimerState.restEndTimestamp]);
 
   const handleOpenPauseModal = () => {
     setPauseModalStep('select');
@@ -1334,6 +1308,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     const restEndTimestamp = Date.now() + mins * 60 * 1000;
     const nextRest = {
       isRunning: true,
+      startTimestamp: Date.now(),
       restEndTimestamp,
       restTimerMins: mins,
       remainingSecs: mins * 60
@@ -1343,6 +1318,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     setShowPauseReasonModal(false);
     setPauseModalStep('select');
     pauseTimer('fatigue_rest', mins);
+    scheduleRest(nextRest).catch(console.error);
   };
 
   // 선택지 3 & 공통 실제 pause 실행
@@ -1390,10 +1366,10 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     setShowEarlyCompleteModal(true);
   };
 
-  const executeEarlyComplete = (endReason = 'completed_early') => {
+  const executeEarlyComplete = async (endReason = 'completed_early') => {
     setShowEarlyCompleteModal(false);
-    playSound('complete');
-    cancelNativeAlarm();
+    if (isCompletingRef.current) return;
+    if (timerState.isRunning && timerState.endTime - Date.now() <= 1000) return; // Scheduled completion owns this boundary.
     
     const elapsedSeconds = timerState.duration - timerState.timeLeft;
     const minutesCompleted = Math.floor(elapsedSeconds / 60);
@@ -1403,6 +1379,9 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       return;
     }
 
+    isCompletingRef.current = true;
+    if (intervalRef.current) clearInterval(intervalRef.current);
+    await cancelNativeAlarm();
     const now = new Date();
     const actualToday = getTodayStr();
     const endTimeStr = now.toTimeString().split(' ')[0].substring(0, 5); // "HH:mm"
@@ -1420,13 +1399,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       sessionStartTsRef.current = null;
     }
 
-    try {
-      confetti({
-        particleCount: 50,
-        spread: 60,
-        origin: { y: 0.3 }
-      });
-    } catch (e) {}
+
 
     storage.addCustomPomodoroWithMinutes(actualToday, endTimeStr, minutesCompleted, startTimeStr, subjectToLog, activityTypeToLog, endReason);
     refreshData();
@@ -1446,6 +1419,12 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     };
     setTimerState(nextState);
     localStorage.setItem('human_os_timer_state_v1', JSON.stringify(nextState));
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const channelId = await ensurePopupChannel();
+        await LocalNotifications.schedule({ notifications: [{ id: 1002, title: '집중 완료', body: subjectToLog + ' · ' + minutesCompleted + '분', channelId, sound: 'bell2', actionTypeId: 'OPEN_APP', extra: { route: '/' } }] });
+      } catch (e) { console.error('Completion notification failed', e); }
+    } else { playSound('complete'); }
   };
 
   const resetTimer = () => {
@@ -1498,7 +1477,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       return;
     }
     const mins = parseInt(customMinutes, 10);
-    if (isNaN(mins) || mins <= 0) {
+    if (isNaN(mins) || mins <= 0 || mins >= 1440) {
       alert("올바른 수동 입력 시간을 입력해주세요.");
       return;
     }
@@ -1511,7 +1490,16 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
 
     const subjectToLog = selectedSubject || selectedSubjectRef.current || localStorage.getItem('human_os_selected_subject_v1') || (storage.getSubjects()[0] || null);
 
-    storage.addCustomPomodoroWithMinutes(selectedDate, endTimeStr, mins, customTime, subjectToLog, manualActivityType);
+    const endDate=new Date(selectedDate+'T00:00:00');
+    endDate.setDate(endDate.getDate()+Math.floor((hours*60+minutesVal+mins)/1440));
+    const endDateStr=new Date(endDate.getTime()-endDate.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    const startMinute=minute(selectedDate,customTime), endMinute=startMinute+mins;
+    const overlapping=[-1,0,1].some(delta=>{
+      const day=new Date(Date.parse(endDateStr+'T00:00:00Z')+delta*86400000).toISOString().slice(0,10);
+      return (storage.getPomodoroByDate(day)?.timestamps||[]).some(ts=>{try{const r=getSessionTimeRange(ts);const x=sessionInterval(day,r.startTime,r.endTime,'study');return Math.min(endMinute,x.end)>Math.max(startMinute,x.start);}catch{return false;}});
+    });
+    if(overlapping){alert('기존 공부 기록과 시간이 겹칩니다. 기존 기록을 확인한 후 추가해주세요.');return;}
+    storage.addCustomPomodoroWithMinutes(endDateStr, endTimeStr, mins, customTime, subjectToLog, manualActivityType);
     refreshData();
     window.dispatchEvent(new CustomEvent('xp-updated'));
     if (onUpdate) onUpdate();
@@ -1522,7 +1510,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   };
 
   const handleDeleteTimestamp = (index) => {
-    if (window.confirm("이 기록을 삭제하시겠습니까? (XP도 차감됩니다)")) {
+    if (window.confirm("이 기록을 삭제하시겠습니까?")) {
       storage.deletePomodoroTimestamp(selectedDate, index);
       refreshData();
       window.dispatchEvent(new CustomEvent('xp-updated'));
@@ -1586,6 +1574,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   };
 
   const handleStartMeal = () => {
+    if(timerState.isRunning || restTimerState.isRunning) return;
     const now = new Date();
     const startTimeStr = now.toTimeString().split(' ')[0].substring(0, 5);
     const newState = {
@@ -1805,6 +1794,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#fb923c', display: 'inline-block' }} />
             )}
           </button>
+          <button type="button" aria-pressed={activeTimerMode==='rest'} onClick={()=>handleSwitchMode('rest')}><Moon size={13}/> 휴식</button>
         </div>
       </div>
 
@@ -1819,7 +1809,9 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
           ? '1px solid rgba(249, 115, 22, 0.25)'
           : (activeTimerMode === 'lecture' ? '1px solid rgba(129, 140, 248, 0.3)' : '1px solid rgba(16, 185, 129, 0.25)')
       }}>
-        {activeTimerMode !== 'meal' ? (
+        {activeTimerMode === 'rest' ? (<div className="hos-rest-mode"><FocusClock label={formatTimeDisplay(restTimerState.isRunning?restTimerState.remainingSecs:restMins*60)} total={restMins*60} remaining={restTimerState.isRunning?restTimerState.remainingSecs:restMins*60} running={restTimerState.isRunning} mode="휴식"/>
+          {restTimerState.isRunning ? <button className="btn btn-primary" onClick={()=>finishRest(true)}>휴식 종료</button> : <><button className="btn btn-primary" onClick={startStandaloneRest}>휴식 시작</button><div className="hos-rest-presets">{[5,10,15,20,30].map(m=><button key={m} className="btn btn-secondary" aria-pressed={restMins===m} onClick={()=>setRestMins(m)}>{m}분</button>)}<input type="number" aria-label="휴식 시간 직접 설정" min="1" max="180" value={restMins} onChange={e=>setRestMins(Number(e.target.value))}/></div></>}
+        </div>) : activeTimerMode !== 'meal' ? (
           <>
             {/* Subject Indicator / Selection Chips */}
             {timerState.isRunning || timerState.isPaused ? (
@@ -1896,8 +1888,48 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
 
             <div className="hos-focus-body"><FocusClock label={formatTimeDisplay(timerState.timeLeft)} remaining={timerState.timeLeft} total={timerState.duration} running={timerState.isRunning} paused={timerState.isPaused} subject={timerState.currentSubject || selectedSubject} mode={activeTimerMode === 'lecture' ? '강의 수강' : '복습·자습'}/><div className="hos-focus-controls">
 
+            {/* Control Buttons */}
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              {!timerState.isRunning ? (
+                <button
+                  onClick={handleStartButtonClick}
+                  className="btn btn-primary"
+                  style={{ padding: '0.65rem 2rem', fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+                >
+                  <Play size={20} /> {timerState.isPaused ? '재개' : '집중 시작'}
+                </button>
+              ) : (
+                <button
+                  onClick={handleOpenPauseModal}
+                  className="btn btn-secondary"
+                  style={{ padding: '0.65rem 1.5rem', fontSize: '1rem', background: '#f59e0b', color: '#000', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+                >
+                  <Pause size={18} /> 일시정지
+                </button>
+              )}
+
+              {(timerState.isRunning || timerState.isPaused) && (
+                <button
+                  onClick={handleOpenEarlyComplete}
+                  className="btn btn-primary"
+                  style={{ padding: '0.65rem 1.25rem', fontSize: '0.9rem', background: 'var(--accent-secondary)' }}
+                >
+                  <Check size={18} /> 조기 완료
+                </button>
+              )}
+
+              <button
+                onClick={resetTimer}
+                className="btn btn-secondary"
+                style={{ padding: '0.65rem', borderRadius: '8px' }}
+                title="타이머 리셋"
+              >
+                <RotateCcw size={18} />
+              </button>
+            </div>
+
             {/* Preset Selector (기본 30분 단일 선택 + 직접 입력) */}
-            <details className="hos-disclosure hos-duration-options"><summary>시간 설정 · 15분 버티기</summary>
+            <details className="hos-disclosure hos-duration-options"><summary>직접 설정 · 15분 집중</summary>
             <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', marginTop: '1rem', marginBottom: '1.15rem', alignItems: 'center', flexWrap: 'wrap' }}>
               <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>
                 {activeTimerMode === 'lecture' ? '🎧 강의 시간:' : '📖 복습 시간:'}
@@ -2014,46 +2046,6 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               </div>
             )}
 
-            {/* Control Buttons */}
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-              {!timerState.isRunning ? (
-                <button
-                  onClick={handleStartButtonClick}
-                  className="btn btn-primary"
-                  style={{ padding: '0.65rem 2rem', fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-                >
-                  <Play size={20} /> {timerState.isPaused ? '재개' : '집중 시작'}
-                </button>
-              ) : (
-                <button
-                  onClick={handleOpenPauseModal}
-                  className="btn btn-secondary"
-                  style={{ padding: '0.65rem 1.5rem', fontSize: '1rem', background: '#f59e0b', color: '#000', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-                >
-                  <Pause size={18} /> 일시정지
-                </button>
-              )}
-
-              {(timerState.isRunning || timerState.isPaused) && (
-                <button
-                  onClick={handleOpenEarlyComplete}
-                  className="btn btn-primary"
-                  style={{ padding: '0.65rem 1.25rem', fontSize: '0.9rem', background: 'var(--accent-secondary)' }}
-                >
-                  <Check size={18} /> 조기 완료
-                </button>
-              )}
-
-              <button
-                onClick={resetTimer}
-                className="btn btn-secondary"
-                style={{ padding: '0.65rem', borderRadius: '8px' }}
-                title="타이머 리셋"
-              >
-                <RotateCcw size={18} />
-              </button>
-            </div>
-
             </div></div>
 
             {/* [수정 사항 1] 셈회 복습 90분 경과 은은한 경고 배지 (세법학 강의 수행 시 비활성화) */}
@@ -2098,10 +2090,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    localStorage.removeItem('human_os_rest_timer_v1');
-                    setRestTimerState({ isRunning: false, restEndTimestamp: null, restTimerMins: 15, remainingSecs: 0 });
-                  }}
+                  onClick={()=>finishRest(true)}
                   style={{
                     background: "var(--hos-subtle)",
                     border: "1px solid var(--panel-border)",
@@ -2402,8 +2391,29 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       </div>
 
       {pendingSlots.length >= 5 && <button className="btn btn-secondary hos-warmup" onClick={()=>setShowWarmupModal(true)}>보충 문제 워밍업</button>}
+      {/* Notification Banner (Simplified) */}
+      {notifPermission !== 'granted' && (
+        <div style={{
+          background: 'rgba(245, 158, 11, 0.09)', border: '1px solid rgba(245, 158, 11, 0.25)',
+          borderRadius: '8px', padding: '0.45rem 0.75rem', marginBottom: 0,
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem'
+        }}>
+          <div style={{ fontSize: "0.875rem", color: "var(--hos-gold)", display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <Bell size={14} color="#fbbf24" />
+            <span>완료 시 알림 팝업 받기</span>
+          </div>
+          <button
+            onClick={requestNotificationPermission}
+            className="btn btn-secondary"
+            style={{ padding: '0.2rem 0.55rem', fontSize: "0.875rem", background: '#f59e0b', color: '#000', fontWeight: 'bold', border: 'none', borderRadius: '4px', cursor: 'pointer', whiteSpace: 'nowrap' }}
+          >
+            알림 허용
+          </button>
+        </div>
+      )}
+
       </section>
-      <section className="glass-panel hos-goal-surface"><div className="hos-section-title"><h2>학습 목표</h2><span>{selectedDate}</span></div><div className="hos-metric-grid"><StudyMetric title="선택일 순공시간" minutes={todayStudyMins} hint="기본 6시간 · 최대 8시간" progress={todayStudyMins/360*100}/><StudyMetric title="이번 주 순공시간" minutes={weeklyGoal.weeklyMinutes} hint={`목표 ${weeklyGoal.targetMinHours}~${weeklyGoal.targetMaxHours}시간`} progress={weeklyGoal.progressPct}/></div>
+      {goalHost && createPortal(<section className="glass-panel hos-goal-surface"><div className="hos-section-title"><h2>학습 목표</h2><span>{selectedDate}</span></div><div className="hos-metric-grid"><StudyMetric title="선택일 순공시간" minutes={todayStudyMins} hint="기본 6시간 · 최대 8시간" progress={todayStudyMins/360*100}/><StudyMetric title="이번 주 순공시간" minutes={weeklyGoal.weeklyMinutes} hint={`목표 ${weeklyGoal.targetMinHours}~${weeklyGoal.targetMaxHours}시간`} progress={weeklyGoal.progressPct}/></div>
       <details className="hos-goal-details"><summary>목표 세부 단계 및 남은 시간</summary>
       {/* Dual Goal Progress HUD: 일간 목표 (6h~8h 차등) & 주간 목표 (36h~42h 휴가 반영) - 정밀 눈금 연동 */}
       <div className="hos-goals" style={{
@@ -2729,28 +2739,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
         })()}
       </div>
 
-      </details></section>
-
-      {/* Notification Banner (Simplified) */}
-      {notifPermission !== 'granted' && (
-        <div style={{
-          background: 'rgba(245, 158, 11, 0.09)', border: '1px solid rgba(245, 158, 11, 0.25)',
-          borderRadius: '8px', padding: '0.45rem 0.75rem', marginBottom: '0.85rem',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem'
-        }}>
-          <div style={{ fontSize: "0.875rem", color: "var(--hos-gold)", display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            <Bell size={14} color="#fbbf24" />
-            <span>완료 시 알림 팝업 받기</span>
-          </div>
-          <button
-            onClick={requestNotificationPermission}
-            className="btn btn-secondary"
-            style={{ padding: '0.2rem 0.55rem', fontSize: "0.875rem", background: '#f59e0b', color: '#000', fontWeight: 'bold', border: 'none', borderRadius: '4px', cursor: 'pointer', whiteSpace: 'nowrap' }}
-          >
-            알림 허용
-          </button>
-        </div>
-      )}
+      </details></section>, goalHost)}
 
       {/* Daily Timestamped Log & Collapsible Manual Input */}
       <div className="hos-study-log" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1 }}>
@@ -2759,7 +2748,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
               <Clock size={16} color="var(--accent-primary)" />
               <h3 style={{ fontSize: '0.92rem', color: 'var(--text-primary)', margin: 0, fontWeight: 'bold' }}>
-                오늘 집중 타임라인
+                {selectedDate===getTodayStr()?'오늘 집중 타임라인':`${selectedDate} 집중 타임라인`}
               </h3>
               <span style={{ fontSize: "0.875rem", color: 'var(--accent-primary)', background: 'rgba(16, 185, 129, 0.12)', padding: '0.15rem 0.5rem', borderRadius: '10px', fontWeight: 'bold' }}>
                 집중 {todayData.timestamps?.length || 0}회
@@ -3162,47 +3151,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                       <label style={{ fontSize: "0.875rem", color: "var(--hos-purple)", fontWeight: 'bold' }}>
                         🌙 취침 시각
                       </label>
-                      <div style={{
-                        display: 'inline-flex',
-                        borderRadius: '4px',
-                        overflow: 'hidden',
-                        border: '1px solid rgba(139, 92, 246, 0.4)',
-                        background: "var(--hos-subtle)"
-                      }}>
-                        <button
-                          type="button"
-                          onClick={() => setModalBedDateType('prev')}
-                          title="전날 밤 취침"
-                          style={{
-                            background: modalBedDateType === 'prev' ? '#8b5cf6' : 'transparent',
-                            color: modalBedDateType === 'prev' ? "var(--text-primary)" : "var(--text-secondary)",
-                            border: 'none',
-                            padding: '0.12rem 0.45rem',
-                            fontSize: "0.78rem",
-                            fontWeight: modalBedDateType === 'prev' ? 'bold' : 'normal',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          전날
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setModalBedDateType('same')}
-                          title="당일 새벽 취침"
-                          style={{
-                            background: modalBedDateType === 'same' ? '#8b5cf6' : 'transparent',
-                            color: modalBedDateType === 'same' ? "var(--text-primary)" : "var(--text-secondary)",
-                            border: 'none',
-                            borderLeft: '1px solid rgba(139, 92, 246, 0.35)',
-                            padding: '0.12rem 0.45rem',
-                            fontSize: "0.78rem",
-                            fontWeight: modalBedDateType === 'same' ? 'bold' : 'normal',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          당일
-                        </button>
-                      </div>
+                      <small>{effectiveModalBedType==='prev'?'전날':effectiveModalBedType==='same'?'당일':'자동 판별'}</small>
+                      <details className="hos-sleep-options"><summary>⋮</summary><div>{[['auto','날짜 자동'],['prev','전날 취침'],['same','당일 취침']].map(([v,label])=><button key={v} type="button" onClick={()=>setModalBedDateType(v)}>{label}</button>)}</div></details>
                     </div>
                     <input
                       type="time"
@@ -3211,10 +3161,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                       onChange={(e) => {
                         const val = e.target.value;
                         setModalBedTime(val);
-                        if (val) {
-                          const [h] = val.split(':').map(Number);
-                          setModalBedDateType(h >= 12 ? 'prev' : 'same');
-                        }
+                        setModalBedDateType('auto');
                       }}
                       style={{
                         background: "var(--hos-subtle)",
@@ -3252,7 +3199,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                       type="time"
                       required
                       value={modalWakeTime}
-                      onChange={(e) => setModalWakeTime(e.target.value)}
+                      onChange={(e) => {setModalWakeTime(e.target.value);setModalBedDateType('auto');}}
                       style={{
                         background: "var(--hos-subtle)",
                         border: '1.5px solid rgba(139, 92, 246, 0.5)',
@@ -3269,7 +3216,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
 
                 {/* Live calculated sleep duration */}
                 {(() => {
-                  const dur = calculateSleepDuration(modalBedTime, modalWakeTime, modalBedDateType);
+                  const dur = calculateSleepDuration(modalBedTime, modalWakeTime, effectiveModalBedType);
                   return (
                     <div style={{ marginTop: '0.85rem' }}>
                       {dur ? (

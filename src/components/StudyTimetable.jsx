@@ -1,3 +1,5 @@
+import { unionMinutes } from '../utils/time-model.mjs';
+import { minute, sleepInterval, plannerClip } from '../utils/time-model.mjs';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import { storage, getSubjectColor, calculateSleepDuration } from '../utils/storage';
@@ -133,91 +135,48 @@ const buildActiveMatrixForDate = (dateStr, subjectsList = null, coverage = null)
     }
   };
 
-  // A) 당일 아침 수면 (05:00 ~ 기상 시각) -> matrix[5..23] 상단 영역에만 매핑
-  const dLog = storage.getDailyLogByDate(dateStr);
-  if (dLog && dLog.bedTime && dLog.wakeTime) {
-    const sleepDur = calculateSleepDuration(dLog.bedTime, dLog.wakeTime, dLog.bedDateType);
-    if (sleepDur && sleepDur.totalMinutes > 0) {
-      totalSleepMinutes = sleepDur.totalMinutes;
-    }
-
-    const [wH, wM] = dLog.wakeTime.split(':').map(Number);
-    const [bH, bM] = dLog.bedTime.split(':').map(Number);
-
-    if (!isNaN(wH)) {
-      const wTotal = wH * 60 + (wM || 0);
-      const bTotal = !isNaN(bH) ? bH * 60 + (bM || 0) : 0;
-
-      if (dLog.bedDateType === 'same' && bTotal >= 300) {
-        // 주간 수면 (예: 07:00 취침 ~ 15:00 기상)
-        markSleepRange(5, 23, bTotal, Math.min(1440, wTotal));
-      } else {
-        // 일반적 야간 취침 후 아침 기상 (예: 23:00 또는 01:00 취침 후 07:15 기상):
-        // 05:00(300분)부터 기상 시각까지 당일 아침 상단에 수면 표시
-        if (wTotal > 300) {
-          markSleepRange(5, 23, 300, Math.min(1440, wTotal));
-        }
-      }
-    }
-  }
-
-  // B) 당일 밤 수면 (취침 시각 ~ 익일 새벽 04:59) -> 익일 아침 기상 기록(nextLog)을 통해 하단에 매핑
-  const nextDateStr = changeDayBy(dateStr, 1);
-  const nextLog = storage.getDailyLogByDate(nextDateStr);
-  if (nextLog && nextLog.bedTime && nextLog.wakeTime) {
-    const [nbH, nbM] = nextLog.bedTime.split(':').map(Number);
-    const [nwH, nwM] = nextLog.wakeTime.split(':').map(Number);
-    if (!isNaN(nbH) && !isNaN(nwH)) {
-      const nbTotal = nbH * 60 + (nbM || 0);
-      const nwTotal = nwH * 60 + (nwM || 0);
-      const isPrev = nextLog.bedDateType === 'prev' || (!nextLog.bedDateType && (nbTotal > nwTotal || nbH >= 12));
-
-      if (isPrev) {
-        // 자정 전 취침 (예: 23:00 취침 ~ 07:15 기상)
-        // 1. 당일 밤 취침 시각 (nbTotal ~ 1440): matrix[23] 등 저녁 영역에 표시
-        if (nbTotal < 1440) {
-          markSleepRange(5, 23, Math.max(300, nbTotal), 1440);
-        }
-        // 2. 익일 자정~새벽 (00:00 ~ Math.min(300, nwTotal)): matrix[0..4] (하단 새벽 영역)에 표시
-        if (nwTotal > 0) {
-          markSleepRange(0, 4, 0, Math.min(300, nwTotal));
-        }
-      } else {
-        // 자정 후 취침 (예: 익일 새벽 01:00 취침 ~ 08:00 기상)
-        // 당일 밤 저녁(matrix[5..23])에는 수면 없음
-        // 익일 새벽(matrix[0..4])에 nbTotal ~ Math.min(300, nwTotal) 표시
-        if (nwTotal > nbTotal && nbTotal < 300) {
-          markSleepRange(0, 4, Math.max(0, nbTotal), Math.min(300, nwTotal));
-        }
-      }
-    }
+  const eventClips = [];
+  for (const offset of [-1,0,1]) {
+    const wakeDate = changeDayBy(dateStr, offset);
+    const log = storage.getDailyLogByDate(wakeDate);
+    if (!log?.bedTime || !log?.wakeTime) continue;
+    try {
+      const kind = log.bedDateType || (log.bedTime > log.wakeTime ? 'prev' : 'same');
+      const event = sleepInterval(wakeDate, log.bedTime, log.wakeTime, kind);
+      const clip = plannerClip(dateStr,event);
+      if (!clip) continue;
+      eventClips.push(clip);
+      totalSleepMinutes += clip.end - clip.start;
+      const a = clip.start + 300, b = clip.end + 300;
+      markSleepRange(5,23,a,Math.min(b,1440));
+      markSleepRange(0,4,Math.max(0,a-1440),b-1440);
+    } catch { /* invalid record: do not invent a sleep interval */ }
   }
 
   // 2. Map study sessions (lecture / review) over sleep if any
-  timestamps.forEach(ts => {
+  const adjacent = [-1,0,1].flatMap(offset => {
+    const day = changeDayBy(dateStr,offset);
+    return (storage.getPomodoroByDate(day)?.timestamps || []).map(ts => ({ts,day}));
+  });
+  adjacent.forEach(({ts,day}) => {
     const { startTime, endTime } = getSessionRange(ts);
     const subject = typeof ts === 'object' && ts.subject ? ts.subject : null;
     const activityType = typeof ts === 'object' && ts.activityType ? ts.activityType : 'review';
     const color = getSubjectColor(subject, subjectsList);
     const mins = typeof ts === 'object' && ts.minutes ? Number(ts.minutes) : 25;
 
-    if (activityType === 'lecture') {
-      totalLectureMinutes += mins;
-    } else {
-      totalReviewMinutes += mins;
-    }
-
-    const [startH, startM] = startTime.split(':').map(Number);
-    const [endH, endM] = endTime.split(':').map(Number);
-
-    if (isNaN(startH) || isNaN(endH)) return;
-
-    const startTotal = startH * 60 + startM;
-    let endTotal = endH * 60 + endM;
-    if (endTotal < startTotal) {
-      endTotal += 1440; // crosses midnight
-    }
-
+    let clip;
+    try {
+      const end = minute(day,endTime);
+      let start = minute(day,startTime);
+      if (start >= end) start -= 1440;
+      clip = plannerClip(dateStr,{start,end,type:activityType});
+    } catch { return; }
+    if (!clip) return;
+    eventClips.push(clip);
+    if (activityType === 'lecture') totalLectureMinutes += clip.end-clip.start;
+    else totalReviewMinutes += clip.end-clip.start;
+    const startTotal = clip.start + 300, endTotal = clip.end + 300;
     for (let h = 0; h < 24; h++) {
       for (let b = 0; b < 6; b++) {
         const blockStart = h * 60 + b * 10;
@@ -230,7 +189,7 @@ const buildActiveMatrixForDate = (dateStr, subjectsList = null, coverage = null)
           ? Math.max(0, Math.min(endTotal - 1440, leftEnd) - Math.max(startTotal - 1440, leftStart))
           : 0;
 
-        if (leftOverlap >= 2.5 || leftWrapped >= 2.5) {
+        if ((h>=5 ? leftOverlap : leftWrapped) >= 2.5) {
           matrix[h][b].left = true;
           matrix[h][b].leftColor = color;
           matrix[h][b].leftSubject = subject;
@@ -245,7 +204,7 @@ const buildActiveMatrixForDate = (dateStr, subjectsList = null, coverage = null)
           ? Math.max(0, Math.min(endTotal - 1440, rightEnd) - Math.max(startTotal - 1440, rightStart))
           : 0;
 
-        if (rightOverlap >= 2.5 || rightWrapped >= 2.5) {
+        if ((h>=5 ? rightOverlap : rightWrapped) >= 2.5) {
           matrix[h][b].right = true;
           matrix[h][b].rightColor = color;
           matrix[h][b].rightSubject = subject;
@@ -256,25 +215,20 @@ const buildActiveMatrixForDate = (dateStr, subjectsList = null, coverage = null)
   });
 
   // Map meal sessions onto timetable in distinct warm orange
-  const meals = storage.getMealsByDate(dateStr) || [];
+  const meals = [-1,0,1].flatMap(offset => { const day=changeDayBy(dateStr,offset); return (storage.getMealsByDate(day)||[]).map(m=>({...m,day})); });
   totalMealMinutes = 0;
   meals.forEach(m => {
-    const startTime = m.startTime || '12:00';
-    const endTime = m.endTime || '12:30';
+    const startTime = m.startTime;
+    const endTime = m.endTime;
+    if (!startTime || !endTime) return;
     const subject = '식사';
     const color = '#fb923c'; // Warm Orange for meals
-    totalMealMinutes += (m.minutes || 0);
-
-    const [startH, startM] = startTime.split(':').map(Number);
-    const [endH, endM] = endTime.split(':').map(Number);
-    if (isNaN(startH) || isNaN(endH)) return;
-
-    const startTotal = startH * 60 + startM;
-    let endTotal = endH * 60 + endM;
-    if (endTotal < startTotal) {
-      endTotal += 1440;
-    }
-
+    let clip;
+    try { const end=minute(m.day,endTime); let start=minute(m.day,startTime); if(start>=end) start-=1440; clip=plannerClip(dateStr,{start,end,type:'meal'}); } catch {return;}
+    if(!clip)return;
+    eventClips.push(clip);
+    totalMealMinutes += clip.end-clip.start;
+    const startTotal=clip.start+300, endTotal=clip.end+300;
     for (let h = 0; h < 24; h++) {
       for (let b = 0; b < 6; b++) {
         const blockStart = h * 60 + b * 10;
@@ -286,7 +240,7 @@ const buildActiveMatrixForDate = (dateStr, subjectsList = null, coverage = null)
           ? Math.max(0, Math.min(endTotal - 1440, leftEnd) - Math.max(startTotal - 1440, leftStart))
           : 0;
 
-        if (leftOverlap >= 2.5 || leftWrapped >= 2.5) {
+        if ((h>=5 ? leftOverlap : leftWrapped) >= 2.5) {
           matrix[h][b].left = true;
           matrix[h][b].leftColor = color;
           matrix[h][b].leftSubject = subject;
@@ -300,7 +254,7 @@ const buildActiveMatrixForDate = (dateStr, subjectsList = null, coverage = null)
           ? Math.max(0, Math.min(endTotal - 1440, rightEnd) - Math.max(startTotal - 1440, rightStart))
           : 0;
 
-        if (rightOverlap >= 2.5 || rightWrapped >= 2.5) {
+        if ((h>=5 ? rightOverlap : rightWrapped) >= 2.5) {
           matrix[h][b].right = true;
           matrix[h][b].rightColor = color;
           matrix[h][b].rightSubject = subject;
@@ -310,9 +264,21 @@ const buildActiveMatrixForDate = (dateStr, subjectsList = null, coverage = null)
     }
   });
 
+  for (const offset of [-1,0,1]) {
+    const day=changeDayBy(dateStr,offset);
+    for (const r of storage.getDailySessions(day).filter(r=>r.type==='rest')) {
+      try {const end=minute(day,r.endTime); let start=minute(day,r.startTime); if(start>=end)start-=1440; const c=plannerClip(dateStr,{start,end,type:'rest'}); if(!c)continue; eventClips.push(c);
+        for(let m=0;m<1440;m+=5){if(Math.min(m+5,c.end)-Math.max(m,c.start)<2.5)continue; const clock=(m+300)%1440,h=Math.floor(clock/60),b=Math.floor(clock%60/10),side=clock%10===0?'left':'right'; const cell=matrix[h][b]; if(!cell[side]){cell[side]=true;cell[side+'Color']='#64748b';cell[side+'Subject']='휴식';cell[side+'Type']='rest';}}
+      }catch{}
+    }
+  }
+  let conflictMinutes=0;
+  for(let m=0;m<1440;m++){const matches=eventClips.filter(c=>c.start<=m&&m<c.end); if(matches.length>1) conflictMinutes++;}
   return {
-    totalMinutes: coverage?.minutes ?? (dayData?.totalMinutes || 0),
-    recordLabel: coverage?.label ?? null,
+    conflictMinutes,
+    totalMinutes: unionMinutes(eventClips.filter(c=>c.type==='lecture'||c.type==='review')),
+    calendarMinutes: coverage?.minutes ?? (dayData?.totalMinutes || 0),
+    recordLabel: eventClips.some(c=>c.type==='lecture'||c.type==='review') ? null : (coverage?.label ?? (coverage?.minutes > 0 ? '상세 없음' : null)),
     totalLectureMinutes,
     totalReviewMinutes,
     totalMealMinutes,
@@ -327,10 +293,12 @@ const getBlockTooltip = (prefix, h, b, cell) => {
   const startMin = b * 10;
   const endMin = (b + 1) * 10;
   const startStr = `${h}:${startMin.toString().padStart(2, '0')}`;
-  const endStr = `${h}:${endMin.toString().padStart(2, '0')}`;
+  const endStr = `${(h+Math.floor(endMin/60))%24}:${(endMin%60).toString().padStart(2, '0')}`;
+  if(cell.left && cell.right && (cell.leftType!==cell.rightType || cell.leftSubject!==cell.rightSubject)) return `${prefix} ${startStr} ~ ${h}:${String(startMin+5).padStart(2,'0')} ${cell.leftSubject||cell.leftType} / ${h}:${String(startMin+5).padStart(2,'0')} ~ ${endStr} ${cell.rightSubject||cell.rightType}`;
   const sub = cell.leftSubject || cell.rightSubject;
   const type = cell.leftType || cell.rightType || 'review';
 
+  if (type === 'rest') return `${prefix} 휴식 ${startStr} ~ ${endStr}`;
   if (type === 'meal' || sub === '식사') {
     return `${prefix} [🍱 식사] ${startStr} ~ ${endStr}`;
   }
@@ -565,7 +533,7 @@ export default function StudyTimetable({
           {/* Weekly Total Time Badge with Lecture / Review Split */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', padding: '0.35rem 0.75rem', borderRadius: '8px' }}>
-              <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>주간 기록 공부:</span>
+              <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>주간 시간표 공부 (05시 기준):</span>
               <span style={{ fontSize: '0.92rem', fontWeight: 'bold', color: "var(--hos-green)" }}>
                 {formatTimeRange(totalWeeklyMinutes)}
               </span>
@@ -598,6 +566,7 @@ export default function StudyTimetable({
         </div>
       )}
 
+      <p style={{fontSize:12,color:'var(--text-muted)',margin:0}}>시간표 합계는 상세 시각 기록만 오전 5시~익일 5시로 집계합니다. 기존 달력 기준 총계와 다를 수 있으며, 상세가 없는 기록은 추정하지 않습니다. 중첩 기록은 원본을 유지합니다.</p>
       {/* Main Weekly Timetable Container */}
       <div style={{ background: "var(--hos-subtle)", padding: '1.25rem', borderRadius: '14px', border: "1px solid var(--panel-border)" }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
@@ -782,6 +751,7 @@ export default function StudyTimetable({
                               )}
                             </div>
                           )}
+                          {day.data.conflictMinutes > 0 && <span title="원본 기록을 유지했습니다. 겹치는 수면·학습·식사·휴식 기록을 확인하세요." style={{color:"var(--hos-red)",fontSize:11}}>중첩 {day.data.conflictMinutes}분</span>}
                           {day.data.totalSleepMinutes > 0 && (
                             <div style={{
                               fontSize: "0.78rem",

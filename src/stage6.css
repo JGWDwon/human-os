@@ -137,3 +137,111 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
   .hos6-shell .hos-review .hos-review-week {grid-template-columns:repeat(7,144px)!important;}
   .hos6-shell .hos-review .hos-week-day button {min-height:44px!important;}
 }
+
+/* v1.3 study workspace: independent natural-height columns and compact review board */
+.hos6-shell .hos-study,.hos6-shell .hos-study-log{height:auto!important;min-height:0!important;flex:0 0 auto!important;gap:12px!important}
+.hos6-shell .hos-focus-column,.hos6-shell .hos-context-column{gap:12px!important;align-self:start;min-height:0!important}
+.hos6-shell .hos6-coach{margin:0!important;min-width:0}
+.hos6-shell .hos-timeline{height:auto!important;min-height:0!important;flex:0 0 auto!important}
+.hos6-shell .hos-focus-controls>div:first-child{order:-1}
+.hos6-shell .hos-duration-options{width:100%;text-align:center}
+.hos6-shell .hos-duration-options>summary{font-size:13px;min-height:36px;padding:8px}
+.hos6-shell .hos-rest-mode{display:flex;flex-direction:column;gap:10px;align-items:stretch}
+.hos-rest-presets{display:flex;flex-wrap:wrap;gap:5px;justify-content:center}.hos-rest-presets input{width:60px}.hos-rest-presets button[aria-pressed=true]{outline:2px solid var(--hos-blue)}
+.hos6-shell .hos-sleep-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hos6-shell .hos-sleep-line>div{margin:0!important}.hos6-shell .hos-sleep-line>div:first-child{gap:4px!important}.hos6-shell .hos-sleep-line input{min-width:0;max-width:110px}
+.hos-diary-events{display:flex;flex-direction:column;gap:6px;border-left:2px solid var(--panel-border);padding-left:9px}.hos-diary-events>div{display:flex;gap:8px;align-items:baseline}.hos-diary-events time{font-size:12px;color:var(--hos-blue);flex-shrink:0}.hos-diary-events span{overflow-wrap:anywhere;font-size:14px}
+.hos6-shell .hos-review .hos-review-week{align-items:stretch!important;gap:6px!important}
+.hos6-shell .hos-review .hos-week-day{align-self:stretch!important;min-height:145px!important;border:1px solid var(--panel-border)!important;background:var(--panel-bg)!important}
+.hos6-shell .hos-review .hos-week-day[data-today=yes]{border-color:var(--hos-blue)!important}.hos6-shell .hos-review .hos-week-day[data-vacation=yes]{border-color:var(--hos-green)!important}
+.hos6-shell .hos-review .hos-week-day [title="클릭하여 복습 성취도(상/중/하) 평가 및 완료"]{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"badge subject actions" "range range range";grid-template-rows:auto auto;min-height:0!important;gap:3px;padding:4px!important}
+.hos6-shell .hos-review .hos-week-day [title="클릭하여 복습 성취도(상/중/하) 평가 및 완료"]>div:first-child>div:last-child{gap:2px!important;flex-wrap:wrap!important;justify-content:end}
+.hos-review-menu{position:relative}.hos-review-menu>summary{list-style:none;cursor:pointer;min-width:28px;min-height:32px;display:grid;place-items:center;font-size:20px;line-height:1}.hos-review-menu>summary::-webkit-details-marker{display:none}.hos-review-menu-actions{display:flex;flex-direction:column;gap:3px;min-width:40px}.hos-review-menu[open]{grid-column:1/-1}.hos-review-menu-actions button{width:100%}.hos-score-status{font-size:13px;color:var(--hos-green)}
+
+/* RC2: tablet-first week lanes and independent diary timeline. */
+.hos6-shell .hos-review .hos-review-week{grid-template-columns:repeat(7,minmax(0,1fr))!important;gap:5px!important;align-items:stretch!important;overflow-x:visible!important;min-width:0}
+.hos6-shell .hos-review .hos-week-day{min-width:0!important;min-height:190px!important;border:1px solid var(--panel-border)!important;box-shadow:inset 1px 0 var(--panel-border);background:var(--hos-subtle)!important;align-self:stretch!important}
+.hos6-shell .hos-review .hos-week-day:nth-child(even){background:var(--panel-bg)!important}
+.hos6-shell .hos-review .hos-week-day>div:first-child{min-height:40px!important;background:var(--hos-subtle);border-bottom:2px solid var(--panel-border)!important}
+.hos6-shell .hos-review .hos-week-day[data-today=yes]{border-color:var(--hos-blue)!important}
+.hos6-shell .hos-review .hos-week-day[data-vacation=yes]{border-color:var(--hos-green)!important}
+.hos6-shell .hos-review .hos-week-day [title="클릭하여 복습 성취도(상/중/하) 평가 및 완료"]{grid-template-columns:minmax(0,1fr) auto!important;grid-template-areas:"badge actions" "subject actions" "range range"!important;grid-template-rows:auto auto auto;gap:1px 3px!important;padding:4px!important;min-width:0}
+.hos6-shell .hos-review .hos-week-day [title="클릭하여 복습 성취도(상/중/하) 평가 및 완료"]>div:nth-child(2){justify-self:start;align-self:center;overflow-wrap:anywhere}
+.hos6-shell .hos-review .hos-week-day [title="클릭하여 복습 성취도(상/중/하) 평가 및 완료"]>div:first-child>div:last-child{align-self:center;min-width:0}
+.hos-review-menu>summary{min-width:36px;min-height:40px;font-size:22px}
+.hos-review-menu-actions{min-width:44px}.hos-review-menu-actions button{min-height:40px!important}
+.hos-review-today-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr))!important}
+@media(min-width:1500px){.hos6-shell .hos-review .hos-week-day [title="클릭하여 복습 성취도(상/중/하) 평가 및 완료"]{grid-template-columns:minmax(0,1fr) auto auto!important;grid-template-areas:"badge subject actions" "range range range"!important;grid-template-rows:auto auto}}
+@media(max-width:1050px){.hos6-shell .hos-review .hos-review-week{grid-template-columns:repeat(7,minmax(125px,1fr))!important;overflow-x:auto!important}}
+@media(max-width:760px){.hos6-shell .hos-review .hos-review-week{grid-template-columns:repeat(7,144px)!important;overflow-x:auto!important}}
+.hos-diary-v132{display:flex;flex-direction:column;gap:10px;min-width:0;padding:12px;border:1px solid var(--panel-border);border-radius:10px;background:var(--panel-bg)}
+.hos-diary-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.hos-diary-heading strong{display:flex;gap:6px;align-items:center}.hos-diary-heading span,.hos-diary-footer small,.hos-diary-empty,.hos-diary-v132 small{font-size:12px;color:var(--text-muted)}
+.hos-diary-quick{display:flex;gap:6px;min-width:0}.hos-diary-quick input{flex:1;min-width:0}.hos-diary-v132 :is(input,textarea){border:1px solid var(--panel-border);border-radius:7px;background:var(--hos-subtle);color:var(--text-primary);padding:9px;font:inherit;box-sizing:border-box}.hos-diary-v132 textarea{width:100%;resize:vertical;min-height:78px}.hos-diary-events{border:0;padding:0;gap:0}.hos-diary-events>.hos-diary-entry{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:start;gap:6px;padding:8px 0;border-bottom:1px solid var(--panel-border)}.hos-diary-entry time{padding-top:6px;font-weight:600}.hos-diary-entry>span{padding-top:6px;white-space:pre-wrap;overflow-wrap:anywhere}.hos-diary-menu summary{list-style:none;min-width:36px;min-height:36px;cursor:pointer;display:grid;place-items:center;font-size:21px}.hos-diary-menu summary::-webkit-details-marker{display:none}.hos-diary-menu>div{display:flex;flex-direction:column;gap:4px}.hos-diary-edit{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:5px}.hos-diary-edit textarea{min-height:54px}.hos-reflection-heading{border-top:1px solid var(--panel-border);padding-top:10px}.hos-diary-footer{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.hos6-shell .hos-duration-options>summary{font-size:12px;min-height:32px;padding:5px 8px}.hos6-shell .hos-focus-column,.hos6-shell .hos-context-column{gap:12px!important}.hos6-shell .hos6-home-grid{gap:12px!important}
+
+/* RC3 compact sleep controls (retained) */
+.hos-record-date{font-weight:600;font-size:13px;color:var(--text-secondary);white-space:nowrap}
+.hos6-shell .hos-sleep-v133{padding:8px 10px;border:1px solid var(--panel-border);border-radius:8px;background:var(--hos-subtle);gap:8px;font-size:13px}
+.hos-sleep-v133 label{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.hos-sleep-v133 input{color:var(--text-primary);background:var(--panel-bg);border:1px solid var(--panel-border);border-radius:5px;padding:5px;font:inherit;min-height:34px}
+.hos-sleep-v133 small{color:var(--text-muted);font-size:11px}.hos-sleep-total{color:var(--hos-purple);white-space:nowrap}
+.hos-sleep-options{position:relative}.hos-sleep-options>summary{list-style:none;cursor:pointer;padding:5px 9px;min-height:32px;display:grid;place-items:center}.hos-sleep-options>summary::-webkit-details-marker{display:none}.hos-sleep-options>div{position:absolute;right:0;top:100%;z-index:25;background:var(--panel-bg);border:1px solid var(--panel-border);border-radius:6px;padding:5px;display:grid;gap:4px;min-width:115px;box-shadow:0 4px 12px #0003}.hos-sleep-options button{font:inherit;color:var(--text-primary);background:var(--hos-subtle);border:1px solid var(--panel-border);border-radius:4px;min-height:36px;padding:5px;white-space:nowrap;cursor:pointer}.hos-sleep-options button:disabled{opacity:.4}
+
+
+/* RC4: header metrics and natural-height independent columns. */
+.hos6-shell .hos6-home-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start!important;gap:12px!important}
+.hos6-shell .hos6-home-grid :is(.hos-focus-column,.hos-context-column,.hos-study,.hos-forest){display:flex!important;flex-direction:column;gap:12px!important;height:auto!important;min-height:0!important;min-width:0;align-self:start;flex:0 0 auto!important}
+.hos6-shell .hos-forest{border-top:0!important}
+.hos6-shell .hos6-home-grid :is(.hos-study-focus,.hos-home-review,.hos-calendar,.hos-study-log,.hos-life-log,.hos6-coach){margin:0!important;min-width:0;flex:0 0 auto!important}
+.hos6-shell .hos-life-log{justify-content:flex-start!important;gap:10px!important}
+.hos6-shell .hos-study-focus .hos-mode>div{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+.hos6-shell .hos-study-focus .hos-mode button{min-width:0;white-space:nowrap;font-size:clamp(11px,1vw,14px)!important;padding:6px 3px!important;gap:4px!important;display:flex;align-items:center;justify-content:center}
+.hos6-shell .hos-study-focus .hos-mode button svg{flex-shrink:0}
+.hos6-shell .hos6-header[data-home=yes]{gap:10px;align-items:flex-start;flex-wrap:wrap}
+.hos6-shell .hos6-header[data-home=yes] .hos6-header-top{flex:1 1 680px;min-width:0;gap:10px;flex-wrap:wrap;align-items:flex-start}
+.hos6-shell .hos6-header[data-home=yes] .hos6-header-top>div:first-child{flex:0 0 auto;white-space:nowrap;padding-top:4px}
+.hos6-shell .hos6-header[data-home=yes] .hos-toolbar{flex:0 0 auto;align-self:center}
+.hos6-shell .hos-goal-host{flex:1 1 300px;min-width:0;max-width:680px}
+.hos6-shell .hos-goal-host .hos-goal-surface{padding:8px 10px!important;margin:0!important;min-width:0;border-radius:10px!important}
+.hos6-shell .hos-goal-host .hos-section-title{margin:0 0 4px!important;gap:6px}
+.hos6-shell .hos-goal-host .hos-section-title h2{font-size:12px!important;margin:0}
+.hos6-shell .hos-goal-host .hos-section-title>span{font-size:11px}
+.hos6-shell .hos-goal-host .hos-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.hos6-shell .hos-goal-host .hos-study-metric{padding:5px 8px!important;gap:3px;min-width:0}
+.hos6-shell .hos-goal-host .hos-study-metric>strong{font-size:19px!important;line-height:1.15}
+.hos6-shell .hos-goal-host .hos-study-metric>strong small{font-size:11px}
+.hos6-shell .hos-goal-host .hos-study-metric>span{font-size:11px!important;overflow-wrap:anywhere}
+.hos6-shell .hos-goal-host .hos-progress{height:4px!important}
+.hos6-shell .hos-goal-host .hos-goal-details{margin:4px 0 0!important}
+.hos6-shell .hos-goal-host .hos-goal-details>summary{font-size:11px;min-height:26px;padding:4px 0;cursor:pointer}
+@media(max-width:1050px){.hos6-shell .hos6-header[data-home=yes] .hos6-header-top{flex-basis:100%}.hos6-shell .hos-goal-host{max-width:none}.hos6-shell .hos-study-focus .hos-mode button{font-size:12px!important}}
+@media(max-width:760px){.hos6-shell .hos6-home-grid{grid-template-columns:minmax(0,1fr)!important}.hos6-shell .hos6-header[data-home=yes] .hos6-header-top{display:flex;flex-wrap:wrap}.hos6-shell .hos-goal-host{order:3;flex-basis:100%;max-width:none}.hos6-shell .hos6-header[data-home=yes] .hos-status-row{margin-top:8px}}
+@media(max-width:380px){.hos6-shell .hos-study-focus .hos-mode button{font-size:10px!important;gap:2px!important}.hos6-shell .hos-study-focus .hos-mode button svg{width:11px}}
+
+/* RC5: explicit stretch in nested flex columns; compact four-part header. */
+.hos6-shell .hos6-home-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:start!important;gap:12px!important}
+.hos6-shell .hos6-home-grid > :is(.hos-focus-column,.hos-context-column){width:100%;box-sizing:border-box;justify-self:stretch;align-self:start;align-items:stretch!important}
+.hos6-shell .hos6-home-grid :is(.hos-study,.hos-forest){width:100%;max-width:none;box-sizing:border-box;align-self:stretch!important;align-items:stretch!important}
+.hos6-shell .hos6-home-grid :is(.hos-study-focus,.hos-study-log,.hos-timeline,.hos-home-review,.hos-calendar,.hos-life-log,.hos6-coach){width:100%;max-width:none;box-sizing:border-box;align-self:stretch!important}
+.hos6-shell .hos6-header[data-home=yes]{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center!important;gap:12px;margin-bottom:12px}
+.hos6-shell .hos6-header[data-home=yes] .hos6-header-top{display:contents!important}
+.hos6-shell .hos6-header[data-home=yes] .hos6-header-top>div:first-child{padding:0;white-space:nowrap}
+.hos6-shell .hos6-header[data-home=yes] h1{font-size:clamp(20px,1.65vw,27px);margin:0 0 3px}
+.hos6-shell .hos6-header[data-home=yes] .hos-toolbar{align-self:center;flex-wrap:nowrap;gap:6px}
+.hos6-shell .hos6-header[data-home=yes] .hos-status-row{margin:0;align-self:center}
+.hos6-shell .hos6-header[data-home=yes] .hos-status-row button{min-height:48px!important;padding:7px 9px;gap:7px;white-space:nowrap}
+.hos6-shell .hos6-header[data-home=yes] .hos-toolbar button{min-height:44px;padding:7px 9px;white-space:nowrap}
+.hos6-shell .hos-goal-host{width:100%;max-width:none;min-width:0;order:0}
+.hos6-shell .hos-goal-host .hos-goal-surface{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 8px;padding:6px 9px!important}
+.hos6-shell .hos-goal-host .hos-section-title{display:none}
+.hos6-shell .hos-goal-host .hos-metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.hos6-shell .hos-goal-host .hos-study-metric{background:transparent;border:0;padding:0!important;gap:1px}
+.hos6-shell .hos-goal-host .hos-study-metric>span:first-child{font-size:11px!important;white-space:nowrap}
+.hos6-shell .hos-goal-host .hos-study-metric>span:last-child{font-size:10px!important;line-height:1.2}
+.hos6-shell .hos-goal-host .hos-study-metric>strong{font-size:17px!important;white-space:nowrap}
+.hos6-shell .hos-goal-host .hos-progress{margin-top:1px}
+.hos6-shell .hos-goal-host .hos-goal-details{margin:0!important;min-width:0}
+.hos6-shell .hos-goal-host .hos-goal-details>summary{font-size:11px;max-width:92px;min-height:40px;display:flex;align-items:center;cursor:pointer;line-height:1.3}
+.hos6-shell .hos-goal-host .hos-goal-surface:has(.hos-goal-details[open]){grid-template-columns:minmax(0,1fr)}
+.hos6-shell .hos-goal-host .hos-goal-details[open]>summary{max-width:none;min-height:28px}
+@media(max-width:1250px){.hos6-shell .hos6-header[data-home=yes]{grid-template-columns:auto minmax(0,1fr) auto;gap:8px}.hos6-shell .hos-goal-host{grid-column:2;grid-row:1}.hos6-shell .hos6-header[data-home=yes] .hos-toolbar{grid-column:3;grid-row:1}.hos6-shell .hos6-header[data-home=yes] .hos-status-row{grid-column:3;grid-row:2}.hos6-shell .hos-goal-host{grid-row:1/3}.hos6-shell .hos6-header[data-home=yes] .hos6-header-top>div:first-child{grid-row:1/3}}
+@media(max-width:760px){.hos6-shell .hos6-home-grid{grid-template-columns:minmax(0,1fr)!important}.hos6-shell .hos6-header[data-home=yes]{grid-template-columns:minmax(0,1fr) auto;gap:8px}.hos6-shell .hos6-header[data-home=yes] .hos6-header-top>div:first-child{grid-row:1}.hos6-shell .hos6-header[data-home=yes] .hos-toolbar{grid-column:2;grid-row:1}.hos6-shell .hos-goal-host{grid-column:1/-1;grid-row:2}.hos6-shell .hos6-header[data-home=yes] .hos-status-row{grid-column:1/-1;grid-row:3;justify-self:end}}

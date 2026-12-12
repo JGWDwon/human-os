@@ -1,0 +1,11 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {diaryParts,diaryPayload,updateDiaryEntry} from '../src/utils/diary-model.mjs';
+import {sessionInterval,unionMinutes,plannerClip} from '../src/utils/time-model.mjs';
+const e={id:'e',time:'09:32',text:'first',createdAt:'2026-12-13T00:32:00Z'};
+test('RC1 duplicated entry is removed only from reflection',()=>assert.deepEqual(diaryParts({diary:'회고\n[09:32] first',quickEntries:[e]}),{reflection:'회고',entries:[e]}));
+test('legacy unstructured diary remains intact',()=>assert.equal(diaryParts({diary:'[08:10] old'}).reflection,'[08:10] old'));
+test('edit keeps initial timestamp',()=>{const a=updateDiaryEntry([e],'e','edited','2026-12-13T01:00:00Z')[0];assert.equal(a.createdAt,e.createdAt);assert.equal(a.time,e.time);assert.equal(a.text,'edited');assert.ok(a.updatedAt)});
+test('legacy analysis projection keeps events and reflection',()=>{const p=diaryPayload('회고',[e]);assert.equal(p.diary,'회고\n[09:32] first');assert.equal(p.note,p.diary);assert.deepEqual(diaryParts(p),{reflection:'회고',entries:[e]});});
+test('delete removes legacy projection too',()=>assert.equal(diaryPayload('회고',[]).diary,'회고'));
+test('midnight session uses end calendar date',()=>{const e=sessionInterval('2026-12-13','23:45','00:15','lecture');assert.equal(e.end-e.start,30);assert.equal(plannerClip('2026-12-12',e).end-plannerClip('2026-12-12',e).start,30)});
+test('overlapping study intervals count once',()=>assert.equal(unionMinutes([{start:0,end:30},{start:15,end:45},{start:60,end:70}]),55));

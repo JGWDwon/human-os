@@ -11,7 +11,6 @@ import DDayModal from './components/DDayModal';
 import SubjectModal from './components/SubjectModal';
 import SupplementaryModal from './components/SupplementaryModal';
 import { storage } from './utils/storage';
-import TierBadge from './components/TierBadge';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
@@ -23,6 +22,7 @@ function App() {
   const [theme, setTheme] = useState(() => { try { return localStorage.getItem('humanos_ui_theme_v12') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } });
   useEffect(() => { document.documentElement.dataset.hosTheme = theme; try { localStorage.setItem('humanos_ui_theme_v12', theme); } catch {} }, [theme]);
   const [activeView, setActiveView] = useState('main'); // 'main' | 'ebbinghaus' | 'insights' | 'settings'
+  const [goalHost, setGoalHost] = useState(null);
   const [coachJump, setCoachJump] = useState(0);
   const coachRef = useRef(null);
   useEffect(() => {
@@ -38,15 +38,7 @@ function App() {
     const d = new Date();
     return new Date(d.getTime() - (d.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
   });
-  const [xpInfo, setXpInfo] = useState(() => {
-    const profile = storage.getUserProfile();
-    return storage.getLevelInfo(profile.totalXP);
-  });
-
   const [updateAvailable, setUpdateAvailable] = useState(false);
-  const [levelUpModal, setLevelUpModal] = useState(null);
-  const [milestoneToast, setMilestoneToast] = useState(null);
-  const [showTierModal, setShowTierModal] = useState(false);
   const [showDDayModal, setShowDDayModal] = useState(false);
   const [showSubjectModal, setShowSubjectModal] = useState(false);
   const [showSupplementaryModal, setShowSupplementaryModal] = useState(false);
@@ -57,19 +49,6 @@ function App() {
   const fileInputRef = useRef(null);
 
   useEffect(() => {
-    const handleXpUpdate = () => {
-      const profile = storage.getUserProfile();
-      setXpInfo(storage.getLevelInfo(profile.totalXP));
-    };
-
-    const handleLevelUp = () => { handleXpUpdate(); };
-
-    const handleMilestone = () => { handleXpUpdate(); };
-
-    window.addEventListener('xp-updated', handleXpUpdate);
-    window.addEventListener('level-up', handleLevelUp);
-    window.addEventListener('milestone-achieved', handleMilestone);
-
     // In-App Update Detector for native app experience
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.ready.then(reg => {
@@ -112,9 +91,6 @@ function App() {
     window.addEventListener('open-supplementary-modal', handleOpenSlotsModal);
 
     return () => {
-      window.removeEventListener('xp-updated', handleXpUpdate);
-      window.removeEventListener('level-up', handleLevelUp);
-      window.removeEventListener('milestone-achieved', handleMilestone);
       window.removeEventListener('ddays-updated', handleDDaysUpdated);
       window.removeEventListener('supplementary-slots-updated', handleSlotsUpdated);
       window.removeEventListener('open-supplementary-modal', handleOpenSlotsModal);
@@ -210,7 +186,7 @@ function App() {
       try {
         const json = JSON.parse(event.target.result);
         if (json.version) {
-          storage.importData(json);
+          if (!storage.importData(json)) { alert("백업 형식이 잘못되었거나 복원에 실패했습니다. 기존 기록은 유지됩니다."); return; }
           alert('데이터 복구가 완료되었습니다! 앱을 재시작합니다.');
           window.location.reload();
         } else {
@@ -241,191 +217,18 @@ function App() {
           </nav>
           <div className="hos6-sidebar-foot">개인 학습 공간<br/>학습기록용 · HUMAN-OS</div>
         </aside>
-        <header className="hos6-header">
-          <div className="hos6-header-top"><div><p className="hos6-eyebrow">MY LEARNING SPACE</p><h1>{({main:'나의 공부방',ebbinghaus:'에빙하우스 복습',insights:'성장 리포트',settings:'환경 설정'})[activeView]}</h1><p className="hos6-date">{todayFormatted}</p></div><div className="hos-toolbar"><button type="button" className="hos-theme" onClick={() => setTheme(v => v === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? '일반 모드로 전환' : '다크 모드로 전환'}>{theme === 'dark' ? <Sun size={19}/> : <Moon size={19}/>}<span>{theme === 'dark' ? '일반 모드' : '다크 모드'}</span></button><button onClick={handleApplyUpdate} className="btn btn-secondary hos6-refresh"><RotateCw size={18}/>{updateAvailable ? '업데이트 준비' : '새로고침'}</button></div></div>
+        <header className="hos6-header" data-home={activeView === 'main' ? 'yes' : 'no'}>
+          <div className="hos6-header-top"><div><p className="hos6-eyebrow">MY LEARNING SPACE</p><h1>{({main:'나의 공부방',ebbinghaus:'에빙하우스 복습',insights:'성장 리포트',settings:'환경 설정'})[activeView]}</h1><p className="hos6-date">{todayFormatted}</p></div>{activeView === 'main' && <div className="hos-goal-host" ref={setGoalHost} />}<div className="hos-toolbar"><button type="button" className="hos-theme" onClick={() => setTheme(v => v === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? '일반 모드로 전환' : '다크 모드로 전환'}>{theme === 'dark' ? <Sun size={19}/> : <Moon size={19}/>}<span>{theme === 'dark' ? '일반 모드' : '다크 모드'}</span></button><button onClick={handleApplyUpdate} className="btn btn-secondary hos6-refresh"><RotateCw size={18}/>{updateAvailable ? '업데이트 준비' : '새로고침'}</button></div></div>
           <div className="hos-status-row">
 
             <button type="button" className="hos-exam-card" onClick={() => setShowDDayModal(true)}><Target size={22}/>{dDays.map((d,idx)=><div key={d.id || idx}><span className="hos-label">{d.label}</span><strong>{calcDDay(d.targetDate) || '-'}</strong></div>)}</button>
           </div>
         </header>
 
-        {/* Milestone Toast */}
-        {activeView === 'insights' && milestoneToast && (
-          <div style={{
-            position: 'fixed',
-            bottom: '24px',
-            right: '24px',
-            background: 'linear-gradient(135deg, #065f46, #047857)',
-            color: "var(--text-primary)",
-            padding: '0.75rem 1.25rem',
-            borderRadius: '12px',
-            boxShadow: "none",
-            border: '1px solid #34d399',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.75rem',
-            zIndex: 9998,
-            animation: 'slideUp 0.3s ease-out'
-          }}>
-            <span style={{ fontSize: '1.4rem' }}>{milestoneToast.icon}</span>
-            <div>
-              <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>{milestoneToast.label}</div>
-              <div style={{ fontSize: "0.875rem", color: "var(--hos-green)" }}>+{milestoneToast.bonus} XP 보너스 획득!</div>
-            </div>
-          </div>
-        )}
-
-        {/* Level Up Celebration Modal */}
-        {activeView === 'insights' && levelUpModal && (
-          <div style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(10,16,25,.68)',
-            backdropFilter: 'blur(8px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 9999,
-            padding: '1rem'
-          }}>
-            <div style={{
-              background: 'linear-gradient(145deg, #1e1b4b, #0f172a)',
-              border: `2px solid ${levelUpModal.tierColor || '#f59e0b'}`,
-              borderRadius: '20px',
-              padding: '2rem 1.75rem',
-              maxWidth: '420px',
-              width: '100%',
-              textAlign: 'center',
-              boxShadow: `0 0 40px ${levelUpModal.tierColor || 'rgba(245, 158, 11, 0.4)'}`,
-              animation: 'popIn 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275)'
-            }}>
-              <div style={{
-                margin: '0 auto 1.25rem auto',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}>
-                <TierBadge level={levelUpModal.newLevel} size={88} showGlow={true} />
-              </div>
-
-              <span style={{
-                background: levelUpModal.tierColor || '#f59e0b',
-                color: '#000',
-                padding: '0.2rem 0.8rem',
-                borderRadius: '20px',
-                fontSize: "0.875rem",
-                fontWeight: 800,
-                letterSpacing: '1px'
-              }}>
-                LEVEL UP!
-              </span>
-
-              <h2 style={{ fontSize: '1.8rem', fontWeight: 900, color: "var(--text-primary)", margin: '0.75rem 0 0.25rem 0' }}>
-                Lv.{levelUpModal.newLevel} 달성!
-              </h2>
-
-              <p style={{ fontSize: '1.05rem', color: levelUpModal.tierColor || '#fbbf24', fontWeight: 700, margin: '0 0 1rem 0' }}>
-                {levelUpModal.title}
-              </p>
-
-              <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', lineHeight: 1.5, margin: '0 0 1.75rem 0' }}>
-                포기하지 않고 쌓아올린 집중의 시간들이 실질적인 성장으로 결실을 맺었습니다! 다음 랭크를 향해 힘차게 달려보세요.
-              </p>
-
-              <button
-                onClick={() => setLevelUpModal(null)}
-                className="btn btn-primary"
-                style={{
-                  width: '100%',
-                  padding: '0.8rem',
-                  fontSize: '1rem',
-                  fontWeight: 800,
-                  background: `linear-gradient(90deg, ${levelUpModal.tierColor || '#f59e0b'}, #f97316)`,
-                  border: 'none',
-                  borderRadius: '10px',
-                  color: '#000',
-                  boxShadow: "none",
-                  cursor: 'pointer'
-                }}
-              >
-                계속해서 집중하기 ✨
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Tier Badge Guide Modal */}
-        {showTierModal && (
-          <div style={{
-            position: 'fixed', inset: 0,
-            background: 'rgba(10,16,25,.68)', backdropFilter: 'blur(6px)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '1rem'
-          }}>
-            <div className="glass-panel animate-fade-in" style={{
-              maxWidth: '480px', width: '100%', background: "var(--hos-subtle)", border: "1px solid var(--panel-border)",
-              borderRadius: '20px', padding: '1.75rem', boxShadow: "none"
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-                <h3 style={{ margin: 0, fontSize: '1.2rem', color: "var(--text-primary)", display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <Sparkles size={20} color="var(--accent-primary)" /> 랭크 배지 도감
-                </h3>
-                <button onClick={() => setShowTierModal(false)} className="btn btn-secondary" style={{ padding: '0.25rem 0.5rem' }}>
-                  <X size={16} />
-                </button>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                {[
-                  { level: 2, name: '브론즈 (Bronze)', range: 'Lv.1 ~ Lv.9', desc: '시작하는 도전자 · 습관 형성', color: '#cd7f32' },
-                  { level: 15, name: '실버 (Silver)', range: 'Lv.10 ~ Lv.29', desc: '열정 수험생 · 흔들림 없는 러너', color: '#94a3b8' },
-                  { level: 45, name: '골드 (Gold)', range: 'Lv.30 ~ Lv.69', desc: '정예 합격권 · 고수 회독러', color: '#f59e0b' },
-                  { level: 85, name: '플래티넘 (Platinum)', range: 'Lv.70 ~ Lv.119', desc: '절대 집중자 · 회독 장인', color: '#06b6d4' },
-                  { level: 120, name: '그랜드 마스터 (Master)', range: 'Lv.120+', desc: '최종 합격 · 예비 세무사', color: '#c084fc' }
-                ].map(t => {
-                  const isCurrent = (t.name.includes('브론즈') && xpInfo.level < 10) ||
-                                    (t.name.includes('실버') && xpInfo.level >= 10 && xpInfo.level < 30) ||
-                                    (t.name.includes('골드') && xpInfo.level >= 30 && xpInfo.level < 70) ||
-                                    (t.name.includes('플래티넘') && xpInfo.level >= 70 && xpInfo.level < 120) ||
-                                    (t.name.includes('마스터') && xpInfo.level >= 120);
-
-                  return (
-                    <div
-                      key={t.name}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '0.85rem',
-                        padding: '0.65rem 0.85rem',
-                        borderRadius: '10px',
-                        background: isCurrent ? "var(--hos-subtle)" : "var(--hos-subtle)",
-                        border: isCurrent ? `1.5px solid ${t.color}` : "1px solid var(--panel-border)"
-                      }}
-                    >
-                      <TierBadge level={t.level} size={42} showGlow={isCurrent} />
-                      <div style={{ flex: 1 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span style={{ fontWeight: 'bold', fontSize: '0.9rem', color: t.color }}>
-                            {t.name} {isCurrent && <span style={{ fontSize: "0.875rem", background: t.color, color: '#000', padding: '0.05rem 0.4rem', borderRadius: '8px', marginLeft: '0.4rem' }}>내 랭크</span>}
-                          </span>
-                          <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>{t.range}</span>
-                        </div>
-                        <div style={{ fontSize: "0.875rem", color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
-                          {t.desc}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ========================================================================= */}
         {/* MAIN VIEWS & CONTENT AREA */}
         {/* ========================================================================= */}
         {activeView === 'insights' ? (
-          <><InsightsDashboard onClose={() => setActiveView('main')} /><details className="hos-disclosure hos-rank-detail"><summary>기존 성장 기록 · 레벨 및 XP</summary><button className="btn btn-secondary" onClick={() => setShowTierModal(true)}><TierBadge level={xpInfo.level} size={28}/> Lv.{xpInfo.level} {xpInfo.title.split('(')[0]} · {xpInfo.progressPercent}% · 배지 도감</button></details></>
+          <InsightsDashboard onClose={() => setActiveView('main')} />
         ) : activeView === 'ebbinghaus' ? (
           <EbbinghausPlanner onClose={() => setActiveView('main')} />
         ) : activeView === 'settings' ? (
@@ -532,35 +335,14 @@ function App() {
             {/* 데이터 관리 및 초기화 */}
             <div style={{ paddingTop: '1rem', borderTop: "1px solid var(--panel-border)" }}>
               <h4 style={{ color: 'var(--text-primary)', marginBottom: '0.5rem', fontSize: '0.9rem' }}>데이터 관리 및 초기화</h4>
-              <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                <button 
-                  onClick={() => {
-                    if(window.confirm('과거의 모든 뽀모도로 기록을 긁어모아 내 경험치(XP)와 레벨을 정확하게 재계산합니다. 진행하시겠습니까?')) {
-                      storage.recalculateTotalXP();
-                      window.dispatchEvent(new CustomEvent('xp-updated'));
-                      window.dispatchEvent(new CustomEvent('cloud-sync-needed'));
-                      alert('과거 기록을 바탕으로 경험치가 완벽하게 복구되었습니다!');
-                    }
-                  }}
-                  className="btn btn-primary"
-                  style={{ padding: '0.5rem 0.8rem', fontSize: '0.85rem', flex: 1 }}
-                >
-                  ✨ 잃어버린 경험치(XP) 복구하기
-                </button>
-              </div>
               <div style={{ display: 'flex', gap: '0.5rem' }}>
                 <button 
                   onClick={() => {
-                    if(window.confirm('선택된 날짜의 뽀모도로 공부 기록을 초기화하시겠습니까? (획득한 경험치도 차감됩니다)')) {
+                    if(window.confirm('선택된 날짜의 뽀모도로 공부 기록을 초기화하시겠습니까?')) {
                       const rawData = localStorage.getItem('human_os_pomodoro_v1');
                       if (rawData) {
                         const data = JSON.parse(rawData);
                         if (data[selectedDate]) {
-                          const minsToSubtract = data[selectedDate].totalMinutes || 0;
-                          if (minsToSubtract > 0) {
-                            storage.addXP(-minsToSubtract);
-                            window.dispatchEvent(new CustomEvent('xp-updated'));
-                          }
                           delete data[selectedDate];
                           localStorage.setItem('human_os_pomodoro_v1', JSON.stringify(data));
                           window.dispatchEvent(new CustomEvent('cloud-sync-needed'));
@@ -606,10 +388,12 @@ function App() {
               {/* Left Column: Pomodoro Timer */}
               <div className="hos-focus-column">
                 <PomodoroTracker 
-                  selectedDate={selectedDate} 
+                  selectedDate={selectedDate}
+                  goalHost={goalHost}
                   onUpdate={triggerRefresh} 
                   onOpenSupplementary={() => setShowSupplementaryModal(true)} 
                 />
+            {relayEnabled && <section ref={coachRef} tabIndex={-1} className="hos6-coach" aria-label="AI 코칭 및 PC 연결"><h2>AI 코칭 소식</h2><Suspense fallback={<p>PC 연결 준비 중…</p>}><RelayPanel openRequest={coachJump} /></Suspense></section>}
               </div>
               
               {/* Right Column: Calendar Forest (4h/6h/8h Study Goal Pixel Map) */}
@@ -618,7 +402,7 @@ function App() {
                 <ForestPixelMap refreshTrigger={refreshTrigger} selectedDate={selectedDate} onDateSelect={handleDateSelect} />
               </div>
             </div>
-            {relayEnabled && <section ref={coachRef} tabIndex={-1} className="hos6-coach" aria-label="AI 코칭 및 PC 연결"><h2>AI 코칭 소식</h2><Suspense fallback={<p>PC 연결 준비 중…</p>}><RelayPanel openRequest={coachJump} /></Suspense></section>}
+
           </>
         )}
 
