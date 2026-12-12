@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createNativeLogin} from '../src/utils/nativeLogin115.mjs';
+const setup=(over={})=>{let calls=[];const login=createNativeLogin({available:()=>true,load:async()=>({SocialLogin:{initialize:async x=>calls.push(x.google.mode),login:async()=>({result:{idToken:'synthetic'}})}}),webClientId:'mock',exchange:async t=>{calls.push(t);return {uid:'mock'}},timeoutMs:20,...over});return {login,calls}};
+test('online native login and exchange',async()=>{const {login,calls}=setup();assert.equal((await login()).uid,'mock');assert.deepEqual(calls,['online','synthetic']);});
+test('missing plugin',async()=>assert.rejects(setup({available:()=>false}).login(),/PLUGIN_UNAVAILABLE/));
+test('configuration error is sanitized',async()=>assert.rejects(setup({load:async()=>({SocialLogin:{initialize:async()=>{},login:async()=>{throw Error('28444 private data')}}})}).login(),e=>/GOOGLE\/OAUTH_CONFIG/.test(e.message)&&!e.message.includes('private')));
+test('missing token stops exchange',async()=>{const {login,calls}=setup({load:async()=>({SocialLogin:{initialize:async()=>{},login:async()=>({result:{}})}})});await assert.rejects(login(),/NO_ID_CREDENTIAL/);assert.equal(calls.length,0);});
+test('native timeout rejects retry and late token never exchanges',async()=>{let resolve;const {login,calls}=setup({load:async()=>({SocialLogin:{initialize:async()=>{},login:()=>new Promise(r=>resolve=r)}})});await assert.rejects(login(),/GOOGLE\/TIMEOUT/);resolve({result:{idToken:'late'}});await assert.rejects(login(),/SESSION\/TIMEOUT/);assert.equal(calls.length,0);});
+test('Firebase credential error',async()=>assert.rejects(setup({exchange:async()=>{throw {code:'auth/invalid-credential'}}}).login(),/FIREBASE\/FIREBASE_CREDENTIAL/));
+test('concurrent attempt blocked',async()=>{const {login}=setup();const first=login();await assert.rejects(login(),/BUSY/);await first;});
