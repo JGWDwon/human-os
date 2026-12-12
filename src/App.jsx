@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Settings, BarChart2, Zap, Trophy, Download, Upload, X, Sparkles, BookOpen, Target, RotateCw, Bookmark } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import PomodoroTracker from './components/PomodoroTracker';
@@ -14,6 +14,9 @@ import ExamPrinciplesBanner from './components/ExamPrinciplesBanner';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+
+const RelayPanel = lazy(() => import('./components/RelayPanel.jsx'));
+const relayEnabled = import.meta.env.VITE_HUMANOS_RELAY_ENABLED === '1';
 
 function App() {
   const [activeView, setActiveView] = useState('main'); // 'main' | 'ebbinghaus' | 'insights' | 'settings'
@@ -477,6 +480,7 @@ function App() {
             </div>
           </div>
         </header>
+        {relayEnabled && activeView === 'main' && <Suspense fallback={<p>PC 연결 준비 중…</p>}><RelayPanel /></Suspense>}
 
         {/* Milestone Toast */}
         {milestoneToast && (

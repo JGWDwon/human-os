@@ -1,0 +1,25 @@
+// Opt-in, isolated Firestore relay. Never writes users/{uid} or the app's localStorage.
+import { doc, getDocFromServer, writeBatch, serverTimestamp, setDoc } from 'firebase/firestore';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth, db, googleProvider, loginWithGoogle, logout } from './firebase';
+import { encodeSnapshot,decodeSnapshot,validateMeta,validateNote,chunkId,MAX_CHUNKS } from './relayCodec.mjs';
+export const watchAccount = fn => onAuthStateChanged(auth,fn,()=>fn(null));
+export const currentAccount = () => auth.currentUser;
+export async function signIn(){googleProvider.setCustomParameters({prompt:'select_account'});return loginWithGoogle();}
+export const signOutAccount=logout;
+function check(user){if(!user?.uid||!user.email||!user.emailVerified||auth.currentUser?.uid!==user.uid)throw Error('같은 Google 계정으로 다시 로그인하세요.');return user.uid;}
+function online(){if(navigator.onLine===false)throw Error('오프라인입니다. 인터넷 연결 후 다시 시도하세요.');}
+const snapRef=uid=>doc(db,'humanosRelay',uid,'snapshots','current');
+const partRef=(uid,i)=>doc(db,'humanosRelay',uid,'snapshots','current','chunks',chunkId(i));
+const noteRef=(uid,kind)=>doc(db,'humanosRelay',uid,'messages',kind);
+const stamp = t => {const d=t?.toDate?.();if(!(d instanceof Date)||!Number.isFinite(d.getTime()))throw Error('서버 시간 확인 불가');return d.toISOString();};
+// No successful label until server acknowledgement and read-back. A timeout is not proof of failed write.
+async function awaitServer(p){let timer;try{return await Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('서버 확인 시간이 초과됐습니다. 전송 여부를 새로고침해 확인하세요. 자동 재전송하지 않습니다.')),45000);})]);}finally{clearTimeout(timer);}}
+export async function readSnapshotMeta(user){online();const uid=check(user);const d=await awaitServer(getDocFromServer(snapRef(uid)));check(user);if(!d.exists())return null;const m=d.data();validateMeta(m);return {version:m.version,generation:m.generation,sha256:m.sha256,rawBytes:m.rawBytes,chunks:m.chunks,createdAt:stamp(m.createdAt)};}
+export async function sendSnapshot(user,prepared){online();const uid=check(user);const {meta,parts}=prepared;await decodeSnapshot(meta,parts);check(user);const batch=writeBatch(db);batch.set(snapRef(uid),{...meta,createdAt:serverTimestamp()});for(let i=0;i<MAX_CHUNKS;i++){const ref=partRef(uid,i);if(i<parts.length)batch.set(ref,parts[i]);else batch.delete(ref);}await awaitServer(batch.commit());check(user);const saved=await readSnapshotMeta(user);if(saved?.generation!==meta.generation||saved.sha256!==meta.sha256)throw Error('다른 기기 전송본으로 변경됐습니다. 현재 상태를 확인하세요.');return saved;}
+export async function prepareSnapshot(obj){return encodeSnapshot(obj);}
+export async function pullSnapshot(user){const uid=check(user),meta=await readSnapshotMeta(user);if(!meta)throw Error('갤럭시탭에서 먼저 학습기록을 보내세요.');const docs=await awaitServer(Promise.all(Array.from({length:meta.chunks},(_,i)=>getDocFromServer(partRef(uid,i)))));check(user);if(docs.some(d=>!d.exists()))throw Error('전송 조각이 없습니다. 다시 전송하세요.');const result=await decodeSnapshot(meta,docs.map(d=>d.data()));const latest=await readSnapshotMeta(user);if(latest?.generation!==meta.generation||latest.sha256!==meta.sha256)throw Error('전송 중 새 기록이 등록됐습니다. 다시 불러오세요.');return {meta,b64:result.b64};}
+export async function removeSnapshot(user){online();const uid=check(user),batch=writeBatch(db);batch.delete(snapRef(uid));for(let i=0;i<MAX_CHUNKS;i++)batch.delete(partRef(uid,i));await awaitServer(batch.commit());check(user);if(await readSnapshotMeta(user))throw Error('삭제 후 다른 기기의 전송본이 등록됐습니다.');}
+export async function publishNote(user,raw){online();const uid=check(user),payload=validateNote(raw);check(user);const generation=crypto.randomUUID();await awaitServer(setDoc(noteRef(uid,payload.kind),{...payload,generation,version:1,createdAt:serverTimestamp()}));const saved=await readNote(user,payload.kind);if(saved?.generation!==generation||Object.entries(payload).some(([key,value])=>saved?.[key]!==value))throw Error('공유 결과를 서버에서 확인하지 못했습니다. 새로고침하세요.');return saved;}
+export async function readNote(user,kind){online();if(!['analysis','release'].includes(kind))throw Error('알림 종류 오류');const uid=check(user),d=await awaitServer(getDocFromServer(noteRef(uid,kind)));check(user);if(!d.exists())return null;const raw=d.data();if(raw.version!==1||typeof raw.generation!=='string'||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(raw.generation)||raw.kind!==kind)throw Error('공유 결과 형식 오류');const payload=validateNote(raw);return {...payload,generation:raw.generation,createdAt:stamp(raw.createdAt)};}
+export function safeError(e){const c=e?.code;if(c==='permission-denied'||c==='auth/operation-not-allowed')return 'Firebase 접근이 허용되지 않았습니다. 계정 및 보안 규칙 설정을 확인하세요.';if(typeof c==='string'&&c.startsWith('auth/'))return 'Google 로그인에 실패했습니다. 팝업과 계정을 확인하세요.';if(typeof c==='string')return 'Firebase 서버 연결을 확인하세요. 원본 기록은 변경되지 않았습니다.';const msg=String(e?.message||'연결 실패');return msg.length<=200&&!/https?:|token|apiKey/i.test(msg)?msg:'연결에 실패했습니다. 원본 기록은 변경되지 않았습니다.';}
