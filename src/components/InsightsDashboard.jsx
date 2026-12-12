@@ -239,33 +239,33 @@ export default function InsightsDashboard({ onClose }) {
   }
 
   return (
-    <div className="glass-panel animate-fade-in" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: '80vh', gap: '1.25rem' }}>
+    <div className="glass-panel animate-fade-in hos-insights" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: '80vh', gap: '1.25rem' }}>
       
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
         <div>
           <h2 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0, fontSize: '1.25rem', color: 'var(--text-primary)' }}>
             <BarChart2 size={22} color="var(--accent-secondary)" />
-            나의 공부 성장 리포트
+            학습 통계
           </h2>
         </div>
 
         <button 
           onClick={onClose} 
           className="btn btn-secondary" 
-          style={{ fontSize: '0.82rem', padding: '0.4rem 0.85rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+          style={{ fontSize: "0.875rem", padding: '0.4rem 0.85rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
         >
           <ArrowLeft size={16} /> 메인으로 돌아가기
         </button>
       </div>
 
       {/* Top 3 Slim Summary Stat Bar */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
+      <div className="hos-insight-summary" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
         <div style={{ background: 'rgba(16, 185, 129, 0.1)', padding: '0.85rem 1.1rem', borderRadius: '10px', border: '1px solid rgba(16, 185, 129, 0.25)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            <div style={{ color: 'var(--text-muted)', fontSize: "0.875rem", display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
               <Trophy size={14} color="#10b981" /> 총 출석일
-              <span style={{ fontSize: '0.67rem', color: '#10b981', background: 'rgba(16, 185, 129, 0.15)', padding: '0.05rem 0.35rem', borderRadius: '4px' }}>10/11부터</span>
+              <span style={{ fontSize: "0.78rem", color: "var(--hos-green)", background: 'rgba(16, 185, 129, 0.15)', padding: '0.05rem 0.35rem', borderRadius: '4px' }}>10/11부터</span>
             </div>
             <div style={{ fontSize: '1.35rem', fontWeight: 'bold', color: 'var(--accent-primary)', marginTop: '0.15rem' }}>
               {currentStats.activeDays}일
@@ -275,9 +275,9 @@ export default function InsightsDashboard({ onClose }) {
 
         <div style={{ background: 'rgba(59, 130, 246, 0.1)', padding: '0.85rem 1.1rem', borderRadius: '10px', border: '1px solid rgba(59, 130, 246, 0.25)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            <div style={{ color: 'var(--text-muted)', fontSize: "0.875rem", display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
               <Zap size={14} color="#3b82f6" /> 누적 공부 시간
-              <span style={{ fontSize: '0.67rem', color: '#38bdf8', background: 'rgba(59, 130, 246, 0.15)', padding: '0.05rem 0.35rem', borderRadius: '4px' }}>10/11부터</span>
+              <span style={{ fontSize: "0.78rem", color: "var(--hos-blue)", background: 'rgba(59, 130, 246, 0.15)', padding: '0.05rem 0.35rem', borderRadius: '4px' }}>10/11부터</span>
             </div>
             <div style={{ fontSize: '1.35rem', fontWeight: 'bold', color: 'var(--accent-secondary)', marginTop: '0.15rem' }}>
               {formatTime(currentStats.totalFocusMins || 0)}
@@ -287,10 +287,10 @@ export default function InsightsDashboard({ onClose }) {
 
         <div style={{ background: 'rgba(168, 85, 247, 0.1)', padding: '0.85rem 1.1rem', borderRadius: '10px', border: '1px solid rgba(168, 85, 247, 0.25)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div style={{ color: 'var(--text-muted)', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            <div style={{ color: 'var(--text-muted)', fontSize: "0.875rem", display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
               <Timer size={14} color="#c084fc" /> 선택 주 기록 집중 (일~토)
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 'bold', color: '#c084fc', marginTop: '0.15rem' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 'bold', color: "var(--hos-purple)", marginTop: '0.15rem' }}>
               {recordedDays ? formatTime(totalWeeklyMinutes) : sourceCoverage.elapsedDays ? '미기록' : '미도래'}
             </div>
           </div>
@@ -299,10 +299,10 @@ export default function InsightsDashboard({ onClose }) {
 
       {/* Week Navigation Bar (일~토 달력 주기 연동) */}
       <div style={{
-        background: 'rgba(0,0,0,0.3)',
+        background: "var(--hos-subtle)",
         padding: '0.75rem 1rem',
         borderRadius: '12px',
-        border: '1px solid rgba(255,255,255,0.08)',
+        border: "1px solid var(--panel-border)",
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
@@ -313,20 +313,20 @@ export default function InsightsDashboard({ onClose }) {
           <button
             onClick={() => setWeekOffset(prev => prev - 1)}
             className="btn btn-secondary"
-            style={{ padding: '0.35rem 0.65rem', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.2rem' }}
+            style={{ padding: '0.35rem 0.65rem', fontSize: "0.875rem", display: 'flex', alignItems: 'center', gap: '0.2rem' }}
             title="지난주 보기"
           >
             <ChevronLeft size={16} /> 이전 주
           </button>
           
-          <span style={{ fontSize: '0.88rem', fontWeight: 'bold', color: '#fff', minWidth: '220px', textAlign: 'center' }}>
-            {weekRangeLabel} {weekOffset === 0 && <span style={{ fontSize: '0.72rem', color: '#10b981', background: 'rgba(16, 185, 129, 0.15)', padding: '0.1rem 0.4rem', borderRadius: '4px', marginLeft: '0.3rem' }}>이번 주</span>}
+          <span style={{ fontSize: '0.88rem', fontWeight: 'bold', color: "var(--text-primary)", minWidth: '220px', textAlign: 'center' }}>
+            {weekRangeLabel} {weekOffset === 0 && <span style={{ fontSize: "0.875rem", color: "var(--hos-green)", background: 'rgba(16, 185, 129, 0.15)', padding: '0.1rem 0.4rem', borderRadius: '4px', marginLeft: '0.3rem' }}>이번 주</span>}
           </span>
 
           <button
             onClick={() => setWeekOffset(prev => prev + 1)}
             className="btn btn-secondary"
-            style={{ padding: '0.35rem 0.65rem', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.2rem' }}
+            style={{ padding: '0.35rem 0.65rem', fontSize: "0.875rem", display: 'flex', alignItems: 'center', gap: '0.2rem' }}
             title="다음주 보기"
           >
             다음 주 <ChevronRight size={16} />
@@ -336,7 +336,7 @@ export default function InsightsDashboard({ onClose }) {
             <button
               onClick={() => setWeekOffset(0)}
               className="btn btn-secondary"
-              style={{ padding: '0.35rem 0.65rem', fontSize: '0.75rem', color: '#10b981', borderColor: 'rgba(16, 185, 129, 0.4)' }}
+              style={{ padding: '0.35rem 0.65rem', fontSize: "0.875rem", color: "var(--hos-green)", borderColor: 'rgba(16, 185, 129, 0.4)' }}
             >
               <RotateCcw size={13} style={{ marginRight: '0.25rem' }} /> 이번 주로
             </button>
@@ -346,24 +346,24 @@ export default function InsightsDashboard({ onClose }) {
         {/* Weekly Total Time Badge with Lecture / Review Split */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', padding: '0.35rem 0.75rem', borderRadius: '8px' }}>
-            <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>주간 기록 공부:</span>
-            <span style={{ fontSize: '0.92rem', fontWeight: 'bold', color: '#34d399' }}>
+            <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>주간 기록 공부:</span>
+            <span style={{ fontSize: '0.92rem', fontWeight: 'bold', color: "var(--hos-green)" }}>
               {recordedDays ? formatTime(totalWeeklyMinutes) : sourceCoverage.elapsedDays ? '미기록' : '미도래'}
             </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', background: 'rgba(99, 102, 241, 0.12)', border: '1px solid rgba(129, 140, 248, 0.3)', padding: '0.35rem 0.6rem', borderRadius: '8px' }}>
-            <span style={{ fontSize: '0.75rem', color: '#a5b4fc', fontWeight: 'bold' }}>
+            <span style={{ fontSize: "0.875rem", color: "var(--hos-blue)", fontWeight: 'bold' }}>
               🎧 강의 {formatTime(weeklyLectureMins)}
             </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(52, 211, 153, 0.3)', padding: '0.35rem 0.6rem', borderRadius: '8px' }}>
-            <span style={{ fontSize: '0.75rem', color: '#6ee7b7', fontWeight: 'bold' }}>
+            <span style={{ fontSize: "0.875rem", color: "var(--hos-green)", fontWeight: 'bold' }}>
               📖 복습 {formatTime(weeklyReviewMins)}
             </span>
           </div>
           {weeklyMealTotalMins > 0 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', background: 'rgba(251, 146, 60, 0.12)', border: '1px solid rgba(251, 146, 60, 0.3)', padding: '0.35rem 0.6rem', borderRadius: '8px' }}>
-              <span style={{ fontSize: '0.75rem', color: '#fdba74', fontWeight: 'bold' }}>
+              <span style={{ fontSize: "0.875rem", color: "var(--hos-orange)", fontWeight: 'bold' }}>
                 🍱 식사 {formatTime(weeklyMealTotalMins)}
               </span>
             </div>
@@ -374,86 +374,86 @@ export default function InsightsDashboard({ onClose }) {
       {/* ========================================================================= */}
       {/* SECTION 1: 주간 공부시간 트렌드 및 지표 요약 (빈 공간 없는 2단 균형 배치) */}
       {/* ========================================================================= */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+      <div className="hos-insight-trends" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
         
         {/* Tier 1: 핵심 공부 & 목표 지표 (4개 균등 배치) */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.65rem' }}>
+        <section className="hos-disclosure hos-report-section"><h3>학습 목표 · 기록일 평균 · 최고 집중일</h3><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.65rem' }}>
           {/* 주간 목표 달성 카드 (36h~42h + 휴가기간 보정) */}
           <div style={{ background: weeklyGoal.isMinReached ? 'rgba(16, 185, 129, 0.1)' : 'rgba(99, 102, 241, 0.1)', border: weeklyGoal.isMinReached ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(129, 140, 248, 0.3)', borderRadius: '8px', padding: '0.65rem 0.85rem' }}>
-            <div style={{ fontSize: '0.72rem', color: weeklyGoal.isMinReached ? '#34d399' : '#a5b4fc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ fontSize: "0.875rem", color: weeklyGoal.isMinReached ? "var(--hos-green)" : "var(--hos-blue)", display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
                 <Target size={12} /> 주간 목표 ({weeklyGoal.targetMinHours}~{weeklyGoal.targetMaxHours}h)
               </span>
               {weeklyGoal.vacationDaysCount > 0 && (
-                <span style={{ fontSize: '0.65rem', color: '#facc15', background: 'rgba(234, 179, 8, 0.18)', padding: '0.05rem 0.3rem', borderRadius: '4px' }}>
+                <span style={{ fontSize: "0.78rem", color: "var(--hos-gold)", background: 'rgba(234, 179, 8, 0.18)', padding: '0.05rem 0.3rem', borderRadius: '4px' }}>
                   🌴 휴가 {weeklyGoal.vacationDaysCount}일
                 </span>
               )}
             </div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 'bold', color: weeklyGoal.isMinReached ? '#34d399' : '#fff', marginTop: '0.15rem' }}>
+            <div style={{ fontSize: '1.1rem', fontWeight: 'bold', color: weeklyGoal.isMinReached ? "var(--hos-green)" : "var(--text-primary)", marginTop: '0.15rem' }}>
               {weeklyGoal.weeklyHours}h
-              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 'normal', marginLeft: '0.3rem' }}>
+              <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)', fontWeight: 'normal', marginLeft: '0.3rem' }}>
                 ({weeklyGoal.progressPct}%)
               </span>
             </div>
-            <div style={{ fontSize: '0.68rem', color: weeklyGoal.isMinReached ? '#34d399' : 'var(--text-muted)', marginTop: '0.15rem' }}>
+            <div style={{ fontSize: "0.78rem", color: weeklyGoal.isMinReached ? "var(--hos-green)" : 'var(--text-muted)', marginTop: '0.15rem' }}>
               {weeklyGoal.isMaxReached ? '🎉 주간 최대 목표 초과 달성' : weeklyGoal.isMinReached ? '✨ 주간 기본 목표 달성 완료' : `🎯 기본 목표까지 ${Math.floor(weeklyGoal.remainingToMinMins / 60)}h ${weeklyGoal.remainingToMinMins % 60}m 남음`}
             </div>
           </div>
 
           {/* 일간 목표(6h+) 달성일 */}
-          <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', padding: '0.65rem 0.85rem' }}>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+          <div style={{ background: "var(--hos-subtle)", border: "1px solid var(--panel-border)", borderRadius: '8px', padding: '0.65rem 0.85rem' }}>
+            <div style={{ fontSize: "0.875rem", color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
               <span>🌿</span> 일간 목표(6h+) 달성일
             </div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 'bold', color: '#38bdf8', marginTop: '0.15rem' }}>
+            <div style={{ fontSize: '1.1rem', fontWeight: 'bold', color: "var(--hos-blue)", marginTop: '0.15rem' }}>
               {dailyGoal6hCount}일 / 7일
             </div>
-            <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+            <div style={{ fontSize: "0.78rem", color: 'var(--text-muted)', marginTop: '0.15rem' }}>
               7h+ {dailyGoal7hCount}일 · 8h+ {dailyGoal8hCount}일
             </div>
           </div>
 
           {/* 일평균 순공 */}
-          <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', padding: '0.65rem 0.85rem' }}>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>기록일 평균 순공</div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 'bold', color: '#38bdf8', marginTop: '0.15rem' }}>
+          <div style={{ background: "var(--hos-subtle)", border: "1px solid var(--panel-border)", borderRadius: '8px', padding: '0.65rem 0.85rem' }}>
+            <div style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>기록일 평균 순공</div>
+            <div style={{ fontSize: '1.1rem', fontWeight: 'bold', color: "var(--hos-blue)", marginTop: '0.15rem' }}>
               {dailyAvgMins === null ? '미기록' : formatTime(dailyAvgMins)}
             </div>
-            <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+            <div style={{ fontSize: "0.78rem", color: 'var(--text-muted)', marginTop: '0.15rem' }}>
               기록 {recordedDays}일 기준
             </div>
           </div>
 
           {/* 최고 집중일 (Best) */}
-          <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', padding: '0.65rem 0.85rem' }}>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+          <div style={{ background: "var(--hos-subtle)", border: "1px solid var(--panel-border)", borderRadius: '8px', padding: '0.65rem 0.85rem' }}>
+            <div style={{ fontSize: "0.875rem", color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
               <Flame size={12} color="#f97316" /> 최고 집중일 (Best)
             </div>
             <div style={{ fontSize: '1.1rem', fontWeight: 'bold', color: '#f97316', marginTop: '0.15rem' }}>
               {bestDay && bestDay.minutes > 0 ? `${bestDay.dayName} (${formatTime(bestDay.minutes)})` : '-'}
             </div>
-            <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+            <div style={{ fontSize: "0.78rem", color: 'var(--text-muted)', marginTop: '0.15rem' }}>
               {bestDay && bestDay.minutes > 0 ? `${bestDay.dateShort} 최다 기록` : '기록 없음'}
             </div>
           </div>
-        </div>
+        </div></section>
 
         {/* Tier 2: 밸런스 & 라이프 케어 지표 (3개 균등 배치, 빈 공간 0%) */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.65rem' }}>
+        <section className="hos-disclosure hos-report-section"><h3>강의·복습 균형 · 생활 기록</h3><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.65rem' }}>
           {/* Input vs Output Balance Card (주간 + 해당 요일) */}
           <div style={{ background: 'rgba(99, 102, 241, 0.08)', border: '1px solid rgba(129, 140, 248, 0.25)', borderRadius: '8px', padding: '0.65rem 0.85rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
             <div>
-              <div style={{ fontSize: '0.72rem', color: '#a5b4fc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ fontSize: "0.875rem", color: "var(--hos-blue)", display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span>인풋 vs 아웃풋 밸런스 (주간)</span>
-                <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>강의:복습 (상세 기록 기준)</span>
+                <span style={{ fontSize: "0.78rem", color: 'var(--text-muted)' }}>강의:복습 (상세 기록 기준)</span>
               </div>
-              <div style={{ fontSize: '0.9rem', fontWeight: 'bold', color: '#fff', marginTop: '0.15rem', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                <span style={{ color: '#818cf8' }}>🎧 {weeklyDetailMinutes > 0 ? Math.round((weeklyLectureMins / weeklyDetailMinutes) * 100) : 0}%</span>
+              <div style={{ fontSize: '0.9rem', fontWeight: 'bold', color: "var(--text-primary)", marginTop: '0.15rem', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                <span style={{ color: "var(--hos-blue)" }}>🎧 {weeklyDetailMinutes > 0 ? Math.round((weeklyLectureMins / weeklyDetailMinutes) * 100) : 0}%</span>
                 <span style={{ color: 'var(--text-muted)' }}>:</span>
-                <span style={{ color: '#34d399' }}>📖 {weeklyDetailMinutes > 0 ? Math.round((weeklyReviewMins / weeklyDetailMinutes) * 100) : 0}%</span>
+                <span style={{ color: "var(--hos-green)" }}>📖 {weeklyDetailMinutes > 0 ? Math.round((weeklyReviewMins / weeklyDetailMinutes) * 100) : 0}%</span>
               </div>
-              <div style={{ width: '100%', height: '5px', background: 'rgba(255,255,255,0.08)', borderRadius: '3px', marginTop: '0.3rem', overflow: 'hidden', display: 'flex' }}>
+              <div style={{ width: '100%', height: '5px', background: "var(--hos-subtle)", borderRadius: '3px', marginTop: '0.3rem', overflow: 'hidden', display: 'flex' }}>
                 <div style={{ width: `${weeklyDetailMinutes > 0 ? Math.round((weeklyLectureMins / weeklyDetailMinutes) * 100) : 0}%`, background: '#818cf8', transition: 'width 0.3s' }} />
                 <div style={{ width: `${weeklyDetailMinutes > 0 ? Math.round((weeklyReviewMins / weeklyDetailMinutes) * 100) : 0}%`, background: '#34d399', transition: 'width 0.3s' }} />
               </div>
@@ -461,8 +461,8 @@ export default function InsightsDashboard({ onClose }) {
 
             {/* Selected Day Input vs Output */}
             {activeDayForDetail && (
-              <div style={{ borderTop: '1px dashed rgba(255,255,255,0.12)', paddingTop: '0.4rem' }}>
-                <div style={{ fontSize: '0.68rem', color: '#cbd5e1', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ borderTop: "1px dashed var(--panel-border)", paddingTop: '0.4rem' }}>
+                <div style={{ fontSize: "0.78rem", color: "var(--text-primary)", display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span>
                     📅 {activeDayForDetail.dayName}요일 ({activeDayForDetail.dateShort}){activeDayForDetail.isToday ? ' · 오늘' : ''}
                   </span>
@@ -472,22 +472,22 @@ export default function InsightsDashboard({ onClose }) {
                 </div>
                 {dayInputOutputTotalMins > 0 ? (
                   <>
-                    <div style={{ fontSize: '0.8rem', fontWeight: 'bold', marginTop: '0.15rem', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                      <span style={{ color: '#a5b4fc' }}>
+                    <div style={{ fontSize: "0.875rem", fontWeight: 'bold', marginTop: '0.15rem', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                      <span style={{ color: "var(--hos-blue)" }}>
                         🎧 {Math.round((dayLectureMins / dayInputOutputTotalMins) * 100)}% ({formatTime(dayLectureMins)})
                       </span>
                       <span style={{ color: 'var(--text-muted)' }}>:</span>
-                      <span style={{ color: '#6ee7b7' }}>
+                      <span style={{ color: "var(--hos-green)" }}>
                         📖 {Math.round((dayReviewMins / dayInputOutputTotalMins) * 100)}% ({formatTime(dayReviewMins)})
                       </span>
                     </div>
-                    <div style={{ width: '100%', height: '4px', background: 'rgba(255,255,255,0.08)', borderRadius: '3px', marginTop: '0.25rem', overflow: 'hidden', display: 'flex' }}>
+                    <div style={{ width: '100%', height: '4px', background: "var(--hos-subtle)", borderRadius: '3px', marginTop: '0.25rem', overflow: 'hidden', display: 'flex' }}>
                       <div style={{ width: `${Math.round((dayLectureMins / dayInputOutputTotalMins) * 100)}%`, background: '#818cf8', transition: 'width 0.3s' }} />
                       <div style={{ width: `${Math.round((dayReviewMins / dayInputOutputTotalMins) * 100)}%`, background: '#34d399', transition: 'width 0.3s' }} />
                     </div>
                   </>
                 ) : (
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                  <div style={{ fontSize: "0.875rem", color: 'var(--text-muted)', marginTop: '0.15rem' }}>
                     🎧 0% : 📖 0%
                   </div>
                 )}
@@ -496,60 +496,60 @@ export default function InsightsDashboard({ onClose }) {
           </div>
 
           {/* Weekly Meal Card */}
-          <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px', padding: '0.65rem 0.85rem' }}>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+          <div style={{ background: "var(--hos-subtle)", border: "1px solid var(--panel-border)", borderRadius: '8px', padding: '0.65rem 0.85rem' }}>
+            <div style={{ fontSize: "0.875rem", color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
               🍱 식사 시간 (주간)
             </div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 'bold', color: '#fb923c', marginTop: '0.15rem' }}>
+            <div style={{ fontSize: '1.1rem', fontWeight: 'bold', color: "var(--hos-orange)", marginTop: '0.15rem' }}>
               {formatTime(weeklyMealTotalMins)}
-              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 'normal', marginLeft: '0.25rem' }}>
+              <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)', fontWeight: 'normal', marginLeft: '0.25rem' }}>
                 (일평균 {Math.round(weeklyMealTotalMins / 7)}분)
               </span>
             </div>
-            <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+            <div style={{ fontSize: "0.78rem", color: 'var(--text-muted)', marginTop: '0.15rem' }}>
               식사 루틴 규칙성 유지
             </div>
           </div>
 
           {/* Weekly Sleep Card */}
           <div style={{ background: 'rgba(139, 92, 246, 0.08)', border: '1px solid rgba(139, 92, 246, 0.25)', borderRadius: '8px', padding: '0.65rem 0.85rem' }}>
-            <div style={{ fontSize: '0.72rem', color: '#c084fc', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+            <div style={{ fontSize: "0.875rem", color: "var(--hos-purple)", display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
               💤 수면 시간 (주간)
             </div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 'bold', color: '#a78bfa', marginTop: '0.15rem' }}>
+            <div style={{ fontSize: '1.1rem', fontWeight: 'bold', color: "var(--hos-purple)", marginTop: '0.15rem' }}>
               {weeklySleepTotalMins > 0 ? formatTime(weeklySleepTotalMins) : '-'}
               {weeklySleepRecordedDays > 0 && (
-                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 'normal', marginLeft: '0.25rem' }}>
+                <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)', fontWeight: 'normal', marginLeft: '0.25rem' }}>
                   (일평균 {(weeklySleepTotalMins / weeklySleepRecordedDays / 60).toFixed(1)}h)
                 </span>
               )}
             </div>
-            <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+            <div style={{ fontSize: "0.78rem", color: 'var(--text-muted)', marginTop: '0.15rem' }}>
               {weeklySleepRecordedDays > 0 ? `기록 ${weeklySleepRecordedDays}일 반영` : '취침·기상 시각 직접 입력'}
             </div>
           </div>
-        </div>
+        </div></section>
 
         {/* Main Chart Container with Exact Y-Axis Baseline Alignment */}
-        <div style={{ background: 'rgba(15, 23, 42, 0.6)', padding: '1.25rem 1rem 0.85rem 1rem', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.08)' }}>
+        <div style={{ background: "var(--hos-subtle)", padding: '1.25rem 1rem 0.85rem 1rem', borderRadius: '14px', border: "1px solid var(--panel-border)" }}>
           
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
             <div>
               <h3 style={{ fontSize: '0.98rem', margin: 0, color: 'var(--text-primary)', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                <Calendar size={16} color="#8b5cf6" /> 주간 일별 집중 시간 트렌드 (일~토)
+                <Calendar size={16} color="#8b5cf6" /> 일별 집중 시간
               </h3>
-              <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                타이머 일별 합계 기준 · 기록 {weeklyTrend.filter(d => d.hasRecord && d.dateStr <= todayStr).length}/{weeklyTrend.filter(d => d.dateStr <= todayStr).length}일. 미기록은 실제 0분이 아닙니다. 과목·강의·복습 분류와 타임테이블은 상세 기록 기준(기존 추정 포함)이라 합계가 다를 수 있습니다.
+              <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>
+                기록 {weeklyTrend.filter(d => d.hasRecord && d.dateStr <= todayStr).length}/{weeklyTrend.filter(d => d.dateStr <= todayStr).length}일. 미기록 ≠ 0분.
               </span>
-              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.35rem', lineHeight: 1.5 }}>
+              <div className="hos-help hos-report-source"><strong>기록 범위 및 집계 근거</strong><p>타이머 일별 합계 기준. 과목·강의·복습 분류와 타임테이블은 상세 기록 기준(기존 추정 포함)이라 합계가 다를 수 있습니다.</p><div style={{ fontSize: "0.875rem", color: 'var(--text-muted)', marginTop: '0.35rem', lineHeight: 1.5 }}>
                 기록 범위: {sourceCoverage.first ? `${sourceCoverage.first} ~ ${sourceCoverage.last}` : '확인된 타이머 없음'} · 휴가 등록 {sourceCoverage.vacationDays}일(실제 휴식 여부 미확인).<br />
                 일별 총계: {recordedDays ? formatTime(sourceCoverage.timerMinutes) : '미기록'} · 분 명시 상세 합: {sourceCoverage.explicitDetailCount ? formatTime(sourceCoverage.explicitDetailMinutes) : '미기록'} · 기존 분류 보완: 25분 × {sourceCoverage.fallbackCount}건 · 상세 이상값 {sourceCoverage.invalidDetailCount}건.<br />
                 별도 집중 세션 기록 합: {sourceCoverage.focusCount ? formatTime(sourceCoverage.focusMinutes) : '미기록'} (이상값 {sourceCoverage.invalidFocusCount}건). 시간 겹침 가능성이 있어 타이머 합에 더하지 않습니다.
-              </div>
+              </div></div>
             </div>
 
             {/* Goal Guideline Legend */}
-            <div style={{ display: 'flex', gap: '0.6rem', fontSize: '0.7rem', color: 'var(--text-muted)', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '0.6rem', fontSize: "0.875rem", color: 'var(--text-muted)', flexWrap: 'wrap' }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
                 <span style={{ width: '8px', height: '8px', background: '#38bdf8', borderRadius: '2px' }}></span> 🌿 6시간 (1단계)
               </span>
@@ -586,7 +586,7 @@ export default function InsightsDashboard({ onClose }) {
                     transform: 'translateY(50%)'
                   }}
                 >
-                  <span style={{ width: '3.2rem', fontSize: '0.67rem', color: g.textColor, fontWeight: 'bold', textAlign: 'right', paddingRight: '0.4rem', whiteSpace: 'nowrap' }}>
+                  <span style={{ width: '3.2rem', fontSize: "0.78rem", color: "var(--text-secondary)", fontWeight: 'bold', textAlign: 'right', paddingRight: '0.4rem', whiteSpace: 'nowrap' }}>
                     {g.label}
                   </span>
                   <div style={{ flex: 1, borderBottom: `1px dashed ${g.color}` }} />
@@ -595,7 +595,7 @@ export default function InsightsDashboard({ onClose }) {
             })}
 
             {/* Baseline: 0h line */}
-            <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, borderBottom: '1px solid rgba(255,255,255,0.15)' }} />
+            <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, borderBottom: "1px solid var(--panel-border)" }} />
 
             {/* 7 Bars Container - perfectly flush at bottom: 0 */}
             <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around', height: '100%', position: 'relative', zIndex: 2 }}>
@@ -641,7 +641,7 @@ export default function InsightsDashboard({ onClose }) {
                         background: item.recordLabel ? 'transparent' : barGradient,
                         borderRadius: item.minutes > 0 ? '6px 6px 2px 2px' : '2px',
                         border: item.isToday ? '1.5px solid #c084fc' : isSelected ? '1.5px solid #fff' : 'none',
-                        boxShadow: item.minutes >= 240 ? '0 4px 14px rgba(16, 185, 129, 0.35)' : 'none',
+                        boxShadow: item.minutes >= 240 ? "none" : 'none',
                         position: 'relative',
                         transition: 'height 0.3s ease, transform 0.15s'
                       }}
@@ -654,10 +654,10 @@ export default function InsightsDashboard({ onClose }) {
                           left: '50%',
                           transform: 'translateX(-50%)',
                           marginBottom: '5px',
-                          fontSize: '0.68rem',
+                          fontSize: "0.78rem",
                           fontWeight: 'bold',
                           whiteSpace: 'nowrap',
-                          color: item.minutes > 0 ? (item.isToday ? '#c084fc' : '#34d399') : 'rgba(255,255,255,0.25)',
+                          color: item.minutes > 0 ? (item.isToday ? "var(--hos-blue)" : "var(--hos-green)") : "var(--text-secondary)",
                           pointerEvents: 'none'
                         }}
                       >
@@ -672,17 +672,17 @@ export default function InsightsDashboard({ onClose }) {
           </div>
 
           {/* Dedicated X-Axis Row below the Plotting Area */}
-          <div style={{ display: 'flex', justifyContent: 'space-around', margin: '0.6rem 0.5rem 0 3.4rem', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '0.5rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-around', margin: '0.6rem 0.5rem 0 3.4rem', borderTop: "1px solid var(--panel-border)", paddingTop: '0.5rem' }}>
             {weeklyTrend.map((item) => {
               const isSelected = activeDayForDetail?.dateStr === item.dateStr;
               const isSunday = item.dayName === '일';
               const isSaturday = item.dayName === '토';
               const dayColor = item.isToday 
-                ? '#c084fc' 
+                ? "var(--hos-purple)"
                 : isSunday 
-                  ? '#f87171' 
+                  ? "var(--hos-red)"
                   : isSaturday 
-                    ? '#60a5fa' 
+                    ? "var(--hos-blue)"
                     : 'var(--text-secondary)';
 
               return (
@@ -695,14 +695,14 @@ export default function InsightsDashboard({ onClose }) {
                     cursor: 'pointer',
                     padding: '3px 0',
                     borderRadius: '6px',
-                    background: isSelected ? 'rgba(255,255,255,0.08)' : 'transparent',
+                    background: isSelected ? "var(--hos-subtle)" : 'transparent',
                     transition: 'background 0.15s'
                   }}
                 >
-                  <div style={{ fontSize: '0.8rem', fontWeight: 'bold', color: dayColor }}>
-                    {item.dayName} {item.isToday && <span style={{ fontSize: '0.65rem', color: '#c084fc' }}>(오늘)</span>}
+                  <div style={{ fontSize: "0.875rem", fontWeight: 'bold', color: dayColor }}>
+                    {item.dayName} {item.isToday && <span style={{ fontSize: "0.78rem", color: "var(--hos-purple)" }}>(오늘)</span>}
                   </div>
-                  <div style={{ fontSize: '0.67rem', color: 'var(--text-muted)', marginTop: '0.05rem' }}>
+                  <div style={{ fontSize: "0.78rem", color: 'var(--text-muted)', marginTop: '0.05rem' }}>
                     {item.dateShort}
                   </div>
                 </div>
@@ -717,11 +717,11 @@ export default function InsightsDashboard({ onClose }) {
       {/* ========================================================================= */}
       {/* SECTION 2: 과목별 공부시간 밸런스 바 (과목 편식 방지) */}
       {/* ========================================================================= */}
-      <div style={{
-        background: 'rgba(15, 23, 42, 0.6)',
+      <details className="hos-disclosure"><summary>과목별 상세 분석</summary><div className="hos-insight-subjects" style={{
+        background: "var(--hos-subtle)",
         padding: '1.15rem 1.25rem',
         borderRadius: '14px',
-        border: '1px solid rgba(255,255,255,0.08)',
+        border: "1px solid var(--panel-border)",
         display: 'flex',
         flexDirection: 'column',
         gap: '0.85rem'
@@ -729,10 +729,10 @@ export default function InsightsDashboard({ onClose }) {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
           <div>
             <h3 style={{ fontSize: '0.98rem', margin: 0, color: 'var(--text-primary)', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-              <PieChart size={17} color="#38bdf8" /> 과목별 공부시간 밸런스 (과목 편식 방지)
+              <PieChart size={17} color="#38bdf8" /> 과목별 공부시간
             </h3>
-            <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-              주간 과목별 집중 비율을 점검하여 특정 과목에 편중되지 않도록 균형을 유지하세요.
+            <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>
+
             </span>
           </div>
 
@@ -740,7 +740,7 @@ export default function InsightsDashboard({ onClose }) {
             type="button"
             onClick={() => setShowSubjectModal(true)}
             className="btn btn-secondary"
-            style={{ fontSize: '0.75rem', padding: '0.25rem 0.6rem', display: 'flex', alignItems: 'center', gap: '0.3rem', borderColor: 'rgba(56, 189, 248, 0.4)', color: '#38bdf8' }}
+            style={{ fontSize: "0.875rem", padding: '0.25rem 0.6rem', display: 'flex', alignItems: 'center', gap: '0.3rem', borderColor: 'rgba(56, 189, 248, 0.4)', color: "var(--hos-blue)" }}
           >
             <BookOpen size={13} /> 과목 관리
           </button>
@@ -749,19 +749,19 @@ export default function InsightsDashboard({ onClose }) {
         {/* 1) 주간 과목별 공부시간 밸런스 */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.78rem', fontWeight: 'bold', color: '#93c5fd' }}>
+            <span style={{ fontSize: "0.875rem", fontWeight: 'bold', color: "var(--hos-blue)" }}>
               📊 주간 전체 밸런스 ({formatTime(subjectTotalMins)})
             </span>
           </div>
           <div style={{
             height: '20px',
             width: '100%',
-            background: 'rgba(255,255,255,0.05)',
+            background: "var(--hos-subtle)",
             borderRadius: '10px',
             overflow: 'hidden',
             display: 'flex',
-            border: '1px solid rgba(255,255,255,0.08)',
-            boxShadow: 'inset 0 1px 3px rgba(0,0,0,0.5)'
+            border: "1px solid var(--panel-border)",
+            boxShadow: "none"
           }}>
             {subjectTotalMins > 0 ? (
               subjectBreakdown.filter(s => s.mins > 0).map((s) => {
@@ -781,7 +781,7 @@ export default function InsightsDashboard({ onClose }) {
                 );
               })
             ) : (
-              <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+              <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: "0.875rem", color: 'var(--text-muted)' }}>
                 이번 주 기록된 과목별 집중 시간이 없습니다. 타이머 시작 시 과목을 선택해주세요.
               </div>
             )}
@@ -797,18 +797,18 @@ export default function InsightsDashboard({ onClose }) {
                   gap: '0.45rem',
                   padding: '0.3rem 0.65rem',
                   borderRadius: '8px',
-                  background: s.mins > 0 ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.02)',
+                  background: s.mins > 0 ? "var(--hos-subtle)" : "var(--hos-subtle)",
                   border: `1px solid ${s.mins > 0 ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.04)'}`,
                   opacity: s.mins > 0 ? 1 : 0.6
                 }}
               >
                 <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: s.color, display: 'inline-block' }} />
-                <span style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#fff' }}>{s.name}</span>
-                <span style={{ fontSize: '0.75rem', color: s.mins > 0 ? '#38bdf8' : 'var(--text-muted)' }}>
+                <span style={{ fontSize: "0.875rem", fontWeight: 'bold', color: "var(--text-primary)" }}>{s.name}</span>
+                <span style={{ fontSize: "0.875rem", color: s.mins > 0 ? "var(--hos-blue)" : 'var(--text-muted)' }}>
                   {formatTime(s.mins)}
                 </span>
                 {s.mins > 0 && (
-                  <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', background: 'rgba(255,255,255,0.08)', padding: '0.05rem 0.35rem', borderRadius: '4px', fontWeight: 'bold' }}>
+                  <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)', background: "var(--hos-subtle)", padding: '0.05rem 0.35rem', borderRadius: '4px', fontWeight: 'bold' }}>
                     {s.pct}%
                   </span>
                 )}
@@ -819,12 +819,12 @@ export default function InsightsDashboard({ onClose }) {
 
         {/* 2) 해당 요일(선택된 날짜) 과목별 공부시간 밸런스 */}
         {activeDayForDetail && (
-          <div style={{ borderTop: '1px dashed rgba(255,255,255,0.12)', paddingTop: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <div style={{ borderTop: "1px dashed var(--panel-border)", paddingTop: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem' }}>
-              <span style={{ fontSize: '0.78rem', fontWeight: 'bold', color: '#6ee7b7' }}>
+              <span style={{ fontSize: "0.875rem", fontWeight: 'bold', color: "var(--hos-green)" }}>
                 📅 {activeDayForDetail.dayName}요일 ({activeDayForDetail.dateShort}){activeDayForDetail.isToday ? ' · 오늘' : ''} 밸런스 ({daySubjectTotalMins > 0 ? formatTime(daySubjectTotalMins) : '0분'})
               </span>
-              <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+              <span style={{ fontSize: "0.78rem", color: 'var(--text-muted)' }}>
                 상단 그래프에서 다른 요일 클릭 시 즉시 전환
               </span>
             </div>
@@ -832,11 +832,11 @@ export default function InsightsDashboard({ onClose }) {
             <div style={{
               height: '16px',
               width: '100%',
-              background: 'rgba(255,255,255,0.05)',
+              background: "var(--hos-subtle)",
               borderRadius: '8px',
               overflow: 'hidden',
               display: 'flex',
-              border: '1px solid rgba(255,255,255,0.08)'
+              border: "1px solid var(--panel-border)"
             }}>
               {daySubjectTotalMins > 0 ? (
                 daySubjectBreakdown.filter(s => s.mins > 0).map((s) => {
@@ -855,7 +855,7 @@ export default function InsightsDashboard({ onClose }) {
                   );
                 })
               ) : (
-                <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+                <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: "0.78rem", color: 'var(--text-muted)' }}>
                   해당 요일에 기록된 공부 시간이 없습니다.
                 </div>
               )}
@@ -872,14 +872,14 @@ export default function InsightsDashboard({ onClose }) {
                       gap: '0.4rem',
                       padding: '0.25rem 0.55rem',
                       borderRadius: '7px',
-                      background: 'rgba(255,255,255,0.04)',
-                      border: '1px solid rgba(255,255,255,0.1)'
+                      background: "var(--hos-subtle)",
+                      border: "1px solid var(--panel-border)"
                     }}
                   >
                     <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: s.color, display: 'inline-block' }} />
-                    <span style={{ fontSize: '0.76rem', fontWeight: 'bold', color: '#fff' }}>{s.name}</span>
-                    <span style={{ fontSize: '0.72rem', color: '#6ee7b7' }}>{formatTime(s.mins)}</span>
-                    <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', background: 'rgba(255,255,255,0.08)', padding: '0.03rem 0.3rem', borderRadius: '4px', fontWeight: 'bold' }}>
+                    <span style={{ fontSize: "0.875rem", fontWeight: 'bold', color: "var(--text-primary)" }}>{s.name}</span>
+                    <span style={{ fontSize: "0.875rem", color: "var(--hos-green)" }}>{formatTime(s.mins)}</span>
+                    <span style={{ fontSize: "0.78rem", color: 'var(--text-muted)', background: "var(--hos-subtle)", padding: '0.03rem 0.3rem', borderRadius: '4px', fontWeight: 'bold' }}>
                       {s.pct}%
                     </span>
                   </div>
@@ -888,16 +888,16 @@ export default function InsightsDashboard({ onClose }) {
             )}
           </div>
         )}
-      </div>
+      </div></details>
 
       {/* ========================================================================= */}
       {/* SECTION 3: 주간 스터디 타임테이블 (10분 그리드 · 5분 반칸 지원) (일~토) */}
       {/* ========================================================================= */}
-      <StudyTimetable 
+      <section className="hos-disclosure hos-report-section"><h3>주간 상세 타임테이블</h3><StudyTimetable
         weekOffset={weekOffset} 
         setWeekOffset={setWeekOffset} 
         hideNav={true} 
-      />
+      /></section>
 
       {/* Subject Management Modal */}
       <SubjectModal isOpen={showSubjectModal} onClose={() => setShowSubjectModal(false)} />

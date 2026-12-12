@@ -390,7 +390,7 @@ function TimetableBlock({ cell, fallbackColor, inactiveBg = 'rgba(255,255,255,0.
         background: inactiveBg,
         border: hasActive
           ? `1px solid ${borderColor}`
-          : '1px solid rgba(255,255,255,0.05)',
+          : "1px solid var(--panel-border)",
         borderRadius: '2px',
         overflow: 'hidden',
         position: 'relative'
@@ -402,7 +402,7 @@ function TimetableBlock({ cell, fallbackColor, inactiveBg = 'rgba(255,255,255,0.
           width: '50%',
           height: '100%',
           background: getBlockFillStyle(left, leftColor, cell?.leftType),
-          borderRight: isFull ? '1px solid rgba(0,0,0,0.15)' : '1px dashed rgba(255,255,255,0.12)',
+          borderRight: isFull ? '1px solid rgba(0,0,0,0.15)' : "1px dashed var(--panel-border)",
           transition: 'background 0.15s'
         }}
       />
@@ -517,10 +517,10 @@ export default function StudyTimetable({
       {/* 주간 네비게이션 & 요약 바 */}
       {!hideNav && (
         <div style={{
-          background: 'rgba(0,0,0,0.3)',
+          background: "var(--hos-subtle)",
           padding: '0.75rem 1rem',
           borderRadius: '12px',
-          border: '1px solid rgba(255,255,255,0.08)',
+          border: "1px solid var(--panel-border)",
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
@@ -532,20 +532,20 @@ export default function StudyTimetable({
             <button
               onClick={() => setWeekOffset(prev => prev - 1)}
               className="btn btn-secondary"
-              style={{ padding: '0.35rem 0.65rem', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.2rem' }}
+              style={{ padding: '0.35rem 0.65rem', fontSize: "0.875rem", display: 'flex', alignItems: 'center', gap: '0.2rem' }}
               title="지난주 보기"
             >
               <ChevronLeft size={16} /> 이전 주
             </button>
             
-            <span style={{ fontSize: '0.88rem', fontWeight: 'bold', color: '#fff', minWidth: '200px', textAlign: 'center' }}>
-              {weekRangeLabel} {weekOffset === 0 && <span style={{ fontSize: '0.72rem', color: '#10b981', background: 'rgba(16, 185, 129, 0.15)', padding: '0.1rem 0.4rem', borderRadius: '4px', marginLeft: '0.3rem' }}>이번 주</span>}
+            <span style={{ fontSize: '0.88rem', fontWeight: 'bold', color: "var(--text-primary)", minWidth: '200px', textAlign: 'center' }}>
+              {weekRangeLabel} {weekOffset === 0 && <span style={{ fontSize: "0.875rem", color: "var(--hos-green)", background: 'rgba(16, 185, 129, 0.15)', padding: '0.1rem 0.4rem', borderRadius: '4px', marginLeft: '0.3rem' }}>이번 주</span>}
             </span>
 
             <button
               onClick={() => setWeekOffset(prev => prev + 1)}
               className="btn btn-secondary"
-              style={{ padding: '0.35rem 0.65rem', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.2rem' }}
+              style={{ padding: '0.35rem 0.65rem', fontSize: "0.875rem", display: 'flex', alignItems: 'center', gap: '0.2rem' }}
               title="다음주 보기"
             >
               다음 주 <ChevronRight size={16} />
@@ -555,7 +555,7 @@ export default function StudyTimetable({
               <button
                 onClick={() => setWeekOffset(0)}
                 className="btn btn-secondary"
-                style={{ padding: '0.35rem 0.65rem', fontSize: '0.75rem', color: '#10b981', borderColor: 'rgba(16, 185, 129, 0.4)' }}
+                style={{ padding: '0.35rem 0.65rem', fontSize: "0.875rem", color: "var(--hos-green)", borderColor: 'rgba(16, 185, 129, 0.4)' }}
               >
                 <RotateCcw size={13} style={{ marginRight: '0.25rem' }} /> 이번 주로
               </button>
@@ -565,31 +565,31 @@ export default function StudyTimetable({
           {/* Weekly Total Time Badge with Lecture / Review Split */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', padding: '0.35rem 0.75rem', borderRadius: '8px' }}>
-              <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>주간 기록 공부:</span>
-              <span style={{ fontSize: '0.92rem', fontWeight: 'bold', color: '#34d399' }}>
+              <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>주간 기록 공부:</span>
+              <span style={{ fontSize: '0.92rem', fontWeight: 'bold', color: "var(--hos-green)" }}>
                 {formatTimeRange(totalWeeklyMinutes)}
               </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', background: 'rgba(99, 102, 241, 0.12)', border: '1px solid rgba(129, 140, 248, 0.3)', padding: '0.35rem 0.6rem', borderRadius: '8px' }}>
-              <span style={{ fontSize: '0.75rem', color: '#a5b4fc', fontWeight: 'bold' }}>
+              <span style={{ fontSize: "0.875rem", color: "var(--hos-blue)", fontWeight: 'bold' }}>
                 🎧 강의 {formatTimeRange(totalWeeklyLectureMinutes)}
               </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(52, 211, 153, 0.3)', padding: '0.35rem 0.6rem', borderRadius: '8px' }}>
-              <span style={{ fontSize: '0.75rem', color: '#6ee7b7', fontWeight: 'bold' }}>
+              <span style={{ fontSize: "0.875rem", color: "var(--hos-green)", fontWeight: 'bold' }}>
                 📖 복습 {formatTimeRange(totalWeeklyReviewMinutes)}
               </span>
             </div>
             {totalWeeklyMealMinutes > 0 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', background: 'rgba(251, 146, 60, 0.12)', border: '1px solid rgba(251, 146, 60, 0.3)', padding: '0.35rem 0.6rem', borderRadius: '8px' }}>
-                <span style={{ fontSize: '0.75rem', color: '#fdba74', fontWeight: 'bold' }}>
+                <span style={{ fontSize: "0.875rem", color: "var(--hos-orange)", fontWeight: 'bold' }}>
                   🍱 식사 {formatTimeRange(totalWeeklyMealMinutes)}
                 </span>
               </div>
             )}
             {totalWeeklySleepMinutes > 0 && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', background: 'rgba(139, 92, 246, 0.12)', border: '1px solid rgba(139, 92, 246, 0.3)', padding: '0.35rem 0.6rem', borderRadius: '8px' }}>
-                <span style={{ fontSize: '0.75rem', color: '#c084fc', fontWeight: 'bold' }}>
+                <span style={{ fontSize: "0.875rem", color: "var(--hos-purple)", fontWeight: 'bold' }}>
                   💤 수면 {formatTimeRange(totalWeeklySleepMinutes)}
                 </span>
               </div>
@@ -599,7 +599,7 @@ export default function StudyTimetable({
       )}
 
       {/* Main Weekly Timetable Container */}
-      <div style={{ background: 'rgba(0,0,0,0.25)', padding: '1.25rem', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.08)' }}>
+      <div style={{ background: "var(--hos-subtle)", padding: '1.25rem', borderRadius: '14px', border: "1px solid var(--panel-border)" }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <h3 style={{ fontSize: '1.05rem', margin: 0, color: 'var(--text-primary)', fontWeight: 'bold' }}>
@@ -607,7 +607,7 @@ export default function StudyTimetable({
             </h3>
           </div>
             {/* Legend showing Review, Lecture, Half, Meal, Sleep and Break */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', fontSize: '0.75rem', color: 'var(--text-muted)', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', fontSize: "0.875rem", color: 'var(--text-muted)', flexWrap: 'wrap' }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                 <span style={{ width: '12px', height: '11px', background: '#34d399', borderRadius: '2px', display: 'inline-block' }}></span>
                 📖 복습·자습 (솔리드)
@@ -628,7 +628,7 @@ export default function StudyTimetable({
                   width: '12px',
                   height: '11px',
                   background: 'linear-gradient(to right, #34d399 50%, rgba(255,255,255,0.06) 50%)',
-                  border: '1px solid rgba(255,255,255,0.15)',
+                  border: "1px solid var(--panel-border)",
                   borderRadius: '2px',
                   display: 'inline-block'
                 }}></span>
@@ -643,7 +643,7 @@ export default function StudyTimetable({
                 💤 수면 (보라)
               </span>
               <span style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                <span style={{ width: '12px', height: '11px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '2px', display: 'inline-block' }}></span>
+                <span style={{ width: '12px', height: '11px', background: "var(--hos-subtle)", border: "1px solid var(--panel-border)", borderRadius: '2px', display: 'inline-block' }}></span>
                 휴식 (빈칸)
               </span>
             </div>
@@ -651,12 +651,12 @@ export default function StudyTimetable({
 
           {/* Subject Color Legend */}
           {registeredSubjects && registeredSubjects.length > 0 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '0.75rem', background: 'rgba(255,255,255,0.03)', padding: '0.35rem 0.65rem', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.06)' }}>
-              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 'bold' }}>과목별 색상:</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '0.75rem', background: "var(--hos-subtle)", padding: '0.35rem 0.65rem', borderRadius: '6px', border: "1px solid var(--panel-border)" }}>
+              <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)', fontWeight: 'bold' }}>과목별 색상:</span>
               {registeredSubjects.map(s => {
                 const color = getSubjectColor(s, registeredSubjects);
                 return (
-                  <span key={s} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.72rem', color: '#e2e8f0', background: 'rgba(255,255,255,0.04)', padding: '0.1rem 0.45rem', borderRadius: '4px' }}>
+                  <span key={s} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: "0.875rem", color: "var(--text-primary)", background: "var(--hos-subtle)", padding: '0.1rem 0.45rem', borderRadius: '4px' }}>
                     <span style={{ width: '8px', height: '8px', borderRadius: '2px', background: color, display: 'inline-block' }} />
                     {s}
                   </span>
@@ -667,12 +667,12 @@ export default function StudyTimetable({
 
           {/* Timetable Grid Container */}
           <div style={{ overflowX: 'auto', paddingBottom: '0.5rem' }}>
-            <div style={{ display: 'inline-flex', flexDirection: 'column', minWidth: '650px', width: '100%', background: '#0a0f1d', borderRadius: '10px', padding: '0.75rem', border: '1px solid rgba(255,255,255,0.08)' }}>
+            <div style={{ display: 'inline-flex', flexDirection: 'column', minWidth: '650px', width: '100%', background: '#0a0f1d', borderRadius: '10px', padding: '0.75rem', border: "1px solid var(--panel-border)" }}>
               
               {/* Header Row: Days of Week (통일된 78px 높이 및 3단 레이아웃) */}
-              <div style={{ display: 'flex', alignItems: 'stretch', borderBottom: '2px solid rgba(255,255,255,0.12)', paddingBottom: '0.45rem', marginBottom: '0.35rem' }}>
+              <div style={{ display: 'flex', alignItems: 'stretch', borderBottom: "2px solid var(--panel-border)", paddingBottom: '0.45rem', marginBottom: '0.35rem' }}>
                 {/* Time Label Column Header */}
-                <div style={{ width: '48px', textAlign: 'center', fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <div style={{ width: '48px', textAlign: 'center', fontSize: "0.875rem", color: 'var(--text-muted)', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   시간
                 </div>
 
@@ -691,8 +691,8 @@ export default function StudyTimetable({
                   return (
                     <div key={day.dateStr} style={{ flex: 1, padding: '0 3px', display: 'flex', flexDirection: 'column' }}>
                       <div style={{
-                        background: day.isToday ? 'rgba(16, 185, 129, 0.16)' : 'rgba(255,255,255,0.03)',
-                        border: day.isToday ? '1.5px solid #10b981' : '1px solid rgba(255,255,255,0.07)',
+                        background: day.isToday ? 'rgba(16, 185, 129, 0.16)' : "var(--hos-subtle)",
+                        border: day.isToday ? '1.5px solid #10b981' : "1px solid var(--panel-border)",
                         borderRadius: '7px',
                         padding: '0.35rem 0.2rem',
                         height: '78px',
@@ -702,20 +702,20 @@ export default function StudyTimetable({
                         justifyContent: 'space-between',
                         alignItems: 'center',
                         textAlign: 'center',
-                        boxShadow: day.isToday ? '0 0 10px rgba(16, 185, 129, 0.2)' : 'none'
+                        boxShadow: day.isToday ? "none" : 'none'
                       }}>
                         {/* 1단: 요일 + 일자 + 오늘 뱃지 */}
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px', width: '100%', lineHeight: 1 }}>
-                          <span style={{ fontSize: '0.78rem', fontWeight: 'bold', color: dayColor }}>
+                          <span style={{ fontSize: "0.875rem", fontWeight: 'bold', color: dayColor }}>
                             {day.dayName}
                           </span>
-                          <span style={{ fontSize: '0.67rem', color: 'var(--text-muted)' }}>
+                          <span style={{ fontSize: "0.78rem", color: 'var(--text-muted)' }}>
                             {day.dateShort}
                           </span>
                           {day.isToday && (
                             <span style={{
-                              fontSize: '0.55rem',
-                              color: '#10b981',
+                              fontSize: "0.78rem",
+                              color: "var(--hos-green)",
                               background: 'rgba(16, 185, 129, 0.22)',
                               border: '1px solid rgba(16, 185, 129, 0.4)',
                               padding: '1px 3px',
@@ -730,9 +730,9 @@ export default function StudyTimetable({
 
                         {/* 2단: 순공 총 시간 */}
                         <div style={{
-                          fontSize: '0.82rem',
+                          fontSize: "0.875rem",
                           fontWeight: 'bold',
-                          color: day.data.totalMinutes > 0 ? '#34d399' : 'rgba(255,255,255,0.22)',
+                          color: day.data.totalMinutes > 0 ? "var(--hos-green)" : "var(--text-secondary)",
                           lineHeight: 1.1,
                           letterSpacing: '-0.3px'
                         }}>
@@ -751,7 +751,7 @@ export default function StudyTimetable({
                         }}>
                           {day.data.totalMinutes > 0 && (
                             <div style={{
-                              fontSize: '0.6rem',
+                              fontSize: "0.78rem",
                               display: 'flex',
                               justifyContent: 'center',
                               gap: '2px',
@@ -760,7 +760,7 @@ export default function StudyTimetable({
                             }}>
                               {day.data.totalLectureMinutes > 0 && (
                                 <span style={{
-                                  color: '#a5b4fc',
+                                  color: "var(--hos-blue)",
                                   background: 'rgba(99, 102, 241, 0.16)',
                                   padding: '1px 3px',
                                   borderRadius: '2px',
@@ -771,7 +771,7 @@ export default function StudyTimetable({
                               )}
                               {day.data.totalReviewMinutes > 0 && (
                                 <span style={{
-                                  color: '#6ee7b7',
+                                  color: "var(--hos-green)",
                                   background: 'rgba(16, 185, 129, 0.16)',
                                   padding: '1px 3px',
                                   borderRadius: '2px',
@@ -784,8 +784,8 @@ export default function StudyTimetable({
                           )}
                           {day.data.totalSleepMinutes > 0 && (
                             <div style={{
-                              fontSize: '0.6rem',
-                              color: '#c084fc',
+                              fontSize: "0.78rem",
+                              color: "var(--hos-purple)",
                               background: 'rgba(139, 92, 246, 0.14)',
                               padding: '1px 4px',
                               borderRadius: '2px',
@@ -843,9 +843,9 @@ export default function StudyTimetable({
                       >
                         <span
                           style={{
-                            fontSize: '0.56rem',
+                            fontSize: "0.78rem",
                             fontWeight: '600',
-                            color: isAM ? '#7dd3fc' : '#fbbf24',
+                            color: isAM ? "var(--hos-blue)" : "var(--hos-gold)",
                             opacity: 0.9
                           }}
                         >
@@ -853,7 +853,7 @@ export default function StudyTimetable({
                         </span>
                         <span
                           style={{
-                            fontSize: '0.72rem',
+                            fontSize: "0.875rem",
                             fontWeight: 'bold',
                             color: 'var(--text-muted)',
                             minWidth: '15px',

@@ -1,3 +1,5 @@
+import './stage6.css';
+import { Sun, Moon } from 'lucide-react';
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Settings, BarChart2, Zap, Trophy, Download, Upload, X, Sparkles, BookOpen, Target, RotateCw, Bookmark } from 'lucide-react';
 import confetti from 'canvas-confetti';
@@ -10,7 +12,6 @@ import SubjectModal from './components/SubjectModal';
 import SupplementaryModal from './components/SupplementaryModal';
 import { storage } from './utils/storage';
 import TierBadge from './components/TierBadge';
-import ExamPrinciplesBanner from './components/ExamPrinciplesBanner';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
@@ -19,7 +20,19 @@ const RelayPanel = lazy(() => import('./components/RelayPanel.jsx'));
 const relayEnabled = import.meta.env.VITE_HUMANOS_RELAY_ENABLED === '1';
 
 function App() {
+  const [theme, setTheme] = useState(() => { try { return localStorage.getItem('humanos_ui_theme_v12') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } });
+  useEffect(() => { document.documentElement.dataset.hosTheme = theme; try { localStorage.setItem('humanos_ui_theme_v12', theme); } catch {} }, [theme]);
   const [activeView, setActiveView] = useState('main'); // 'main' | 'ebbinghaus' | 'insights' | 'settings'
+  const [coachJump, setCoachJump] = useState(0);
+  const coachRef = useRef(null);
+  useEffect(() => {
+    if (coachJump && activeView === 'main' && coachRef.current) {
+      const section = coachRef.current;
+      section.querySelector('details')?.setAttribute('open', '');
+      section.scrollIntoView({block:'start'});
+      section.focus({preventScroll:true});
+    }
+  }, [coachJump, activeView]);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [selectedDate, setSelectedDate] = useState(() => {
     const d = new Date();
@@ -49,28 +62,9 @@ function App() {
       setXpInfo(storage.getLevelInfo(profile.totalXP));
     };
 
-    const handleLevelUp = (e) => {
-      setLevelUpModal(e.detail);
-      confetti({
-        particleCount: 120,
-        spread: 100,
-        origin: { y: 0.4 },
-        colors: ['#f59e0b', '#10b981', '#3b82f6', '#ec4899', '#8b5cf6']
-      });
-    };
+    const handleLevelUp = () => { handleXpUpdate(); };
 
-    const handleMilestone = (e) => {
-      setMilestoneToast(e.detail);
-      confetti({
-        particleCount: 60,
-        spread: 60,
-        origin: { y: 0.6 },
-        colors: ['#10b981', '#34d399']
-      });
-      setTimeout(() => {
-        setMilestoneToast(null);
-      }, 4000);
-    };
+    const handleMilestone = () => { handleXpUpdate(); };
 
     window.addEventListener('xp-updated', handleXpUpdate);
     window.addEventListener('level-up', handleLevelUp);
@@ -233,266 +227,39 @@ function App() {
 
   return (
     <>
-      <div className="app-container">
+      <div className="app-container hos6-shell" data-theme={theme}>
         
-        {/* ========================================================================= */}
-        {/* RESTRUCTURED BALANCED HEADER (2-Tier: Nav Row & RPG Status HUD) */}
-        {/* ========================================================================= */}
-        <header style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '0.65rem',
-          background: 'rgba(15, 23, 42, 0.75)',
-          backdropFilter: 'blur(10px)',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
-          borderRadius: '14px',
-          padding: '0.65rem 1rem',
-          marginBottom: '1.25rem',
-          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.25)'
-        }}>
-          {/* Row 1: Brand & Navigation */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '0.75rem',
-            flexWrap: 'wrap'
-          }}>
-            {/* Logo & Today Badge */}
-            <div 
-              onClick={() => setActiveView('main')} 
-              style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer' }}
-              title="메인 화면으로 이동"
-            >
-              <h1 style={{ fontSize: '1.25rem', fontWeight: 900, margin: 0, color: '#fff', letterSpacing: '-0.5px' }}>
-                Human<span style={{ color: 'var(--accent-primary)' }}>OS</span>
-              </h1>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', background: 'rgba(255,255,255,0.06)', padding: '0.15rem 0.5rem', borderRadius: '12px' }}>
-                {todayFormatted}
-              </span>
-            </div>
+        <aside className="hos6-sidebar" aria-label="주 메뉴">
+          <button className="hos6-brand" onClick={() => setActiveView('main')}><span className="hos6-brand-mark">H</span><span>human.os<small>나의 학습 공간</small></span></button>
+          <nav className="hos6-nav">
+            <button aria-label="나의 공부방" title="나의 공부방" aria-current={activeView === 'main' ? 'page' : undefined} onClick={() => setActiveView('main')}><Target size={20}/><span>나의 공부방</span></button>
+            <button aria-label="에빙하우스 복습" title="에빙하우스 복습" aria-current={activeView === 'ebbinghaus' ? 'page' : undefined} onClick={() => setActiveView('ebbinghaus')}><BookOpen size={20}/><span>에빙하우스 복습</span></button>
+            <button aria-label="보충 슬롯" title="보충 슬롯" onClick={() => setShowSupplementaryModal(true)}><Bookmark size={20}/><span>보충 슬롯</span>{pendingSlotsCount > 0 && <strong className="hos6-count">{pendingSlotsCount}</strong>}</button>
+            <button aria-label="성장 리포트" title="성장 리포트" aria-current={activeView === 'insights' ? 'page' : undefined} onClick={() => setActiveView('insights')}><BarChart2 size={20}/><span>성장 리포트</span></button>
+            {relayEnabled && <button aria-label="AI 코칭 · PC 연결" title="AI 코칭 · PC 연결" onClick={() => {setActiveView('main'); setCoachJump(v => v + 1);}}><Sparkles size={20}/><span>AI 코칭 · PC 연결</span></button>}
+            <button aria-label="환경 설정" title="환경 설정" aria-current={activeView === 'settings' ? 'page' : undefined} onClick={() => setActiveView('settings')}><Settings size={20}/><span>환경 설정</span></button>
+          </nav>
+          <div className="hos6-sidebar-foot">개인 학습 공간<br/>학습기록용 · HUMAN-OS</div>
+        </aside>
+        <header className="hos6-header">
+          <div className="hos6-header-top"><div><p className="hos6-eyebrow">MY LEARNING SPACE</p><h1>{({main:'나의 공부방',ebbinghaus:'에빙하우스 복습',insights:'성장 리포트',settings:'환경 설정'})[activeView]}</h1><p className="hos6-date">{todayFormatted}</p></div><div className="hos-toolbar"><button type="button" className="hos-theme" onClick={() => setTheme(v => v === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? '일반 모드로 전환' : '다크 모드로 전환'}>{theme === 'dark' ? <Sun size={19}/> : <Moon size={19}/>}<span>{theme === 'dark' ? '일반 모드' : '다크 모드'}</span></button><button onClick={handleApplyUpdate} className="btn btn-secondary hos6-refresh"><RotateCw size={18}/>{updateAvailable ? '업데이트 준비' : '새로고침'}</button></div></div>
+          <div className="hos-status-row">
 
-            {/* Unified Header Nav Buttons */}
-            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-              <button
-                onClick={() => setActiveView(activeView === 'ebbinghaus' ? 'main' : 'ebbinghaus')}
-                className="btn btn-secondary"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                  fontSize: '0.82rem',
-                  padding: '0.4rem 0.75rem',
-                  background: activeView === 'ebbinghaus' ? '#8b5cf6' : 'rgba(255, 255, 255, 0.05)',
-                  color: activeView === 'ebbinghaus' ? '#fff' : 'var(--text-secondary)',
-                  border: activeView === 'ebbinghaus' ? '1px solid #a78bfa' : '1px solid rgba(255, 255, 255, 0.1)'
-                }}
-              >
-                <BookOpen size={15} />
-                <span>에빙하우스 복습</span>
-              </button>
-
-              <button
-                onClick={() => setShowSupplementaryModal(true)}
-                className="btn btn-secondary"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                  fontSize: '0.82rem',
-                  padding: '0.4rem 0.75rem',
-                  background: pendingSlotsCount > 0 ? 'rgba(245, 158, 11, 0.16)' : 'rgba(255, 255, 255, 0.05)',
-                  color: pendingSlotsCount > 0 ? '#fbbf24' : 'var(--text-secondary)',
-                  border: pendingSlotsCount > 0 ? '1px solid rgba(245, 158, 11, 0.45)' : '1px solid rgba(255, 255, 255, 0.1)'
-                }}
-                title="복습 중 막힌 문제 나중에 풀기 / 주말 보충"
-              >
-                <Bookmark size={15} color={pendingSlotsCount > 0 ? '#f59e0b' : 'currentColor'} />
-                <span>보충 슬롯</span>
-                {pendingSlotsCount > 0 && (
-                  <span style={{
-                    background: '#f59e0b',
-                    color: '#000',
-                    fontSize: '0.68rem',
-                    fontWeight: 900,
-                    padding: '0.05rem 0.4rem',
-                    borderRadius: '10px',
-                    marginLeft: '0.1rem'
-                  }}>
-                    {pendingSlotsCount}
-                  </span>
-                )}
-              </button>
-
-              <button
-                onClick={() => setActiveView(activeView === 'insights' ? 'main' : 'insights')}
-                className="btn btn-secondary"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                  fontSize: '0.82rem',
-                  padding: '0.4rem 0.75rem',
-                  background: activeView === 'insights' ? 'var(--accent-secondary)' : 'rgba(255, 255, 255, 0.05)',
-                  color: activeView === 'insights' ? '#fff' : 'var(--text-secondary)',
-                  border: activeView === 'insights' ? '1px solid #60a5fa' : '1px solid rgba(255, 255, 255, 0.1)'
-                }}
-              >
-                <BarChart2 size={15} />
-                <span>성장 리포트</span>
-              </button>
-
-              <button
-                onClick={() => setActiveView(activeView === 'settings' ? 'main' : 'settings')}
-                className="btn btn-secondary"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                  fontSize: '0.82rem',
-                  padding: '0.4rem 0.65rem',
-                  background: activeView === 'settings' ? 'rgba(255, 255, 255, 0.15)' : 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(255, 255, 255, 0.1)'
-                }}
-                title="설정"
-              >
-                <Settings size={15} />
-              </button>
-
-              {/* Quick Refresh & Update Button */}
-              <button
-                onClick={handleApplyUpdate}
-                className="btn btn-secondary"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.3rem',
-                  fontSize: '0.8rem',
-                  padding: '0.4rem 0.65rem',
-                  background: updateAvailable ? 'linear-gradient(90deg, #8b5cf6, #ec4899)' : 'rgba(255, 255, 255, 0.05)',
-                  color: updateAvailable ? '#fff' : 'var(--text-secondary)',
-                  border: updateAvailable ? '1px solid #ec4899' : '1px solid rgba(255, 255, 255, 0.1)',
-                  cursor: 'pointer',
-                  boxShadow: updateAvailable ? '0 0 12px rgba(236, 72, 153, 0.5)' : 'none',
-                  fontWeight: updateAvailable ? 'bold' : 'normal'
-                }}
-                title={updateAvailable ? "새 버전이 준비되었습니다! 클릭하여 적용" : "최신 버전 확인 및 앱 새로고침"}
-              >
-                <RotateCw size={14} className={updateAvailable ? "animate-spin-slow" : ""} />
-                <span>{updateAvailable ? "업데이트!" : "새로고침"}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Row 2: Status & Goals HUD Bar */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '0.85rem',
-            paddingTop: '0.55rem',
-            borderTop: '1px solid rgba(255, 255, 255, 0.06)',
-            flexWrap: 'wrap'
-          }}>
-            {/* Slim RPG Level & Tier Badge Widget */}
-            <div 
-              onClick={() => setShowTierModal(true)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.65rem',
-                background: 'rgba(0, 0, 0, 0.35)',
-                border: `1.5px solid ${xpInfo.tierColor || 'rgba(16, 185, 129, 0.3)'}`,
-                borderRadius: '24px',
-                padding: '0.3rem 0.9rem',
-                flex: '1 1 260px',
-                cursor: 'pointer',
-                transition: 'transform 0.15s, border-color 0.2s'
-              }}
-              title="클릭하여 랭크 배지 도감 확인"
-            >
-              <TierBadge level={xpInfo.level} size={32} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
-                  <span style={{
-                    fontSize: '0.78rem',
-                    fontWeight: 800,
-                    color: xpInfo.tierColor || '#34d399',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis'
-                  }}>
-                    Lv.{xpInfo.level} {xpInfo.title.split('(')[0]}
-                  </span>
-                  <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                    {xpInfo.progressPercent}%
-                  </span>
-                </div>
-                <div style={{
-                  width: '100%',
-                  height: '5px',
-                  background: 'rgba(255, 255, 255, 0.08)',
-                  borderRadius: '3px',
-                  overflow: 'hidden',
-                  marginTop: '0.2rem'
-                }}>
-                  <div style={{
-                    width: `${xpInfo.progressPercent}%`,
-                    height: '100%',
-                    background: `linear-gradient(90deg, ${xpInfo.tierColor || '#10b981'}, #34d399)`,
-                    transition: 'width 0.4s ease'
-                  }} />
-                </div>
-              </div>
-            </div>
-
-            {/* D-Day 1차 / 2차 Header Widget */}
-            <div 
-              onClick={() => setShowDDayModal(true)}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.45rem',
-                background: 'rgba(245, 158, 11, 0.1)',
-                border: '1.5px solid rgba(245, 158, 11, 0.35)',
-                borderRadius: '24px',
-                padding: '0.35rem 0.85rem',
-                cursor: 'pointer',
-                transition: 'all 0.15s',
-                userSelect: 'none',
-                flexShrink: 0
-              }}
-              title="클릭하여 1차 / 2차 D-Day 목표 설정"
-            >
-              <span style={{ fontSize: '0.9rem' }}>🎯</span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', fontSize: '0.78rem' }}>
-                {dDays.map((d, idx) => {
-                  const badge = calcDDay(d.targetDate);
-                  return (
-                    <span key={d.id || idx} style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                      <span style={{ color: '#94a3b8', fontSize: '0.72rem' }}>{d.label}:</span>
-                      <strong style={{ color: '#fbbf24', fontWeight: 800 }}>{badge || '-'}</strong>
-                      {idx < dDays.length - 1 && <span style={{ color: 'rgba(255,255,255,0.2)', marginLeft: '0.15rem' }}>|</span>}
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
+            <button type="button" className="hos-exam-card" onClick={() => setShowDDayModal(true)}><Target size={22}/>{dDays.map((d,idx)=><div key={d.id || idx}><span className="hos-label">{d.label}</span><strong>{calcDDay(d.targetDate) || '-'}</strong></div>)}</button>
           </div>
         </header>
-        {relayEnabled && activeView === 'main' && <Suspense fallback={<p>PC 연결 준비 중…</p>}><RelayPanel /></Suspense>}
 
         {/* Milestone Toast */}
-        {milestoneToast && (
+        {activeView === 'insights' && milestoneToast && (
           <div style={{
             position: 'fixed',
             bottom: '24px',
             right: '24px',
             background: 'linear-gradient(135deg, #065f46, #047857)',
-            color: '#fff',
+            color: "var(--text-primary)",
             padding: '0.75rem 1.25rem',
             borderRadius: '12px',
-            boxShadow: '0 8px 30px rgba(0,0,0,0.4), 0 0 15px rgba(52, 211, 153, 0.5)',
+            boxShadow: "none",
             border: '1px solid #34d399',
             display: 'flex',
             alignItems: 'center',
@@ -503,17 +270,17 @@ function App() {
             <span style={{ fontSize: '1.4rem' }}>{milestoneToast.icon}</span>
             <div>
               <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>{milestoneToast.label}</div>
-              <div style={{ fontSize: '0.78rem', color: '#a7f3d0' }}>+{milestoneToast.bonus} XP 보너스 획득!</div>
+              <div style={{ fontSize: "0.875rem", color: "var(--hos-green)" }}>+{milestoneToast.bonus} XP 보너스 획득!</div>
             </div>
           </div>
         )}
 
         {/* Level Up Celebration Modal */}
-        {levelUpModal && (
+        {activeView === 'insights' && levelUpModal && (
           <div style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(0, 0, 0, 0.85)',
+            background: 'rgba(10,16,25,.68)',
             backdropFilter: 'blur(8px)',
             display: 'flex',
             alignItems: 'center',
@@ -546,14 +313,14 @@ function App() {
                 color: '#000',
                 padding: '0.2rem 0.8rem',
                 borderRadius: '20px',
-                fontSize: '0.8rem',
+                fontSize: "0.875rem",
                 fontWeight: 800,
                 letterSpacing: '1px'
               }}>
                 LEVEL UP!
               </span>
 
-              <h2 style={{ fontSize: '1.8rem', fontWeight: 900, color: '#fff', margin: '0.75rem 0 0.25rem 0' }}>
+              <h2 style={{ fontSize: '1.8rem', fontWeight: 900, color: "var(--text-primary)", margin: '0.75rem 0 0.25rem 0' }}>
                 Lv.{levelUpModal.newLevel} 달성!
               </h2>
 
@@ -577,7 +344,7 @@ function App() {
                   border: 'none',
                   borderRadius: '10px',
                   color: '#000',
-                  boxShadow: '0 4px 15px rgba(245, 158, 11, 0.4)',
+                  boxShadow: "none",
                   cursor: 'pointer'
                 }}
               >
@@ -591,15 +358,15 @@ function App() {
         {showTierModal && (
           <div style={{
             position: 'fixed', inset: 0,
-            background: 'rgba(0, 0, 0, 0.85)', backdropFilter: 'blur(6px)',
+            background: 'rgba(10,16,25,.68)', backdropFilter: 'blur(6px)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999, padding: '1rem'
           }}>
             <div className="glass-panel animate-fade-in" style={{
-              maxWidth: '480px', width: '100%', background: '#0f172a', border: '1px solid rgba(255,255,255,0.15)',
-              borderRadius: '20px', padding: '1.75rem', boxShadow: '0 15px 35px rgba(0,0,0,0.6)'
+              maxWidth: '480px', width: '100%', background: "var(--hos-subtle)", border: "1px solid var(--panel-border)",
+              borderRadius: '20px', padding: '1.75rem', boxShadow: "none"
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-                <h3 style={{ margin: 0, fontSize: '1.2rem', color: '#fff', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <h3 style={{ margin: 0, fontSize: '1.2rem', color: "var(--text-primary)", display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                   <Sparkles size={20} color="var(--accent-primary)" /> 랭크 배지 도감
                 </h3>
                 <button onClick={() => setShowTierModal(false)} className="btn btn-secondary" style={{ padding: '0.25rem 0.5rem' }}>
@@ -630,19 +397,19 @@ function App() {
                         gap: '0.85rem',
                         padding: '0.65rem 0.85rem',
                         borderRadius: '10px',
-                        background: isCurrent ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.02)',
-                        border: isCurrent ? `1.5px solid ${t.color}` : '1px solid rgba(255, 255, 255, 0.06)'
+                        background: isCurrent ? "var(--hos-subtle)" : "var(--hos-subtle)",
+                        border: isCurrent ? `1.5px solid ${t.color}` : "1px solid var(--panel-border)"
                       }}
                     >
                       <TierBadge level={t.level} size={42} showGlow={isCurrent} />
                       <div style={{ flex: 1 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <span style={{ fontWeight: 'bold', fontSize: '0.9rem', color: t.color }}>
-                            {t.name} {isCurrent && <span style={{ fontSize: '0.72rem', background: t.color, color: '#000', padding: '0.05rem 0.4rem', borderRadius: '8px', marginLeft: '0.4rem' }}>내 랭크</span>}
+                            {t.name} {isCurrent && <span style={{ fontSize: "0.875rem", background: t.color, color: '#000', padding: '0.05rem 0.4rem', borderRadius: '8px', marginLeft: '0.4rem' }}>내 랭크</span>}
                           </span>
-                          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{t.range}</span>
+                          <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>{t.range}</span>
                         </div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
+                        <div style={{ fontSize: "0.875rem", color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
                           {t.desc}
                         </div>
                       </div>
@@ -658,11 +425,11 @@ function App() {
         {/* MAIN VIEWS & CONTENT AREA */}
         {/* ========================================================================= */}
         {activeView === 'insights' ? (
-          <InsightsDashboard onClose={() => setActiveView('main')} />
+          <><InsightsDashboard onClose={() => setActiveView('main')} /><details className="hos-disclosure hos-rank-detail"><summary>기존 성장 기록 · 레벨 및 XP</summary><button className="btn btn-secondary" onClick={() => setShowTierModal(true)}><TierBadge level={xpInfo.level} size={28}/> Lv.{xpInfo.level} {xpInfo.title.split('(')[0]} · {xpInfo.progressPercent}% · 배지 도감</button></details></>
         ) : activeView === 'ebbinghaus' ? (
           <EbbinghausPlanner onClose={() => setActiveView('main')} />
         ) : activeView === 'settings' ? (
-          <div className="glass-panel animate-fade-in" style={{ marginBottom: '1rem', background: 'rgba(30, 41, 59, 0.95)', border: '1px solid var(--accent-secondary)' }}>
+          <div className="glass-panel animate-fade-in hos-settings" style={{ marginBottom: '1rem', background: "var(--hos-subtle)", border: '1px solid var(--accent-secondary)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
               <h3 style={{ margin: 0, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <Settings size={20} color="var(--accent-secondary)" /> 환경 설정
@@ -672,20 +439,20 @@ function App() {
 
             {/* 최신 업데이트 및 캐시 갱신 */}
             <div style={{
-              background: 'rgba(0,0,0,0.25)',
+              background: "var(--hos-subtle)",
               padding: '1rem',
               borderRadius: '8px',
               marginBottom: '1.25rem',
-              border: updateAvailable ? '1.5px solid #ec4899' : '1px solid rgba(255,255,255,0.08)',
-              boxShadow: updateAvailable ? '0 0 15px rgba(236, 72, 153, 0.25)' : 'none'
+              border: updateAvailable ? '1.5px solid #ec4899' : "1px solid var(--panel-border)",
+              boxShadow: updateAvailable ? "none" : 'none'
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                <div style={{ fontWeight: 'bold', color: '#fff', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <div style={{ fontWeight: 'bold', color: "var(--text-primary)", fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                   <RotateCw size={16} color={updateAvailable ? '#ec4899' : '#38bdf8'} />
                   앱 최신 버전 업데이트 및 새로고침
                 </div>
                 {updateAvailable && (
-                  <span style={{ fontSize: '0.72rem', background: '#ec4899', color: '#fff', padding: '0.15rem 0.5rem', borderRadius: '10px', fontWeight: 'bold' }}>
+                  <span style={{ fontSize: "0.875rem", background: '#ec4899', color: '#fff', padding: '0.15rem 0.5rem', borderRadius: '10px', fontWeight: 'bold' }}>
                     새 버전 발견! 🚀
                   </span>
                 )}
@@ -704,8 +471,8 @@ function App() {
                   gap: '0.45rem',
                   background: 'linear-gradient(90deg, #8b5cf6, #ec4899)',
                   border: 'none',
-                  color: '#fff',
-                  boxShadow: '0 4px 15px rgba(236, 72, 153, 0.4)',
+                  color: "var(--text-primary)",
+                  boxShadow: "none",
                   cursor: 'pointer'
                 }}
               >
@@ -714,8 +481,8 @@ function App() {
             </div>
 
             {/* 백업 및 복구 영역 */}
-            <div style={{ background: 'rgba(0,0,0,0.25)', padding: '1rem', borderRadius: '8px', marginBottom: '1.25rem' }}>
-              <div style={{ fontWeight: 'bold', color: '#fff', fontSize: '0.9rem', marginBottom: '0.75rem' }}>데이터 백업 및 복구</div>
+            <div style={{ background: "var(--hos-subtle)", padding: '1rem', borderRadius: '8px', marginBottom: '1.25rem' }}>
+              <div style={{ fontWeight: 'bold', color: "var(--text-primary)", fontSize: '0.9rem', marginBottom: '0.75rem' }}>데이터 백업 및 복구</div>
               <div style={{ display: 'flex', gap: '0.5rem' }}>
                 <button 
                   onClick={handleExport}
@@ -742,20 +509,20 @@ function App() {
             </div>
 
             {/* 시험 목표(D-Day) 및 과목 설정 */}
-            <div style={{ background: 'rgba(0,0,0,0.25)', padding: '1rem', borderRadius: '8px', marginBottom: '1.25rem' }}>
-              <div style={{ fontWeight: 'bold', color: '#fff', fontSize: '0.9rem', marginBottom: '0.75rem' }}>시험 목표(D-Day) 및 공부 과목 설정</div>
+            <div style={{ background: "var(--hos-subtle)", padding: '1rem', borderRadius: '8px', marginBottom: '1.25rem' }}>
+              <div style={{ fontWeight: 'bold', color: "var(--text-primary)", fontSize: '0.9rem', marginBottom: '0.75rem' }}>시험 목표(D-Day) 및 공부 과목 설정</div>
               <div style={{ display: 'flex', gap: '0.5rem' }}>
                 <button 
                   onClick={() => setShowDDayModal(true)}
                   className="btn btn-secondary"
-                  style={{ flex: 1, padding: '0.5rem', fontSize: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', color: '#fbbf24', borderColor: 'rgba(245, 158, 11, 0.4)' }}
+                  style={{ flex: 1, padding: '0.5rem', fontSize: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', color: "var(--hos-gold)", borderColor: 'rgba(245, 158, 11, 0.4)' }}
                 >
                   <Target size={16} /> 1차 / 2차 D-Day 설정
                 </button>
                 <button 
                   onClick={() => setShowSubjectModal(true)}
                   className="btn btn-secondary"
-                  style={{ flex: 1, padding: '0.5rem', fontSize: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.4)' }}
+                  style={{ flex: 1, padding: '0.5rem', fontSize: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', color: "var(--hos-blue)", borderColor: 'rgba(56, 189, 248, 0.4)' }}
                 >
                   <BookOpen size={16} /> 공부 과목 관리
                 </button>
@@ -763,7 +530,7 @@ function App() {
             </div>
 
             {/* 데이터 관리 및 초기화 */}
-            <div style={{ paddingTop: '1rem', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+            <div style={{ paddingTop: '1rem', borderTop: "1px solid var(--panel-border)" }}>
               <h4 style={{ color: 'var(--text-primary)', marginBottom: '0.5rem', fontSize: '0.9rem' }}>데이터 관리 및 초기화</h4>
               <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
                 <button 
@@ -819,7 +586,7 @@ function App() {
                   style={{
                     padding: '0.4rem 0.8rem',
                     backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                    color: '#ef4444',
+                    color: "var(--hos-red)",
                     border: '1px solid rgba(239, 68, 68, 0.3)',
                     fontSize: '0.85rem',
                     flex: 1
@@ -835,16 +602,9 @@ function App() {
           /* MAIN VIEW: 1:1 SIDE-BY-SIDE (타이머 & 캘린더 한눈에 보기) */
           /* ========================================================================= */
           <>
-            <ExamPrinciplesBanner />
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
-              gap: '1.5rem',
-              alignItems: 'stretch',
-              width: '100%'
-            }}>
+            <div className="hos6-home-grid">
               {/* Left Column: Pomodoro Timer */}
-              <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%' }}>
+              <div className="hos-focus-column">
                 <PomodoroTracker 
                   selectedDate={selectedDate} 
                   onUpdate={triggerRefresh} 
@@ -853,10 +613,12 @@ function App() {
               </div>
               
               {/* Right Column: Calendar Forest (4h/6h/8h Study Goal Pixel Map) */}
-              <div style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100%' }}>
+              <div className="hos-context-column"><section className="glass-panel hos-home-review"><div><h2>오늘의 복습</h2><p>오늘 예정된 복습 {storage.getReviewsForDate().filter(r=>!r.isCompleted&&!r.isSkipped).length}개 남음</p></div><button className="btn btn-secondary" onClick={()=>setActiveView('ebbinghaus')}>복습 열기</button></section>
+
                 <ForestPixelMap refreshTrigger={refreshTrigger} selectedDate={selectedDate} onDateSelect={handleDateSelect} />
               </div>
             </div>
+            {relayEnabled && <section ref={coachRef} tabIndex={-1} className="hos6-coach" aria-label="AI 코칭 및 PC 연결"><h2>AI 코칭 소식</h2><Suspense fallback={<p>PC 연결 준비 중…</p>}><RelayPanel openRequest={coachJump} /></Suspense></section>}
           </>
         )}
 

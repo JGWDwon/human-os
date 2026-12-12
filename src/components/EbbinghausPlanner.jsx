@@ -139,7 +139,7 @@ export default function EbbinghausPlanner({ onClose }) {
   const [reviewViewMode, setReviewViewMode] = useState('subject'); // 'subject' (과목별 모아보기) | 'cycle' (일차별 순)
   const [subjectFilter, setSubjectFilter] = useState('all'); // 'all' | 과목명
 
-  // 등록된 전체 강의 트랙 관리 필터 & 정렬 & 인라인 수정 상태
+  // 강의 트랙 관리 필터 & 정렬 & 인라인 수정 상태
   const [trackSubjectFilter, setTrackSubjectFilter] = useState('all');
   const [trackSortMode, setTrackSortMode] = useState('date'); // 'date' (등록일순 11.1→11.2→11.3) | 'subject' (과목별 묶음)
   const [editingTrackId, setEditingTrackId] = useState(null);
@@ -618,7 +618,7 @@ export default function EbbinghausPlanner({ onClose }) {
   });
 
   return (
-    <div className="glass-panel animate-fade-in" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: '80vh', borderTop: '3px solid #8b5cf6' }}>
+    <div className="glass-panel animate-fade-in hos-review" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: '80vh', borderTop: '3px solid #8b5cf6' }}>
       
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '0.75rem' }}>
@@ -634,7 +634,7 @@ export default function EbbinghausPlanner({ onClose }) {
           <button 
             onClick={() => setShowAddForm(!showAddForm)}
             className="btn btn-primary"
-            style={{ background: '#8b5cf6', borderColor: '#7c3aed', fontSize: '0.82rem', padding: '0.4rem 0.75rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
+            style={{ background: '#8b5cf6', borderColor: '#7c3aed', fontSize: "0.875rem", padding: '0.4rem 0.75rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
           >
             {showAddForm ? '취소' : <><Plus size={15} /> 강의 추가</>}
           </button>
@@ -642,7 +642,7 @@ export default function EbbinghausPlanner({ onClose }) {
           <button 
             onClick={() => setShowManageModal(true)}
             className="btn btn-secondary"
-            style={{ fontSize: '0.82rem', padding: '0.4rem 0.75rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+            style={{ fontSize: "0.875rem", padding: '0.4rem 0.75rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
             title="복습 초기화, 휴가 모드, 재배치 관리"
           >
             <Settings size={15} /> 복습 설정
@@ -652,7 +652,7 @@ export default function EbbinghausPlanner({ onClose }) {
             <button 
               onClick={onClose}
               className="btn btn-secondary"
-              style={{ fontSize: '0.82rem', padding: '0.4rem 0.75rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
+              style={{ fontSize: "0.875rem", padding: '0.4rem 0.75rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
             >
               <ArrowLeft size={15} /> 메인으로
             </button>
@@ -661,10 +661,10 @@ export default function EbbinghausPlanner({ onClose }) {
       </div>
 
       {/* ========================================================================= */}
-      {/* 1순위 핵심: 오늘의 복습 체크리스트 (Today's Review Checklist) */}
+      {/* 1순위 핵심: 오늘의 복습 (Today's Review Checklist) */}
       {/* ========================================================================= */}
-      <div style={{
-        background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.15), rgba(30, 41, 59, 0.6))',
+      <div className="hos-review-today" style={{
+        background: "var(--hos-subtle)",
         border: '1px solid rgba(139, 92, 246, 0.35)',
         borderRadius: '12px',
         padding: '1rem 1.25rem',
@@ -673,13 +673,13 @@ export default function EbbinghausPlanner({ onClose }) {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <CheckCircle2 size={18} color="#a78bfa" />
-            <h3 style={{ margin: 0, fontSize: '1rem', color: '#fff', fontWeight: 'bold' }}>
+            <h3 style={{ margin: 0, fontSize: '1rem', color: "var(--text-primary)", fontWeight: 'bold' }}>
               오늘의 복습 체크리스트
             </h3>
             <span style={{
-              fontSize: '0.72rem',
+              fontSize: "0.875rem",
               background: (todayCompletedCount + todaySkippedCount) === todayReviews.length && todayReviews.length > 0 ? '#10b981' : '#8b5cf6',
-              color: '#fff',
+              color: "var(--text-primary)",
               padding: '0.12rem 0.5rem',
               borderRadius: '10px',
               fontWeight: 'bold'
@@ -689,7 +689,7 @@ export default function EbbinghausPlanner({ onClose }) {
           </div>
 
           {todayReviews.length > 0 && (todayCompletedCount + todaySkippedCount) === todayReviews.length && (
-            <span style={{ fontSize: '0.8rem', color: '#34d399', fontWeight: 'bold' }}>
+            <span style={{ fontSize: "0.875rem", color: "var(--hos-green)", fontWeight: 'bold' }}>
               ✨ 오늘 복습 미션 처리 완료!
             </span>
           )}
@@ -697,31 +697,31 @@ export default function EbbinghausPlanner({ onClose }) {
           {overdueCount > 0 && (
             <span 
               onClick={() => setShowOverdueModal(true)}
-              style={{ fontSize: '0.75rem', color: '#f87171', background: 'rgba(239,68,68,0.15)', padding: '0.15rem 0.5rem', borderRadius: '6px', border: '1px solid rgba(239,68,68,0.3)', cursor: 'pointer' }}
+              style={{ fontSize: "0.875rem", color: "var(--hos-red)", background: 'rgba(239,68,68,0.15)', padding: '0.15rem 0.5rem', borderRadius: '6px', border: '1px solid rgba(239,68,68,0.3)', cursor: 'pointer' }}
             >
               ⚠️ 미뤄진 복습 {overdueCount}개 (재배치하기)
             </span>
           )}
         </div>
 
-        <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', margin: '0 0 0.5rem' }}>현재 저장된 예정일과 완료·스킵 상태 기준입니다. 과거 기준일의 일정과 상태 전체는 변경 이력 없이는 복원할 수 없습니다.</p>
+        <details className="hos-help"><summary>일정 집계 기준</summary><p>현재 저장된 예정일과 완료·스킵 상태 기준입니다. 과거 기준일의 일정과 상태 전체는 변경 이력 없이는 복원할 수 없습니다.</p></details>
         {todayReviews.length === 0 ? (
           <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', padding: '0.6rem 0', textAlign: 'center' }}>
-            🎉 오늘 예정된 복습이 없습니다. 새로운 지식을 집중 사냥해보세요!
+            오늘 예정된 복습이 없습니다.
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
             {[
               {
                 key: 'p1',
-                title: '📌 1원칙 · 당일 필수 복습 (1일차)',
+                title: '당일 필수 복습 · 1일차',
                 badgeColor: '#22d3ee',
                 badgeBg: 'rgba(34, 211, 238, 0.14)',
                 items: todayPrinciple1Reviews
               },
               {
                 key: 'p2',
-                title: '📚 2원칙 · 누적 복습 (4 · 7 · 14 · 30일차)',
+                title: '누적 복습 · 4·7·14·30일차',
                 badgeColor: '#a78bfa',
                 badgeBg: 'rgba(167, 139, 250, 0.14)',
                 items: todayPrinciple2Reviews
@@ -730,7 +730,7 @@ export default function EbbinghausPlanner({ onClose }) {
               <div key={sec.key} style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
                   <span style={{
-                    fontSize: '0.74rem',
+                    fontSize: "0.875rem",
                     fontWeight: 'bold',
                     color: sec.badgeColor,
                     background: sec.badgeBg,
@@ -749,7 +749,7 @@ export default function EbbinghausPlanner({ onClose }) {
                     const isSkipped = Boolean(rev.isSkipped);
                     return (
                       <div
-                        key={rev.id}
+                        key={rev.id} className="hos-review-task" data-status={rev.isCompleted ? "done" : isSkipped ? "skipped" : "pending"}
                         style={{
                           display: 'flex',
                           flexDirection: 'column',
@@ -757,7 +757,7 @@ export default function EbbinghausPlanner({ onClose }) {
                           gap: '0.5rem',
                           background: rev.isCompleted
                             ? 'rgba(16, 185, 129, 0.12)'
-                            : (isSkipped ? 'rgba(100, 116, 139, 0.14)' : 'rgba(0, 0, 0, 0.3)'),
+                            : (isSkipped ? 'rgba(100, 116, 139, 0.14)' : "var(--panel-bg)"),
                           border: `1px solid ${
                             rev.isCompleted
                               ? 'rgba(16, 185, 129, 0.35)'
@@ -801,8 +801,8 @@ export default function EbbinghausPlanner({ onClose }) {
                               return (
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginBottom: '0.25rem', flexWrap: 'wrap' }}>
                                   <span style={{
-                                    fontSize: '0.62rem',
-                                    color: isPrinciple1 ? '#22d3ee' : '#c084fc',
+                                    fontSize: "0.78rem",
+                                    color: isPrinciple1 ? '#22d3ee' : "var(--hos-purple)",
                                     background: isPrinciple1 ? 'rgba(34, 211, 238, 0.14)' : 'rgba(192, 132, 252, 0.14)',
                                     border: `1px solid ${isPrinciple1 ? 'rgba(34, 211, 238, 0.35)' : 'rgba(192, 132, 252, 0.35)'}`,
                                     padding: '0.05rem 0.35rem',
@@ -813,7 +813,7 @@ export default function EbbinghausPlanner({ onClose }) {
                                     {isPrinciple1 ? '1원칙' : '2원칙'}
                                   </span>
                                   <span style={{ 
-                                    fontSize: '0.68rem', 
+                                    fontSize: "0.78rem",
                                     color: subColor, 
                                     background: `${subColor}1e`, 
                                     border: `1px solid ${subColor}4d`,
@@ -825,7 +825,7 @@ export default function EbbinghausPlanner({ onClose }) {
                                     {rev.subject}
                                   </span>
                                   <span style={{ 
-                                    fontSize: '0.68rem', 
+                                    fontSize: "0.78rem",
                                     color: badge.color, 
                                     background: badge.bg, 
                                     border: `1px solid ${badge.border}`, 
@@ -839,8 +839,8 @@ export default function EbbinghausPlanner({ onClose }) {
                                   </span>
                                   {!rev.isCompleted && !isSkipped && rev.isPrevSkipped && (
                                     <span style={{
-                                      fontSize: '0.65rem',
-                                      color: '#fbbf24',
+                                      fontSize: "0.78rem",
+                                      color: "var(--hos-gold)",
                                       background: 'rgba(245, 158, 11, 0.2)',
                                       border: '1px solid rgba(245, 158, 11, 0.5)',
                                       padding: '0.05rem 0.35rem',
@@ -852,8 +852,8 @@ export default function EbbinghausPlanner({ onClose }) {
                                   )}
                                   {isSkipped && (
                                     <span style={{
-                                      fontSize: '0.65rem',
-                                      color: '#cbd5e1',
+                                      fontSize: "0.78rem",
+                                      color: "var(--text-primary)",
                                       background: 'rgba(148, 163, 184, 0.2)',
                                       border: '1px solid rgba(148, 163, 184, 0.4)',
                                       padding: '0.05rem 0.35rem',
@@ -864,29 +864,29 @@ export default function EbbinghausPlanner({ onClose }) {
                                     </span>
                                   )}
                                   {rev.isCompleted && rev.markedOnly && (
-                                    <span style={{ fontSize: '0.65rem', color: '#bae6fd', background: 'rgba(56, 189, 248, 0.16)', border: '1px solid rgba(56, 189, 248, 0.4)', padding: '0.05rem 0.35rem', borderRadius: '3px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
+                                    <span style={{ fontSize: "0.78rem", color: '#bae6fd', background: 'rgba(56, 189, 248, 0.16)', border: '1px solid rgba(56, 189, 248, 0.4)', padding: '0.05rem 0.35rem', borderRadius: '3px', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
                                       👁️ 눈바르기
                                     </span>
                                   )}
                                   {rev.isCompleted && curAch === 'high' && (
-                                    <span style={{ fontSize: '0.65rem', color: '#34d399', background: 'rgba(16, 185, 129, 0.2)', border: '1px solid rgba(16, 185, 129, 0.4)', padding: '0.05rem 0.3rem', borderRadius: '3px', fontWeight: 'bold' }}>
+                                    <span style={{ fontSize: "0.78rem", color: "var(--hos-green)", background: 'rgba(16, 185, 129, 0.2)', border: '1px solid rgba(16, 185, 129, 0.4)', padding: '0.05rem 0.3rem', borderRadius: '3px', fontWeight: 'bold' }}>
                                       🟢 상
                                     </span>
                                   )}
                                   {rev.isCompleted && curAch === 'mid' && (
-                                    <span style={{ fontSize: '0.65rem', color: '#93c5fd', background: 'rgba(59, 130, 246, 0.2)', border: '1px solid rgba(59, 130, 246, 0.4)', padding: '0.05rem 0.3rem', borderRadius: '3px', fontWeight: 'bold' }}>
+                                    <span style={{ fontSize: "0.78rem", color: "var(--hos-blue)", background: 'rgba(59, 130, 246, 0.2)', border: '1px solid rgba(59, 130, 246, 0.4)', padding: '0.05rem 0.3rem', borderRadius: '3px', fontWeight: 'bold' }}>
                                       🟡 중
                                     </span>
                                   )}
                                   {rev.isCompleted && curAch === 'low' && (
-                                    <span style={{ fontSize: '0.65rem', color: '#f87171', background: 'rgba(239, 68, 68, 0.2)', border: '1px solid rgba(239, 68, 68, 0.4)', padding: '0.05rem 0.3rem', borderRadius: '3px', fontWeight: 'bold' }}>
+                                    <span style={{ fontSize: "0.78rem", color: "var(--hos-red)", background: 'rgba(239, 68, 68, 0.2)', border: '1px solid rgba(239, 68, 68, 0.4)', padding: '0.05rem 0.3rem', borderRadius: '3px', fontWeight: 'bold' }}>
                                       🔴 하
                                     </span>
                                   )}
                                   {rev.score14 !== undefined && (
                                     <span style={{
-                                      fontSize: '0.65rem',
-                                      color: rev.score14 >= 80 ? '#34d399' : (rev.score14 >= 70 ? '#fbbf24' : '#f87171'),
+                                      fontSize: "0.78rem",
+                                      color: rev.score14 >= 80 ? "var(--hos-green)" : (rev.score14 >= 70 ? '#fbbf24' : '#f87171'),
                                       background: rev.score14 >= 80 ? 'rgba(16, 185, 129, 0.15)' : (rev.score14 >= 70 ? 'rgba(245, 158, 11, 0.15)' : 'rgba(239, 68, 68, 0.15)'),
                                       border: `1px solid ${rev.score14 >= 80 ? 'rgba(16, 185, 129, 0.4)' : (rev.score14 >= 70 ? 'rgba(245, 158, 11, 0.4)' : 'rgba(239, 68, 68, 0.4)')}`,
                                       padding: '0.05rem 0.35rem',
@@ -897,12 +897,12 @@ export default function EbbinghausPlanner({ onClose }) {
                                     </span>
                                   )}
                                   {rev.hasReReviewRegistered && (
-                                    <span style={{ fontSize: '0.65rem', color: '#c084fc', background: 'rgba(192, 132, 252, 0.15)', border: '1px solid rgba(192, 132, 252, 0.35)', padding: '0.05rem 0.3rem', borderRadius: '3px', fontWeight: 'bold' }}>
+                                    <span style={{ fontSize: "0.78rem", color: "var(--hos-purple)", background: 'rgba(192, 132, 252, 0.15)', border: '1px solid rgba(192, 132, 252, 0.35)', padding: '0.05rem 0.3rem', borderRadius: '3px', fontWeight: 'bold' }}>
                                       🔁 재복습 등록됨
                                     </span>
                                   )}
                                   {rev.isCompleted && rev.isDelayed && (
-                                    <span style={{ fontSize: '0.65rem', color: '#fbbf24', background: 'rgba(245, 158, 11, 0.18)', border: '1px solid rgba(245, 158, 11, 0.35)', padding: '0.05rem 0.3rem', borderRadius: '3px', fontWeight: 'bold' }} title={rev.delayNote || `${rev.delayedDays}일 지연 완료`}>
+                                    <span style={{ fontSize: "0.78rem", color: "var(--hos-gold)", background: 'rgba(245, 158, 11, 0.18)', border: '1px solid rgba(245, 158, 11, 0.35)', padding: '0.05rem 0.3rem', borderRadius: '3px', fontWeight: 'bold' }} title={rev.delayNote || `${rev.delayedDays}일 지연 완료`}>
                                       ⏰ {rev.delayedDays}일 지연 완료
                                     </span>
                                   )}
@@ -912,7 +912,7 @@ export default function EbbinghausPlanner({ onClose }) {
                             <div style={{
                               fontSize: '0.85rem',
                               fontWeight: 'bold',
-                              color: (rev.isCompleted || isSkipped) ? 'var(--text-muted)' : '#fff',
+                              color: (rev.isCompleted || isSkipped) ? 'var(--text-muted)' : "var(--text-primary)",
                               textDecoration: (rev.isCompleted || isSkipped) ? 'line-through' : 'none',
                               whiteSpace: 'nowrap',
                               overflow: 'hidden',
@@ -926,8 +926,8 @@ export default function EbbinghausPlanner({ onClose }) {
                               return (
                                 <div style={{
                                   marginTop: '0.28rem',
-                                  fontSize: '0.68rem',
-                                  color: '#93c5fd',
+                                  fontSize: "0.78rem",
+                                  color: "var(--hos-blue)",
                                   background: 'rgba(59, 130, 246, 0.1)',
                                   border: '1px solid rgba(59, 130, 246, 0.25)',
                                   padding: '0.15rem 0.4rem',
@@ -941,7 +941,7 @@ export default function EbbinghausPlanner({ onClose }) {
                           </div>
                         </div>
 
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.35rem', width: '100%', paddingTop: '0.38rem', borderTop: '1px solid rgba(255,255,255,0.06)', flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.35rem', width: '100%', paddingTop: '0.38rem', borderTop: "1px solid var(--panel-border)", flexWrap: 'wrap' }}>
                           {rev.isCompleted ? (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }} onClick={(e) => e.stopPropagation()}>
                               {(() => {
@@ -952,12 +952,12 @@ export default function EbbinghausPlanner({ onClose }) {
                                       type="button"
                                       onClick={() => handleSelectAchievement(rev.lectureId, rev.id, 'high')}
                                       style={{
-                                        fontSize: '0.66rem',
+                                        fontSize: "0.78rem",
                                         padding: '0.15rem 0.4rem',
                                         borderRadius: '3px',
-                                        border: curAch === 'high' ? '1px solid #10b981' : '1px solid rgba(255,255,255,0.08)',
-                                        background: curAch === 'high' ? 'rgba(16, 185, 129, 0.28)' : 'rgba(255,255,255,0.03)',
-                                        color: curAch === 'high' ? '#34d399' : 'var(--text-muted)',
+                                        border: curAch === 'high' ? '1px solid #10b981' : "1px solid var(--panel-border)",
+                                        background: curAch === 'high' ? 'rgba(16, 185, 129, 0.28)' : "var(--hos-subtle)",
+                                        color: curAch === 'high' ? "var(--hos-green)" : 'var(--text-muted)',
                                         cursor: 'pointer',
                                         fontWeight: curAch === 'high' ? 'bold' : 'normal'
                                       }}
@@ -969,12 +969,12 @@ export default function EbbinghausPlanner({ onClose }) {
                                       type="button"
                                       onClick={() => handleSelectAchievement(rev.lectureId, rev.id, 'mid')}
                                       style={{
-                                        fontSize: '0.66rem',
+                                        fontSize: "0.78rem",
                                         padding: '0.15rem 0.4rem',
                                         borderRadius: '3px',
-                                        border: curAch === 'mid' ? '1px solid #3b82f6' : '1px solid rgba(255,255,255,0.08)',
-                                        background: curAch === 'mid' ? 'rgba(59, 130, 246, 0.28)' : 'rgba(255,255,255,0.03)',
-                                        color: curAch === 'mid' ? '#93c5fd' : 'var(--text-muted)',
+                                        border: curAch === 'mid' ? '1px solid #3b82f6' : "1px solid var(--panel-border)",
+                                        background: curAch === 'mid' ? 'rgba(59, 130, 246, 0.28)' : "var(--hos-subtle)",
+                                        color: curAch === 'mid' ? "var(--hos-blue)" : 'var(--text-muted)',
                                         cursor: 'pointer',
                                         fontWeight: curAch === 'mid' ? 'bold' : 'normal'
                                       }}
@@ -986,12 +986,12 @@ export default function EbbinghausPlanner({ onClose }) {
                                       type="button"
                                       onClick={() => handleSelectAchievement(rev.lectureId, rev.id, 'low')}
                                       style={{
-                                        fontSize: '0.66rem',
+                                        fontSize: "0.78rem",
                                         padding: '0.15rem 0.4rem',
                                         borderRadius: '3px',
-                                        border: curAch === 'low' ? '1px solid #ef4444' : '1px solid rgba(255,255,255,0.08)',
-                                        background: curAch === 'low' ? 'rgba(239, 68, 68, 0.28)' : 'rgba(255,255,255,0.03)',
-                                        color: curAch === 'low' ? '#fca5a5' : 'var(--text-muted)',
+                                        border: curAch === 'low' ? '1px solid #ef4444' : "1px solid var(--panel-border)",
+                                        background: curAch === 'low' ? 'rgba(239, 68, 68, 0.28)' : "var(--hos-subtle)",
+                                        color: curAch === 'low' ? "var(--hos-red)" : 'var(--text-muted)',
                                         cursor: 'pointer',
                                         fontWeight: curAch === 'low' ? 'bold' : 'normal'
                                       }}
@@ -1008,12 +1008,12 @@ export default function EbbinghausPlanner({ onClose }) {
                                   type="button"
                                   onClick={() => handleRegisterReReview(rev.lectureId)}
                                   style={{
-                                    fontSize: '0.68rem',
+                                    fontSize: "0.78rem",
                                     padding: '0.15rem 0.45rem',
                                     borderRadius: '4px',
                                     border: '1px solid #f97316',
                                     background: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
-                                    color: '#fff',
+                                    color: "var(--text-primary)",
                                     cursor: 'pointer',
                                     fontWeight: 'bold',
                                     marginLeft: '0.2rem',
@@ -1034,7 +1034,7 @@ export default function EbbinghausPlanner({ onClose }) {
                                   background: 'none',
                                   border: 'none',
                                   color: 'var(--text-muted)',
-                                  fontSize: '0.72rem',
+                                  fontSize: "0.875rem",
                                   cursor: 'pointer',
                                   padding: '0.1rem 0.25rem',
                                   marginLeft: '2px'
@@ -1050,12 +1050,12 @@ export default function EbbinghausPlanner({ onClose }) {
                                 type="button"
                                 onClick={(e) => handleUnskipReview(e, rev.lectureId, rev.id)}
                                 style={{
-                                  fontSize: '0.7rem',
+                                  fontSize: "0.875rem",
                                   padding: '0.22rem 0.55rem',
                                   borderRadius: '5px',
                                   border: '1px solid rgba(148, 163, 184, 0.4)',
                                   background: 'rgba(148, 163, 184, 0.16)',
-                                  color: '#e2e8f0',
+                                  color: "var(--text-primary)",
                                   cursor: 'pointer',
                                   fontWeight: 'bold'
                                 }}
@@ -1071,21 +1071,21 @@ export default function EbbinghausPlanner({ onClose }) {
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '2px',
-                                background: 'rgba(255, 255, 255, 0.04)',
+                                background: "var(--hos-subtle)",
                                 padding: '2px',
                                 borderRadius: '5px',
-                                border: '1px solid rgba(255, 255, 255, 0.1)'
+                                border: "1px solid var(--panel-border)"
                               }}>
                                 <button
                                   type="button"
                                   onClick={() => handleToggleReview(rev.lectureId, rev.id, false, 'high')}
                                   style={{
-                                    fontSize: '0.68rem',
+                                    fontSize: "0.78rem",
                                     padding: '0.18rem 0.42rem',
                                     borderRadius: '3px',
                                     border: '1px solid rgba(16, 185, 129, 0.5)',
                                     background: 'rgba(16, 185, 129, 0.18)',
-                                    color: '#34d399',
+                                    color: "var(--hos-green)",
                                     cursor: 'pointer',
                                     fontWeight: 'bold',
                                     transition: 'all 0.15s ease'
@@ -1098,12 +1098,12 @@ export default function EbbinghausPlanner({ onClose }) {
                                   type="button"
                                   onClick={() => handleToggleReview(rev.lectureId, rev.id, false, 'mid')}
                                   style={{
-                                    fontSize: '0.68rem',
+                                    fontSize: "0.78rem",
                                     padding: '0.18rem 0.42rem',
                                     borderRadius: '3px',
                                     border: '1px solid rgba(59, 130, 246, 0.5)',
                                     background: 'rgba(59, 130, 246, 0.18)',
-                                    color: '#93c5fd',
+                                    color: "var(--hos-blue)",
                                     cursor: 'pointer',
                                     fontWeight: 'bold',
                                     transition: 'all 0.15s ease'
@@ -1116,12 +1116,12 @@ export default function EbbinghausPlanner({ onClose }) {
                                   type="button"
                                   onClick={() => handleToggleReview(rev.lectureId, rev.id, false, 'low')}
                                   style={{
-                                    fontSize: '0.68rem',
+                                    fontSize: "0.78rem",
                                     padding: '0.18rem 0.42rem',
                                     borderRadius: '3px',
                                     border: '1px solid rgba(239, 68, 68, 0.5)',
                                     background: 'rgba(239, 68, 68, 0.18)',
-                                    color: '#fca5a5',
+                                    color: "var(--hos-red)",
                                     cursor: 'pointer',
                                     fontWeight: 'bold',
                                     transition: 'all 0.15s ease'
@@ -1138,12 +1138,12 @@ export default function EbbinghausPlanner({ onClose }) {
                                   type="button"
                                   onClick={(e) => handleRequestSkipReview(e, rev)}
                                   style={{
-                                    fontSize: '0.68rem',
+                                    fontSize: "0.78rem",
                                     padding: '0.2rem 0.45rem',
                                     borderRadius: '4px',
                                     border: '1px solid rgba(148, 163, 184, 0.45)',
                                     background: 'rgba(100, 116, 139, 0.22)',
-                                    color: '#cbd5e1',
+                                    color: "var(--text-primary)",
                                     cursor: 'pointer',
                                     fontWeight: 'bold',
                                     display: 'inline-flex',
@@ -1160,10 +1160,10 @@ export default function EbbinghausPlanner({ onClose }) {
                               <button
                                 onClick={(e) => handleShiftReview(e, rev.lectureId, rev.id, -1)}
                                 style={{
-                                  background: 'rgba(255,255,255,0.06)',
-                                  border: '1px solid rgba(255,255,255,0.12)',
+                                  background: "var(--hos-subtle)",
+                                  border: "1px solid var(--panel-border)",
                                   color: 'var(--text-muted)',
-                                  fontSize: '0.68rem',
+                                  fontSize: "0.78rem",
                                   padding: '0.15rem 0.35rem',
                                   borderRadius: '3px',
                                   cursor: 'pointer'
@@ -1175,10 +1175,10 @@ export default function EbbinghausPlanner({ onClose }) {
                               <button
                                 onClick={(e) => handleShiftReview(e, rev.lectureId, rev.id, 1)}
                                 style={{
-                                  background: 'rgba(255,255,255,0.06)',
-                                  border: '1px solid rgba(255,255,255,0.12)',
+                                  background: "var(--hos-subtle)",
+                                  border: "1px solid var(--panel-border)",
                                   color: 'var(--text-muted)',
-                                  fontSize: '0.68rem',
+                                  fontSize: "0.78rem",
                                   padding: '0.15rem 0.35rem',
                                   borderRadius: '3px',
                                   cursor: 'pointer'
@@ -1203,25 +1203,25 @@ export default function EbbinghausPlanner({ onClose }) {
       {/* Add Form (Collapsible) */}
       {showAddForm && (
         <div style={{ background: 'rgba(139, 92, 246, 0.1)', border: '1px solid rgba(139, 92, 246, 0.3)', padding: '1.25rem', borderRadius: '10px', marginBottom: '1.5rem', animation: 'fadeIn 0.2s ease' }}>
-          <h3 style={{ fontSize: '0.95rem', marginBottom: '0.75rem', color: '#a78bfa', margin: '0 0 0.75rem 0' }}>배운 내용 기록 및 14714 스케줄 생성</h3>
+          <h3 style={{ fontSize: '0.95rem', marginBottom: '0.75rem', color: "var(--hos-purple)", margin: '0 0 0.75rem 0' }}>배운 내용 기록 및 14714 스케줄 생성</h3>
           <form onSubmit={handleAddLecture} style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <div style={{ flex: '1 1 140px' }}>
-              <label style={{ display: 'block', fontSize: '0.72rem', color: '#a78bfa', marginBottom: '0.2rem' }}>학습 날짜</label>
+              <label style={{ display: 'block', fontSize: "0.875rem", color: "var(--hos-purple)", marginBottom: '0.2rem' }}>학습 날짜</label>
               <input 
                 type="date" 
                 value={selectedDateForAdd}
                 onChange={(e) => setSelectedDateForAdd(e.target.value)}
                 required
-                style={{ width: '100%', padding: '0.5rem', background: 'rgba(0,0,0,0.3)', color: 'var(--text-primary)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '6px', fontSize: '0.82rem' }}
+                style={{ width: '100%', padding: '0.5rem', background: "var(--hos-subtle)", color: 'var(--text-primary)', border: "1px solid var(--panel-border)", borderRadius: '6px', fontSize: "0.875rem" }}
               />
             </div>
             <div style={{ flex: '1 1 200px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.2rem' }}>
-                <label style={{ fontSize: '0.72rem', color: '#a78bfa' }}>과목 (선택 또는 입력)</label>
+                <label style={{ fontSize: "0.875rem", color: "var(--hos-purple)" }}>과목 (선택 또는 입력)</label>
                 <button
                   type="button"
                   onClick={() => setShowSubjectModal(true)}
-                  style={{ background: 'none', border: 'none', color: '#38bdf8', fontSize: '0.7rem', cursor: 'pointer', padding: 0 }}
+                  style={{ background: 'none', border: 'none', color: "var(--hos-blue)", fontSize: "0.875rem", cursor: 'pointer', padding: 0 }}
                 >
                   + 과목 관리
                 </button>
@@ -1236,10 +1236,10 @@ export default function EbbinghausPlanner({ onClose }) {
                       style={{
                         padding: '0.15rem 0.45rem',
                         borderRadius: '8px',
-                        border: newSubject === s ? '1px solid #a78bfa' : '1px solid rgba(255,255,255,0.1)',
-                        background: newSubject === s ? 'rgba(167, 139, 250, 0.25)' : 'rgba(255,255,255,0.04)',
-                        color: newSubject === s ? '#c4b5fd' : '#94a3b8',
-                        fontSize: '0.73rem',
+                        border: newSubject === s ? '1px solid #a78bfa' : "1px solid var(--panel-border)",
+                        background: newSubject === s ? 'rgba(167, 139, 250, 0.25)' : "var(--hos-subtle)",
+                        color: newSubject === s ? '#c4b5fd' : "var(--text-muted)",
+                        fontSize: "0.875rem",
                         fontWeight: newSubject === s ? 'bold' : 'normal',
                         cursor: 'pointer'
                       }}
@@ -1255,18 +1255,18 @@ export default function EbbinghausPlanner({ onClose }) {
                 value={newSubject}
                 onChange={(e) => setNewSubject(e.target.value)}
                 required
-                style={{ width: '100%', padding: '0.5rem', background: 'rgba(0,0,0,0.3)', color: 'var(--text-primary)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '6px', fontSize: '0.82rem' }}
+                style={{ width: '100%', padding: '0.5rem', background: "var(--hos-subtle)", color: 'var(--text-primary)', border: "1px solid var(--panel-border)", borderRadius: '6px', fontSize: "0.875rem" }}
               />
             </div>
             <div style={{ flex: '2 1 200px' }}>
-              <label style={{ display: 'block', fontSize: '0.72rem', color: '#a78bfa', marginBottom: '0.2rem' }}>강의 / 단원 제목</label>
+              <label style={{ display: 'block', fontSize: "0.875rem", color: "var(--hos-purple)", marginBottom: '0.2rem' }}>강의 / 단원 제목</label>
               <input 
                 type="text" 
                 placeholder="예: 1강~3강 기본이론 및 문제풀이" 
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 required
-                style={{ width: '100%', padding: '0.5rem', background: 'rgba(0,0,0,0.3)', color: 'var(--text-primary)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '6px', fontSize: '0.82rem' }}
+                style={{ width: '100%', padding: '0.5rem', background: "var(--hos-subtle)", color: 'var(--text-primary)', border: "1px solid var(--panel-border)", borderRadius: '6px', fontSize: "0.875rem" }}
               />
             </div>
             <button type="submit" className="btn btn-primary" style={{ background: '#8b5cf6', borderColor: '#7c3aed', padding: '0.5rem 1rem', fontSize: '0.85rem' }}>
@@ -1276,8 +1276,9 @@ export default function EbbinghausPlanner({ onClose }) {
         </div>
       )}
 
+      <details open className="hos-disclosure hos-week-disclosure"><summary>주간 복습 일정 · 전체 보기</summary><section className="hos-review-schedule"><div className="hos-section-title"><h2>주간 일정</h2><span>날짜별 복습</span></div>
       {/* Weekly Navigation */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', background: 'rgba(0,0,0,0.2)', padding: '0.4rem 0.75rem', borderRadius: '8px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', background: "var(--hos-subtle)", padding: '0.4rem 0.75rem', borderRadius: '8px' }}>
         <button onClick={handlePrevWeek} className="btn btn-secondary" style={{ padding: '0.35rem' }}>
           <ChevronLeft size={18} />
         </button>
@@ -1304,13 +1305,13 @@ export default function EbbinghausPlanner({ onClose }) {
         gap: '0.6rem', 
         marginBottom: '0.75rem',
         padding: '0.45rem 0.8rem',
-        background: 'rgba(0,0,0,0.3)',
+        background: "var(--hos-subtle)",
         borderRadius: '8px',
-        border: '1px solid rgba(255,255,255,0.08)'
+        border: "1px solid var(--panel-border)"
       }}>
         {/* Left: Cycle Badges */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-          <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem', fontWeight: 'bold' }}>
+          <span style={{ color: 'var(--text-muted)', fontSize: "0.875rem", fontWeight: 'bold' }}>
             복습 주기:
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
@@ -1318,7 +1319,7 @@ export default function EbbinghausPlanner({ onClose }) {
               const b = getDayOffsetBadgeStyle(offset);
               return (
                 <span key={offset} style={{
-                  fontSize: '0.66rem',
+                  fontSize: "0.78rem",
                   padding: '0.06rem 0.35rem',
                   borderRadius: '3px',
                   background: b.bg,
@@ -1336,10 +1337,10 @@ export default function EbbinghausPlanner({ onClose }) {
         {/* Center: View Mode Toggle (과목별 모아보기 vs 일차별 순) */}
         <div style={{
           display: 'inline-flex',
-          background: 'rgba(255,255,255,0.06)',
+          background: "var(--hos-subtle)",
           borderRadius: '20px',
           padding: '0.15rem',
-          border: '1px solid rgba(255,255,255,0.1)'
+          border: "1px solid var(--panel-border)"
         }}>
           <button
             type="button"
@@ -1349,8 +1350,8 @@ export default function EbbinghausPlanner({ onClose }) {
               borderRadius: '16px',
               border: 'none',
               background: reviewViewMode === 'subject' ? '#8b5cf6' : 'transparent',
-              color: reviewViewMode === 'subject' ? '#fff' : 'var(--text-muted)',
-              fontSize: '0.7rem',
+              color: reviewViewMode === 'subject' ? "var(--text-primary)" : 'var(--text-muted)',
+              fontSize: "0.875rem",
               fontWeight: 'bold',
               cursor: 'pointer',
               display: 'flex',
@@ -1369,8 +1370,8 @@ export default function EbbinghausPlanner({ onClose }) {
               borderRadius: '16px',
               border: 'none',
               background: reviewViewMode === 'cycle' ? '#8b5cf6' : 'transparent',
-              color: reviewViewMode === 'cycle' ? '#fff' : 'var(--text-muted)',
-              fontSize: '0.7rem',
+              color: reviewViewMode === 'cycle' ? "var(--text-primary)" : 'var(--text-muted)',
+              fontSize: "0.875rem",
               fontWeight: 'bold',
               cursor: 'pointer',
               display: 'flex',
@@ -1386,7 +1387,7 @@ export default function EbbinghausPlanner({ onClose }) {
         {/* Right: Subject Interactive Filter Buttons */}
         {registeredSubjects.length > 0 && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-            <span style={{ color: 'var(--text-muted)', fontSize: '0.7rem', fontWeight: 'bold' }}>
+            <span style={{ color: 'var(--text-muted)', fontSize: "0.875rem", fontWeight: 'bold' }}>
               과목 필터:
             </span>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
@@ -1394,12 +1395,12 @@ export default function EbbinghausPlanner({ onClose }) {
                 type="button"
                 onClick={() => setSubjectFilter('all')}
                 style={{
-                  fontSize: '0.67rem',
+                  fontSize: "0.78rem",
                   padding: '0.08rem 0.45rem',
                   borderRadius: '4px',
-                  border: subjectFilter === 'all' ? '1px solid #38bdf8' : '1px solid rgba(255,255,255,0.12)',
-                  background: subjectFilter === 'all' ? 'rgba(56, 189, 248, 0.25)' : 'rgba(255,255,255,0.04)',
-                  color: subjectFilter === 'all' ? '#38bdf8' : 'var(--text-muted)',
+                  border: subjectFilter === 'all' ? '1px solid #38bdf8' : "1px solid var(--panel-border)",
+                  background: subjectFilter === 'all' ? 'rgba(56, 189, 248, 0.25)' : "var(--hos-subtle)",
+                  color: subjectFilter === 'all' ? "var(--hos-blue)" : 'var(--text-muted)',
                   fontWeight: 'bold',
                   cursor: 'pointer'
                 }}
@@ -1415,12 +1416,12 @@ export default function EbbinghausPlanner({ onClose }) {
                     type="button"
                     onClick={() => setSubjectFilter(isSelected ? 'all' : s)}
                     style={{
-                      fontSize: '0.67rem',
+                      fontSize: "0.78rem",
                       padding: '0.08rem 0.45rem',
                       borderRadius: '4px',
                       background: isSelected ? `${col}35` : `${col}15`,
                       border: isSelected ? `1.5px solid ${col}` : `1px solid ${col}4d`,
-                      color: isSelected ? '#fff' : col,
+                      color: isSelected ? "var(--text-primary)" : col,
                       fontWeight: 'bold',
                       cursor: 'pointer',
                       boxShadow: isSelected ? `0 0 8px ${col}66` : 'none',
@@ -1438,14 +1439,14 @@ export default function EbbinghausPlanner({ onClose }) {
       </div>
 
       {/* Weekly Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '0.6rem', flex: 1, marginBottom: '1.5rem' }}>
+      <div className="hos-review-week" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '0.6rem', flex: 1, marginBottom: '1.5rem' }}>
         {weekDays.map(day => (
           <div 
-            key={day.dateStr} 
+            key={day.dateStr} className="hos-week-day" data-today={day.isToday ? "yes" : "no"} data-vacation={day.isVacation ? "yes" : "no"}
             style={{ 
               background: day.isVacation 
                 ? 'rgba(16, 185, 129, 0.12)' 
-                : (day.isToday ? 'rgba(139, 92, 246, 0.15)' : 'rgba(0,0,0,0.2)'), 
+                : (day.isToday ? 'rgba(139, 92, 246, 0.15)' : "var(--panel-bg)"),
               border: day.isVacation
                 ? '1px solid rgba(16, 185, 129, 0.4)'
                 : `1px solid ${day.isToday ? 'rgba(139, 92, 246, 0.4)' : 'rgba(255,255,255,0.05)'}`,
@@ -1458,23 +1459,23 @@ export default function EbbinghausPlanner({ onClose }) {
             {/* Day Header */}
             <div style={{ 
               padding: '0.5rem 0.65rem', 
-              borderBottom: '1px solid rgba(255,255,255,0.05)',
+              borderBottom: "1px solid var(--panel-border)",
               background: day.isVacation
                 ? 'rgba(16, 185, 129, 0.22)' 
                 : (day.isToday ? 'rgba(139, 92, 246, 0.2)' : 'transparent'),
               display: 'flex', justifyContent: 'space-between', alignItems: 'center'
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                <span style={{ fontSize: '0.82rem', fontWeight: 'bold', color: day.isVacation ? '#34d399' : (day.isToday ? '#a78bfa' : 'var(--text-secondary)') }}>
+                <span style={{ fontSize: "0.875rem", fontWeight: 'bold', color: day.isVacation ? "var(--hos-green)" : (day.isToday ? '#a78bfa' : 'var(--text-secondary)') }}>
                   {day.dayName}
                 </span>
                 {day.isVacation && (
-                  <span style={{ fontSize: '0.6rem', background: 'rgba(16, 185, 129, 0.4)', color: '#fff', padding: '0.05rem 0.3rem', borderRadius: '3px' }}>
+                  <span style={{ fontSize: "0.78rem", background: 'rgba(16, 185, 129, 0.4)', color: "var(--text-primary)", padding: '0.05rem 0.3rem', borderRadius: '3px' }}>
                     🌴
                   </span>
                 )}
               </div>
-              <span style={{ fontSize: '0.75rem', color: day.isVacation ? '#34d399' : 'var(--text-muted)' }}>
+              <span style={{ fontSize: "0.875rem", color: day.isVacation ? "var(--hos-green)" : 'var(--text-muted)' }}>
                 {day.date.getDate()}일
               </span>
             </div>
@@ -1482,7 +1483,7 @@ export default function EbbinghausPlanner({ onClose }) {
             {/* Reviews List */}
             <div style={{ padding: '0.4rem', display: 'flex', flexDirection: 'column', gap: '0.4rem', flex: 1, overflowY: 'auto' }}>
               {day.reviews.length === 0 ? (
-                <div style={{ color: day.isVacation ? '#34d399' : 'var(--text-muted)', fontSize: '0.75rem', textAlign: 'center', marginTop: '1rem', opacity: 0.6 }}>
+                <div style={{ color: day.isVacation ? "var(--hos-green)" : 'var(--text-muted)', fontSize: "0.875rem", textAlign: 'center', marginTop: '1rem', opacity: 0.6 }}>
                   {day.isVacation ? '🌴 휴가' : (subjectFilter !== 'all' ? `${subjectFilter} 복습 없음` : '-')}
                 </div>
               ) : (
@@ -1496,7 +1497,7 @@ export default function EbbinghausPlanner({ onClose }) {
                       {/* 과목별 모아보기 모드일 때 과목 헤더 표시 */}
                       {isFirstOfSubject && (
                         <div style={{
-                          fontSize: '0.67rem',
+                          fontSize: "0.78rem",
                           fontWeight: 'bold',
                           color: subColor,
                           background: `${subColor}18`,
@@ -1518,7 +1519,7 @@ export default function EbbinghausPlanner({ onClose }) {
                         style={{ 
                           background: rev.isCompleted
                             ? 'rgba(16, 185, 129, 0.1)'
-                            : (rev.isSkipped ? 'rgba(100, 116, 139, 0.14)' : 'rgba(30, 41, 59, 0.8)'),
+                            : (rev.isSkipped ? 'rgba(100, 116, 139, 0.14)' : "var(--hos-subtle)"),
                           border: `1px solid ${
                             rev.isCompleted
                               ? 'rgba(16, 185, 129, 0.3)'
@@ -1539,7 +1540,7 @@ export default function EbbinghausPlanner({ onClose }) {
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.15rem' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '3px', flexWrap: 'wrap' }}>
                           <span style={{ 
-                            fontSize: '0.65rem', 
+                            fontSize: "0.78rem",
                             padding: '0.05rem 0.3rem', 
                             borderRadius: '3px',
                             background: badge.bg,
@@ -1551,12 +1552,12 @@ export default function EbbinghausPlanner({ onClose }) {
                           </span>
                           {!rev.isCompleted && !rev.isSkipped && rev.isPrevSkipped && (
                             <span style={{
-                              fontSize: '0.56rem',
+                              fontSize: "0.78rem",
                               padding: '1px 3px',
                               borderRadius: '2px',
                               background: 'rgba(245, 158, 11, 0.22)',
                               border: '1px solid rgba(245, 158, 11, 0.5)',
-                              color: '#fbbf24',
+                              color: "var(--hos-gold)",
                               fontWeight: 'bold'
                             }} title="직전 회차 스킵 - 우선 복습">
                               ⚠️우선
@@ -1564,11 +1565,11 @@ export default function EbbinghausPlanner({ onClose }) {
                           )}
                           {rev.isSkipped && (
                             <span style={{
-                              fontSize: '0.56rem',
+                              fontSize: "0.78rem",
                               padding: '1px 3px',
                               borderRadius: '2px',
                               background: 'rgba(148, 163, 184, 0.2)',
-                              color: '#cbd5e1',
+                              color: "var(--text-primary)",
                               fontWeight: 'bold'
                             }}>
                               ⏭️스킵{rev.markedOnly ? '·단권화' : ''}
@@ -1584,8 +1585,8 @@ export default function EbbinghausPlanner({ onClose }) {
                                 style={{
                                   background: 'rgba(100, 116, 139, 0.25)',
                                   border: '1px solid rgba(148, 163, 184, 0.35)',
-                                  color: '#cbd5e1',
-                                  fontSize: '0.58rem',
+                                  color: "var(--text-primary)",
+                                  fontSize: "0.78rem",
                                   padding: '0.05rem 0.25rem',
                                   borderRadius: '2px',
                                   cursor: 'pointer',
@@ -1599,10 +1600,10 @@ export default function EbbinghausPlanner({ onClose }) {
                             <button
                               onClick={(e) => handleShiftReview(e, rev.lectureId, rev.id, -1)}
                               style={{
-                                background: 'rgba(255,255,255,0.08)',
+                                background: "var(--hos-subtle)",
                                 border: 'none',
-                                color: '#cbd5e1',
-                                fontSize: '0.6rem',
+                                color: "var(--text-primary)",
+                                fontSize: "0.78rem",
                                 padding: '0.05rem 0.25rem',
                                 borderRadius: '2px',
                                 cursor: 'pointer'
@@ -1614,10 +1615,10 @@ export default function EbbinghausPlanner({ onClose }) {
                             <button
                               onClick={(e) => handleShiftReview(e, rev.lectureId, rev.id, 1)}
                               style={{
-                                background: 'rgba(255,255,255,0.08)',
+                                background: "var(--hos-subtle)",
                                 border: 'none',
-                                color: '#cbd5e1',
-                                fontSize: '0.6rem',
+                                color: "var(--text-primary)",
+                                fontSize: "0.78rem",
                                 padding: '0.05rem 0.25rem',
                                 borderRadius: '2px',
                                 cursor: 'pointer'
@@ -1634,8 +1635,8 @@ export default function EbbinghausPlanner({ onClose }) {
                             style={{
                               background: 'rgba(148, 163, 184, 0.18)',
                               border: 'none',
-                              color: '#cbd5e1',
-                              fontSize: '0.58rem',
+                              color: "var(--text-primary)",
+                              fontSize: "0.78rem",
                               padding: '0.05rem 0.25rem',
                               borderRadius: '2px',
                               cursor: 'pointer'
@@ -1650,33 +1651,33 @@ export default function EbbinghausPlanner({ onClose }) {
                           return (
                             <>
                               {rev.isCompleted && rev.markedOnly && (
-                                <span style={{ fontSize: '0.56rem', color: '#7dd3fc', background: 'rgba(56, 189, 248, 0.18)', padding: '1px 3px', borderRadius: '2px', fontWeight: 'bold' }} title="눈바르기 완료">
+                                <span style={{ fontSize: "0.78rem", color: "var(--hos-blue)", background: 'rgba(56, 189, 248, 0.18)', padding: '1px 3px', borderRadius: '2px', fontWeight: 'bold' }} title="눈바르기 완료">
                                   👁️
                                 </span>
                               )}
                               {rev.isCompleted && curAch === 'high' && (
-                                <span style={{ fontSize: '0.62rem', fontWeight: 'bold', color: '#34d399' }} title="성취도: 상">
+                                <span style={{ fontSize: "0.78rem", fontWeight: 'bold', color: "var(--hos-green)" }} title="성취도: 상">
                                   🟢상
                                 </span>
                               )}
                               {rev.isCompleted && curAch === 'mid' && (
-                                <span style={{ fontSize: '0.62rem', fontWeight: 'bold', color: '#93c5fd' }} title="성취도: 중">
+                                <span style={{ fontSize: "0.78rem", fontWeight: 'bold', color: "var(--hos-blue)" }} title="성취도: 중">
                                   🟡중
                                 </span>
                               )}
                               {rev.isCompleted && curAch === 'low' && (
-                                <span style={{ fontSize: '0.62rem', fontWeight: 'bold', color: '#f87171' }} title="성취도: 하">
+                                <span style={{ fontSize: "0.78rem", fontWeight: 'bold', color: "var(--hos-red)" }} title="성취도: 하">
                                   🔴하
                                 </span>
                               )}
                               {rev.score14 !== undefined && (
                                 <span style={{
-                                  fontSize: '0.58rem',
+                                  fontSize: "0.78rem",
                                   fontWeight: 'bold',
                                   padding: '1px 3px',
                                   borderRadius: '2px',
                                   background: rev.score14 >= 80 ? 'rgba(16, 185, 129, 0.25)' : (rev.score14 >= 70 ? 'rgba(245, 158, 11, 0.25)' : 'rgba(239, 68, 68, 0.25)'),
-                                  color: rev.score14 >= 80 ? '#34d399' : (rev.score14 >= 70 ? '#fbbf24' : '#f87171')
+                                  color: rev.score14 >= 80 ? "var(--hos-green)" : (rev.score14 >= 70 ? '#fbbf24' : '#f87171')
                                 }} title={`14일차 채점: ${rev.score14}점`}>
                                   {rev.score14}점
                                 </span>
@@ -1685,7 +1686,7 @@ export default function EbbinghausPlanner({ onClose }) {
                           );
                         })()}
                         {rev.isCompleted && rev.isDelayed && (
-                          <span style={{ fontSize: '0.6rem', color: '#fbbf24', background: 'rgba(245, 158, 11, 0.2)', padding: '1px 3px', borderRadius: '3px', fontWeight: 'bold' }} title={rev.delayNote || `${rev.delayedDays}일 지연 완료`}>
+                          <span style={{ fontSize: "0.78rem", color: "var(--hos-gold)", background: 'rgba(245, 158, 11, 0.2)', padding: '1px 3px', borderRadius: '3px', fontWeight: 'bold' }} title={rev.delayNote || `${rev.delayedDays}일 지연 완료`}>
                             +{rev.delayedDays}d
                           </span>
                         )}
@@ -1695,7 +1696,7 @@ export default function EbbinghausPlanner({ onClose }) {
                     
                     <div style={{ marginBottom: '0.14rem' }}>
                       <span style={{ 
-                        fontSize: '0.67rem', 
+                        fontSize: "0.78rem",
                         fontWeight: 'bold', 
                         color: subColor,
                         background: `${subColor}1e`,
@@ -1710,7 +1711,7 @@ export default function EbbinghausPlanner({ onClose }) {
                       </span>
                     </div>
                     <div style={{ 
-                      fontSize: '0.78rem', 
+                      fontSize: "0.875rem",
                       color: rev.isCompleted ? 'var(--text-muted)' : 'var(--text-primary)',
                       textDecoration: rev.isCompleted ? 'line-through' : 'none',
                       lineHeight: 1.25,
@@ -1730,8 +1731,9 @@ export default function EbbinghausPlanner({ onClose }) {
         ))}
       </div>
 
+      </section></details>
       {/* Collapsible Registered Lecture Tracks Management */}
-      <div style={{ background: 'rgba(0,0,0,0.2)', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.06)', overflow: 'hidden' }}>
+      <div style={{ background: "var(--hos-subtle)", borderRadius: '10px', border: "1px solid var(--panel-border)", overflow: 'hidden' }}>
         <button
           onClick={() => setShowLectureList(!showLectureList)}
           style={{
@@ -1747,15 +1749,15 @@ export default function EbbinghausPlanner({ onClose }) {
           }}
         >
           <span style={{ fontSize: '0.88rem', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            <BookOpen size={16} color="#8b5cf6" /> 등록된 전체 강의 트랙 관리 ({lectures.length}개)
+            <BookOpen size={16} color="#8b5cf6" /> 강의 트랙 관리 ({lectures.length}개)
           </span>
           {showLectureList ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
         </button>
 
         {showLectureList && (
-          <div style={{ padding: '0.75rem 1rem 1rem 1rem', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
+          <div style={{ padding: '0.75rem 1rem 1rem 1rem', borderTop: "1px solid var(--panel-border)" }}>
             {lectures.length === 0 ? (
-              <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', margin: 0 }}>아직 등록된 강의가 없습니다.</p>
+              <p style={{ color: 'var(--text-muted)', fontSize: "0.875rem", margin: 0 }}>아직 등록된 강의가 없습니다.</p>
             ) : (() => {
               const allTrackSubjects = Array.from(new Set([
                 ...registeredSubjects,
@@ -1789,23 +1791,23 @@ export default function EbbinghausPlanner({ onClose }) {
                     alignItems: 'center',
                     flexWrap: 'wrap',
                     gap: '0.5rem',
-                    background: 'rgba(255,255,255,0.03)',
+                    background: "var(--hos-subtle)",
                     padding: '0.55rem 0.75rem',
                     borderRadius: '8px',
-                    border: '1px solid rgba(255,255,255,0.06)'
+                    border: "1px solid var(--panel-border)"
                   }}>
                     {/* 과목별 필터 버튼 */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginRight: '0.15rem' }}>과목별:</span>
+                      <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)', marginRight: '0.15rem' }}>과목별:</span>
                       <button
                         type="button"
                         onClick={() => setTrackSubjectFilter('all')}
                         style={{
-                          fontSize: '0.72rem',
+                          fontSize: "0.875rem",
                           padding: '0.2rem 0.55rem',
                           borderRadius: '5px',
-                          border: trackSubjectFilter === 'all' ? '1px solid #8b5cf6' : '1px solid rgba(255,255,255,0.1)',
-                          background: trackSubjectFilter === 'all' ? 'rgba(139, 92, 246, 0.25)' : 'rgba(255,255,255,0.04)',
+                          border: trackSubjectFilter === 'all' ? '1px solid #8b5cf6' : "1px solid var(--panel-border)",
+                          background: trackSubjectFilter === 'all' ? 'rgba(139, 92, 246, 0.25)' : "var(--hos-subtle)",
                           color: trackSubjectFilter === 'all' ? '#e9d5ff' : 'var(--text-muted)',
                           fontWeight: trackSubjectFilter === 'all' ? 'bold' : 'normal',
                           cursor: 'pointer'
@@ -1824,11 +1826,11 @@ export default function EbbinghausPlanner({ onClose }) {
                             type="button"
                             onClick={() => setTrackSubjectFilter(sub)}
                             style={{
-                              fontSize: '0.72rem',
+                              fontSize: "0.875rem",
                               padding: '0.2rem 0.55rem',
                               borderRadius: '5px',
-                              border: isActive ? `1px solid ${subCol}` : '1px solid rgba(255,255,255,0.1)',
-                              background: isActive ? `${subCol}28` : 'rgba(255,255,255,0.04)',
+                              border: isActive ? `1px solid ${subCol}` : "1px solid var(--panel-border)",
+                              background: isActive ? `${subCol}28` : "var(--hos-subtle)",
                               color: isActive ? subCol : 'var(--text-muted)',
                               fontWeight: isActive ? 'bold' : 'normal',
                               cursor: 'pointer'
@@ -1846,12 +1848,12 @@ export default function EbbinghausPlanner({ onClose }) {
                         type="button"
                         onClick={() => setTrackSortMode('date')}
                         style={{
-                          fontSize: '0.7rem',
+                          fontSize: "0.875rem",
                           padding: '0.2rem 0.5rem',
                           borderRadius: '5px',
-                          border: trackSortMode === 'date' ? '1px solid #38bdf8' : '1px solid rgba(255,255,255,0.1)',
-                          background: trackSortMode === 'date' ? 'rgba(56, 189, 248, 0.18)' : 'rgba(255,255,255,0.03)',
-                          color: trackSortMode === 'date' ? '#7dd3fc' : 'var(--text-muted)',
+                          border: trackSortMode === 'date' ? '1px solid #38bdf8' : "1px solid var(--panel-border)",
+                          background: trackSortMode === 'date' ? 'rgba(56, 189, 248, 0.18)' : "var(--hos-subtle)",
+                          color: trackSortMode === 'date' ? "var(--hos-blue)" : 'var(--text-muted)',
                           fontWeight: trackSortMode === 'date' ? 'bold' : 'normal',
                           cursor: 'pointer'
                         }}
@@ -1862,12 +1864,12 @@ export default function EbbinghausPlanner({ onClose }) {
                         type="button"
                         onClick={() => setTrackSortMode('subject')}
                         style={{
-                          fontSize: '0.7rem',
+                          fontSize: "0.875rem",
                           padding: '0.2rem 0.5rem',
                           borderRadius: '5px',
-                          border: trackSortMode === 'subject' ? '1px solid #a78bfa' : '1px solid rgba(255,255,255,0.1)',
-                          background: trackSortMode === 'subject' ? 'rgba(167, 139, 250, 0.18)' : 'rgba(255,255,255,0.03)',
-                          color: trackSortMode === 'subject' ? '#ddd6fe' : 'var(--text-muted)',
+                          border: trackSortMode === 'subject' ? '1px solid #a78bfa' : "1px solid var(--panel-border)",
+                          background: trackSortMode === 'subject' ? 'rgba(167, 139, 250, 0.18)' : "var(--hos-subtle)",
+                          color: trackSortMode === 'subject' ? "var(--hos-purple)" : 'var(--text-muted)',
                           fontWeight: trackSortMode === 'subject' ? 'bold' : 'normal',
                           cursor: 'pointer'
                         }}
@@ -1890,7 +1892,7 @@ export default function EbbinghausPlanner({ onClose }) {
                           <div
                             key={lec.id}
                             style={{
-                              background: 'rgba(30, 41, 59, 0.85)',
+                              background: "var(--hos-subtle)",
                               border: '1.5px solid #38bdf8',
                               padding: '0.65rem 0.85rem',
                               borderRadius: '8px',
@@ -1906,18 +1908,18 @@ export default function EbbinghausPlanner({ onClose }) {
                                 style={{
                                   padding: '0.35rem 0.5rem',
                                   borderRadius: '6px',
-                                  background: 'rgba(0,0,0,0.45)',
-                                  border: '1px solid rgba(255,255,255,0.2)',
-                                  color: '#fff',
-                                  fontSize: '0.8rem',
+                                  background: "var(--hos-subtle)",
+                                  border: "1px solid var(--panel-border)",
+                                  color: "var(--text-primary)",
+                                  fontSize: "0.875rem",
                                   outline: 'none'
                                 }}
                               >
                                 {allTrackSubjects.map(s => (
-                                  <option key={s} value={s} style={{ background: '#0f172a', color: '#fff' }}>{s}</option>
+                                  <option key={s} value={s} style={{ background: "var(--hos-subtle)", color: "var(--text-primary)" }}>{s}</option>
                                 ))}
                                 {!allTrackSubjects.includes('기타') && (
-                                  <option value="기타" style={{ background: '#0f172a', color: '#fff' }}>기타</option>
+                                  <option value="기타" style={{ background: "var(--hos-subtle)", color: "var(--text-primary)" }}>기타</option>
                                 )}
                               </select>
 
@@ -1936,10 +1938,10 @@ export default function EbbinghausPlanner({ onClose }) {
                                   minWidth: '150px',
                                   padding: '0.35rem 0.6rem',
                                   borderRadius: '6px',
-                                  background: 'rgba(0,0,0,0.45)',
+                                  background: "var(--hos-subtle)",
                                   border: '1px solid rgba(56, 189, 248, 0.5)',
-                                  color: '#fff',
-                                  fontSize: '0.84rem',
+                                  color: "var(--text-primary)",
+                                  fontSize: "0.875rem",
                                   outline: 'none'
                                 }}
                               />
@@ -1952,8 +1954,8 @@ export default function EbbinghausPlanner({ onClose }) {
                                     background: 'linear-gradient(135deg, #10b981, #059669)',
                                     border: 'none',
                                     borderRadius: '6px',
-                                    color: '#fff',
-                                    fontSize: '0.76rem',
+                                    color: "var(--text-primary)",
+                                    fontSize: "0.875rem",
                                     fontWeight: 'bold',
                                     padding: '0.35rem 0.7rem',
                                     cursor: 'pointer'
@@ -1965,11 +1967,11 @@ export default function EbbinghausPlanner({ onClose }) {
                                   type="button"
                                   onClick={() => setEditingTrackId(null)}
                                   style={{
-                                    background: 'rgba(255,255,255,0.08)',
-                                    border: '1px solid rgba(255,255,255,0.15)',
+                                    background: "var(--hos-subtle)",
+                                    border: "1px solid var(--panel-border)",
                                     borderRadius: '6px',
-                                    color: '#cbd5e1',
-                                    fontSize: '0.76rem',
+                                    color: "var(--text-primary)",
+                                    fontSize: "0.875rem",
                                     padding: '0.35rem 0.65rem',
                                     cursor: 'pointer'
                                   }}
@@ -1983,11 +1985,11 @@ export default function EbbinghausPlanner({ onClose }) {
                       }
 
                       return (
-                        <div key={lec.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.03)', padding: '0.6rem 0.85rem', borderRadius: '6px', borderLeft: `3px solid ${subCol}` }}>
+                        <div key={lec.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: "var(--hos-subtle)", padding: '0.6rem 0.85rem', borderRadius: '6px', borderLeft: `3px solid ${subCol}` }}>
                           <div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
                               <span style={{
-                                fontSize: '0.68rem',
+                                fontSize: "0.78rem",
                                 fontWeight: 'bold',
                                 padding: '0.06rem 0.4rem',
                                 borderRadius: '4px',
@@ -2001,7 +2003,7 @@ export default function EbbinghausPlanner({ onClose }) {
                                 {lec.title}
                               </span>
                             </div>
-                            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                            <div style={{ fontSize: "0.875rem", color: 'var(--text-muted)', marginTop: '0.15rem' }}>
                               시작일: {lec.dateAdded} | 복습 진행률: {completedCount}/5
                             </div>
                             <div style={{ display: 'flex', gap: '0.3rem', marginTop: '0.35rem', flexWrap: 'wrap' }}>
@@ -2011,12 +2013,12 @@ export default function EbbinghausPlanner({ onClose }) {
                                   <span 
                                     key={rev.id}
                                     style={{
-                                      fontSize: '0.64rem',
+                                      fontSize: "0.78rem",
                                       padding: '0.06rem 0.35rem',
                                       borderRadius: '3px',
                                       background: rev.isCompleted ? 'rgba(16, 185, 129, 0.15)' : (rev.isSkipped ? 'rgba(100, 116, 139, 0.18)' : badge.bg),
                                       border: `1px solid ${rev.isCompleted ? 'rgba(16, 185, 129, 0.4)' : (rev.isSkipped ? 'rgba(148, 163, 184, 0.35)' : badge.border)}`,
-                                      color: rev.isCompleted ? '#34d399' : (rev.isSkipped ? '#94a3b8' : badge.color),
+                                      color: rev.isCompleted ? "var(--hos-green)" : (rev.isSkipped ? '#94a3b8' : badge.color),
                                       fontWeight: rev.isCompleted ? 'normal' : 'bold',
                                       opacity: (rev.isCompleted || rev.isSkipped) ? 0.75 : 1
                                     }}
@@ -2033,7 +2035,7 @@ export default function EbbinghausPlanner({ onClose }) {
                               type="button"
                               onClick={() => handleStartEditTrack(lec)}
                               className="btn btn-secondary"
-                              style={{ padding: '0.3rem', color: '#38bdf8', background: 'rgba(56, 189, 248, 0.12)' }}
+                              style={{ padding: '0.3rem', color: "var(--hos-blue)", background: 'rgba(56, 189, 248, 0.12)' }}
                               title="과목 및 강의명 수정"
                             >
                               <Edit2 size={14} />
@@ -2041,7 +2043,7 @@ export default function EbbinghausPlanner({ onClose }) {
                             <button 
                               onClick={() => handleDeleteLecture(lec.id)}
                               className="btn btn-secondary"
-                              style={{ padding: '0.3rem', color: '#ef4444', background: 'rgba(239, 68, 68, 0.1)' }}
+                              style={{ padding: '0.3rem', color: "var(--hos-red)", background: 'rgba(239, 68, 68, 0.1)' }}
                               title="강의 및 복습 삭제"
                             >
                               <Trash2 size={14} />
@@ -2071,15 +2073,15 @@ export default function EbbinghausPlanner({ onClose }) {
       {showManageModal && (
         <div style={{
           position: 'fixed', inset: 0,
-          background: 'rgba(0, 0, 0, 0.8)', backdropFilter: 'blur(5px)',
+          background: 'rgba(10,16,25,.68)', backdropFilter: 'blur(5px)',
           display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '1rem'
         }}>
           <div className="glass-panel animate-fade-in" style={{
-            maxWidth: '460px', width: '100%', background: '#0f172a', border: '1px solid #8b5cf6',
-            borderRadius: '16px', padding: '1.5rem', boxShadow: '0 10px 30px rgba(0,0,0,0.6)'
+            maxWidth: '460px', width: '100%', background: "var(--hos-subtle)", border: '1px solid #8b5cf6',
+            borderRadius: '16px', padding: '1.5rem', boxShadow: "none"
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-              <h3 style={{ margin: 0, fontSize: '1.15rem', color: '#c084fc', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.15rem', color: "var(--hos-purple)", display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                 <Settings size={20} /> 에빙하우스 복습 일정 설정
               </h3>
               <button onClick={() => setShowManageModal(false)} className="btn btn-secondary" style={{ padding: '0.25rem 0.5rem' }}>
@@ -2092,10 +2094,10 @@ export default function EbbinghausPlanner({ onClose }) {
 
               {/* Option 1: 14714 새출발 */}
               <div style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '10px', padding: '1rem' }}>
-                <div style={{ fontWeight: 'bold', color: '#f87171', fontSize: '0.92rem', marginBottom: '0.25rem' }}>
+                <div style={{ fontWeight: 'bold', color: "var(--hos-red)", fontSize: '0.92rem', marginBottom: '0.25rem' }}>
                   🔥 복습 전면 초기화 & 14714 새출발
                 </div>
-                <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: '0 0 0.75rem 0', lineHeight: 1.4 }}>
+                <p style={{ fontSize: "0.875rem", color: 'var(--text-muted)', margin: '0 0 0.75rem 0', lineHeight: 1.4 }}>
                   완료된 복습까지 모두 초기화하고, 오늘부터 하루 최대 3개씩 14714(5회) 주기로 쾌적하게 다시 시작합니다.
                 </p>
                 <button
@@ -2113,20 +2115,20 @@ export default function EbbinghausPlanner({ onClose }) {
                 return (
                   <div style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)', borderRadius: '10px', padding: '1rem' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
-                      <div style={{ fontWeight: 'bold', color: '#34d399', fontSize: '0.92rem' }}>
+                      <div style={{ fontWeight: 'bold', color: "var(--hos-green)", fontSize: '0.92rem' }}>
                         🌴 여행/휴가 모드 관리
                       </div>
-                      <span style={{ fontSize: '0.72rem', background: 'rgba(16, 185, 129, 0.25)', color: '#6ee7b7', padding: '0.1rem 0.45rem', borderRadius: '10px', fontWeight: 'bold' }}>
+                      <span style={{ fontSize: "0.875rem", background: 'rgba(16, 185, 129, 0.25)', color: "var(--hos-green)", padding: '0.1rem 0.45rem', borderRadius: '10px', fontWeight: 'bold' }}>
                         잔여: {vacQuota.remaining} / {vacQuota.max}일
                       </span>
                     </div>
-                    <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: '0 0 0.75rem 0', lineHeight: 1.4 }}>
+                    <p style={{ fontSize: "0.875rem", color: 'var(--text-muted)', margin: '0 0 0.75rem 0', lineHeight: 1.4 }}>
                       사전 예약(전날 22:00 전)을 통해 휴가를 등록하고 복습을 자동 연기합니다. (월 {vacQuota.max}일 공용 한도)
                     </p>
                     <button
                       onClick={() => { setShowManageModal(false); setShowVacationModal(true); }}
                       className="btn btn-secondary"
-                      style={{ width: '100%', background: 'rgba(16, 185, 129, 0.2)', border: '1px solid #10b981', color: '#34d399', padding: '0.5rem', fontSize: '0.85rem', fontWeight: 'bold' }}
+                      style={{ width: '100%', background: 'rgba(16, 185, 129, 0.2)', border: '1px solid #10b981', color: "var(--hos-green)", padding: '0.5rem', fontSize: '0.85rem', fontWeight: 'bold' }}
                     >
                       <Palmtree size={15} /> 여행/휴가 기간 설정 열기 (이번 달 잔여: {vacQuota.remaining} / {vacQuota.max}일)
                     </button>
@@ -2136,16 +2138,16 @@ export default function EbbinghausPlanner({ onClose }) {
 
               {/* Option 3: 밀린 복습 스마트 재배치 */}
               <div style={{ background: 'rgba(139, 92, 246, 0.1)', border: '1px solid rgba(139, 92, 246, 0.3)', borderRadius: '10px', padding: '1rem' }}>
-                <div style={{ fontWeight: 'bold', color: '#c084fc', fontSize: '0.92rem', marginBottom: '0.25rem' }}>
+                <div style={{ fontWeight: 'bold', color: "var(--hos-purple)", fontSize: '0.92rem', marginBottom: '0.25rem' }}>
                   ⚡ 밀린 복습 스마트 분배
                 </div>
-                <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: '0 0 0.75rem 0', lineHeight: 1.4 }}>
+                <p style={{ fontSize: "0.875rem", color: 'var(--text-muted)', margin: '0 0 0.75rem 0', lineHeight: 1.4 }}>
                   현재 {overdueCount}개의 밀린 복습이 있습니다. 하루에 감당 가능한 만큼 균등하게 재배치합니다.
                 </p>
                 <button
                   onClick={() => { setShowManageModal(false); setShowOverdueModal(true); }}
                   className="btn btn-secondary"
-                  style={{ width: '100%', background: 'rgba(139, 92, 246, 0.2)', border: '1px solid #8b5cf6', color: '#c084fc', padding: '0.5rem', fontSize: '0.85rem', fontWeight: 'bold' }}
+                  style={{ width: '100%', background: 'rgba(139, 92, 246, 0.2)', border: '1px solid #8b5cf6', color: "var(--hos-purple)", padding: '0.5rem', fontSize: '0.85rem', fontWeight: 'bold' }}
                 >
                   <Wand2 size={15} /> 밀린 복습 분배 마법사 열기
                 </button>
@@ -2159,16 +2161,16 @@ export default function EbbinghausPlanner({ onClose }) {
       {showVacationModal && (
         <div style={{
           position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0, 0, 0, 0.8)', backdropFilter: 'blur(4px)',
+          background: 'rgba(10,16,25,.68)', backdropFilter: 'blur(4px)',
           display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1001, padding: '1rem'
         }}>
           <div className="glass-panel animate-fade-in" style={{
-            maxWidth: '480px', width: '100%', background: '#0f172a', border: '1px solid #10b981',
-            borderRadius: '16px', padding: '1.5rem', boxShadow: '0 10px 25px rgba(0,0,0,0.5)',
+            maxWidth: '480px', width: '100%', background: "var(--hos-subtle)", border: '1px solid #10b981',
+            borderRadius: '16px', padding: '1.5rem', boxShadow: "none",
             maxHeight: '90vh', overflowY: 'auto'
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-              <h3 style={{ margin: 0, fontSize: '1.15rem', color: '#34d399', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.15rem', color: "var(--hos-green)", display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <Palmtree size={20} /> 여행/휴가 모드 설정
               </h3>
               <button onClick={() => setShowVacationModal(false)} className="btn btn-secondary" style={{ padding: '0.25rem 0.5rem' }}>
@@ -2189,13 +2191,13 @@ export default function EbbinghausPlanner({ onClose }) {
                     borderRadius: '8px',
                     padding: '0.65rem 0.85rem',
                     marginBottom: '1rem',
-                    fontSize: '0.78rem'
+                    fontSize: "0.875rem"
                   }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 'bold', color: '#34d399', marginBottom: '0.25rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 'bold', color: "var(--hos-green)", marginBottom: '0.25rem' }}>
                       <span>🎯 이번 달 잔여 휴가: {vacQuota.remaining} / {vacQuota.max}일</span>
-                      <span style={{ fontSize: '0.7rem', color: '#a7f3d0' }}>월 {vacQuota.max}일 공용 한도</span>
+                      <span style={{ fontSize: "0.875rem", color: "var(--hos-green)" }}>월 {vacQuota.max}일 공용 한도</span>
                     </div>
-                    <div style={{ color: '#cbd5e1', fontSize: '0.72rem', lineHeight: 1.45 }}>
+                    <div style={{ color: "var(--text-primary)", fontSize: "0.875rem", lineHeight: 1.45 }}>
                       • <strong>일반 휴가 사전 예약제</strong>: 전날 밤 22:00 이전까지만 예약 가능 (최단 예약 가능일: {earliestVacDate})<br />
                       • <strong>당일 긴급휴가</strong>: 월 2회, 오늘 하루(1일)만 즉시 사용 가능 (월 {vacQuota.max}일 쿼터 포함)<br />
                       • 일반·긴급휴가는 월 {vacQuota.max}일 공용 한도에서 차감하며 무차감 휴가는 제외합니다.
@@ -2205,30 +2207,30 @@ export default function EbbinghausPlanner({ onClose }) {
                   <form onSubmit={handleApplyVacation} style={{ background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)', padding: '1rem', borderRadius: '10px', marginBottom: '1.25rem' }}>
                     <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
                       <div style={{ flex: 1, minWidth: '120px' }}>
-                        <label style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.2rem' }}>시작일 (당일 불가)</label>
+                        <label style={{ fontSize: "0.875rem", color: 'var(--text-muted)', display: 'block', marginBottom: '0.2rem' }}>시작일 (당일 불가)</label>
                         <input 
                           type="date" 
                           min={earliestVacDate}
                           value={vacStartDate} 
                           onChange={(e) => setVacStartDate(e.target.value)} 
                           required 
-                          style={{ width: '100%', padding: '0.45rem', background: '#1e293b', color: '#fff', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '6px', fontSize: '0.82rem' }} 
+                          style={{ width: '100%', padding: '0.45rem', background: "var(--hos-subtle)", color: "var(--text-primary)", border: "1px solid var(--panel-border)", borderRadius: '6px', fontSize: "0.875rem" }}
                         />
                       </div>
                       <div style={{ flex: 1, minWidth: '120px' }}>
-                        <label style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.2rem' }}>종료일</label>
+                        <label style={{ fontSize: "0.875rem", color: 'var(--text-muted)', display: 'block', marginBottom: '0.2rem' }}>종료일</label>
                         <input 
                           type="date" 
                           min={vacStartDate || earliestVacDate}
                           value={vacEndDate} 
                           onChange={(e) => setVacEndDate(e.target.value)} 
                           required 
-                          style={{ width: '100%', padding: '0.45rem', background: '#1e293b', color: '#fff', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '6px', fontSize: '0.82rem' }} 
+                          style={{ width: '100%', padding: '0.45rem', background: "var(--hos-subtle)", color: "var(--text-primary)", border: "1px solid var(--panel-border)", borderRadius: '6px', fontSize: "0.875rem" }}
                         />
                       </div>
                     </div>
                     <div style={{ marginBottom: '0.75rem' }}>
-                      <label style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', marginBottom: '0.2rem' }}>
+                      <label style={{ fontSize: "0.875rem", color: 'var(--text-muted)', display: 'block', marginBottom: '0.2rem' }}>
                         휴가 사유 (사유 불문 쿼터 차감)
                       </label>
                       <input 
@@ -2236,7 +2238,7 @@ export default function EbbinghausPlanner({ onClose }) {
                         placeholder="예: 허리 통증 병원, 가족 행사, 정기 휴식 등" 
                         value={vacReason} 
                         onChange={(e) => setVacReason(e.target.value)} 
-                        style={{ width: '100%', padding: '0.45rem', background: '#1e293b', color: '#fff', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '6px', fontSize: '0.82rem' }} 
+                        style={{ width: '100%', padding: '0.45rem', background: "var(--hos-subtle)", color: "var(--text-primary)", border: "1px solid var(--panel-border)", borderRadius: '6px', fontSize: "0.875rem" }}
                       />
                     </div>
                     <button 
@@ -2248,7 +2250,7 @@ export default function EbbinghausPlanner({ onClose }) {
                         padding: '0.55rem',
                         background: vacQuota.remaining > 0 ? '#10b981' : '#475569',
                         border: 'none',
-                        color: vacQuota.remaining > 0 ? '#000' : '#94a3b8',
+                        color: vacQuota.remaining > 0 ? '#000' : "var(--text-muted)",
                         fontWeight: 'bold',
                         fontSize: '0.85rem',
                         cursor: vacQuota.remaining > 0 ? 'pointer' : 'not-allowed'
@@ -2267,12 +2269,12 @@ export default function EbbinghausPlanner({ onClose }) {
                     marginBottom: '1.25rem'
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
-                      <span style={{ fontSize: '0.84rem', fontWeight: 'bold', color: '#fbbf24' }}>
+                      <span style={{ fontSize: "0.875rem", fontWeight: 'bold', color: "var(--hos-gold)" }}>
                         ⚡ 당일 긴급휴가 (오늘 하루만)
                       </span>
                       <span style={{
-                        fontSize: '0.7rem',
-                        color: emergencyUsedCount >= 2 ? '#f87171' : '#fde68a',
+                        fontSize: "0.875rem",
+                        color: emergencyUsedCount >= 2 ? "var(--hos-red)" : "var(--hos-gold)",
                         background: 'rgba(245, 158, 11, 0.15)',
                         padding: '0.15rem 0.45rem',
                         borderRadius: '4px',
@@ -2281,7 +2283,7 @@ export default function EbbinghausPlanner({ onClose }) {
                         이번 달 {emergencyUsedCount} / 2회 사용
                       </span>
                     </div>
-                    <p style={{ margin: '0 0 0.65rem 0', fontSize: '0.72rem', color: '#cbd5e1', lineHeight: 1.4 }}>
+                    <p style={{ margin: '0 0 0.65rem 0', fontSize: "0.875rem", color: "var(--text-primary)", lineHeight: 1.4 }}>
                       갑작스러운 컨디션 난조 등 긴급 상황 시 오늘({todayStr}) <strong>1일만</strong> 즉시 휴가 처리합니다. (월 총 휴가 {vacQuota.max}일 쿼터에서 1일 차감)
                     </p>
                     <div style={{ marginBottom: '0.65rem' }}>
@@ -2294,11 +2296,11 @@ export default function EbbinghausPlanner({ onClose }) {
                         style={{
                           width: '100%',
                           padding: '0.45rem',
-                          background: '#1e293b',
-                          color: '#fff',
-                          border: '1px solid rgba(255,255,255,0.1)',
+                          background: "var(--hos-subtle)",
+                          color: "var(--text-primary)",
+                          border: "1px solid var(--panel-border)",
                           borderRadius: '6px',
-                          fontSize: '0.82rem',
+                          fontSize: "0.875rem",
                           opacity: emergencyCheck.allowed ? 1 : 0.6
                         }}
                       />
@@ -2312,9 +2314,9 @@ export default function EbbinghausPlanner({ onClose }) {
                         padding: '0.52rem',
                         background: emergencyCheck.allowed ? '#f59e0b' : '#475569',
                         border: 'none',
-                        color: emergencyCheck.allowed ? '#000' : '#94a3b8',
+                        color: emergencyCheck.allowed ? '#000' : "var(--text-muted)",
                         fontWeight: 'bold',
-                        fontSize: '0.84rem',
+                        fontSize: "0.875rem",
                         cursor: emergencyCheck.allowed ? 'pointer' : 'not-allowed',
                         borderRadius: '6px'
                       }}
@@ -2334,11 +2336,11 @@ export default function EbbinghausPlanner({ onClose }) {
                     marginBottom: '1.25rem'
                   }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-                      <span style={{ fontSize: '0.84rem', fontWeight: 'bold', color: '#38bdf8' }}>
+                      <span style={{ fontSize: "0.875rem", fontWeight: 'bold', color: "var(--hos-blue)" }}>
                         🩺 당일 무차감 휴가 (오늘 하루만)
                       </span>
                       <span style={{
-                        fontSize: '0.7rem',
+                        fontSize: "0.875rem",
                         color: '#bae6fd',
                         background: 'rgba(56, 189, 248, 0.15)',
                         padding: '0.15rem 0.45rem',
@@ -2348,7 +2350,7 @@ export default function EbbinghausPlanner({ onClose }) {
                         잔여 차감 없음
                       </span>
                     </div>
-                    <p style={{ margin: '0 0 0.65rem 0', fontSize: '0.72rem', color: '#cbd5e1', lineHeight: 1.4 }}>
+                    <p style={{ margin: '0 0 0.65rem 0', fontSize: "0.875rem", color: "var(--text-primary)", lineHeight: 1.4 }}>
                       질병·회복 등으로 오늘({todayStr}) 1일만 쉬어야 할 때 잔여 휴가 차감 없이 휴가 처리하고 이후 복습을 1일씩 밉니다.
                     </p>
                     <button
@@ -2361,9 +2363,9 @@ export default function EbbinghausPlanner({ onClose }) {
                         padding: '0.52rem',
                         background: storage.isVacationDate(todayStr) ? '#475569' : '#0284c7',
                         border: 'none',
-                        color: storage.isVacationDate(todayStr) ? '#94a3b8' : '#fff',
+                        color: storage.isVacationDate(todayStr) ? "var(--text-muted)" : "var(--text-primary)",
                         fontWeight: 'bold',
-                        fontSize: '0.84rem',
+                        fontSize: "0.875rem",
                         cursor: storage.isVacationDate(todayStr) ? 'not-allowed' : 'pointer',
                         borderRadius: '6px'
                       }}
@@ -2380,9 +2382,9 @@ export default function EbbinghausPlanner({ onClose }) {
             {/* Existing Vacations */}
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                <h4 style={{ fontSize: '0.88rem', color: '#fff', margin: 0 }}>등록된 휴가 내역</h4>
+                <h4 style={{ fontSize: '0.88rem', color: "var(--text-primary)", margin: 0 }}>등록된 휴가 내역</h4>
                 {vacations.some(v => v.endDate < todayStr) && (
-                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                  <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>
                     (지난 휴가 {vacations.filter(v => v.endDate < todayStr).length}건 숨김)
                   </span>
                 )}
@@ -2391,7 +2393,7 @@ export default function EbbinghausPlanner({ onClose }) {
                 const activeVacations = vacations.filter(v => v.endDate >= todayStr);
                 if (activeVacations.length === 0) {
                   return (
-                    <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', margin: 0, padding: '0.5rem 0' }}>
+                    <p style={{ color: 'var(--text-muted)', fontSize: "0.875rem", margin: 0, padding: '0.5rem 0' }}>
                       현재 진행 중이거나 예정된 휴가가 없습니다.
                     </p>
                   );
@@ -2399,28 +2401,28 @@ export default function EbbinghausPlanner({ onClose }) {
                 return (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                     {activeVacations.map(v => (
-                      <div key={v.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(255,255,255,0.03)', padding: '0.5rem 0.75rem', borderRadius: '6px' }}>
+                      <div key={v.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: "var(--hos-subtle)", padding: '0.5rem 0.75rem', borderRadius: '6px' }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                          <span style={{ fontSize: '0.82rem', color: '#34d399', fontWeight: 'bold' }}>
+                          <span style={{ fontSize: "0.875rem", color: "var(--hos-green)", fontWeight: 'bold' }}>
                             {v.startDate} ~ {v.endDate} ({v.days}일간)
                             {v.isEmergency && (
-                              <span style={{ fontSize: '0.68rem', background: 'rgba(245, 158, 11, 0.22)', color: '#fbbf24', padding: '0.1rem 0.35rem', borderRadius: '4px', marginLeft: '0.4rem' }}>
+                              <span style={{ fontSize: "0.78rem", background: 'rgba(245, 158, 11, 0.22)', color: "var(--hos-gold)", padding: '0.1rem 0.35rem', borderRadius: '4px', marginLeft: '0.4rem' }}>
                                 ⚡ 긴급
                               </span>
                             )}
                             {v.countsTowardQuota === false && (
-                              <span style={{ fontSize: '0.68rem', background: 'rgba(56, 189, 248, 0.22)', color: '#38bdf8', padding: '0.1rem 0.35rem', borderRadius: '4px', marginLeft: '0.4rem' }}>
+                              <span style={{ fontSize: "0.78rem", background: 'rgba(56, 189, 248, 0.22)', color: "var(--hos-blue)", padding: '0.1rem 0.35rem', borderRadius: '4px', marginLeft: '0.4rem' }}>
                                 🩺 무차감
                               </span>
                             )}
                             {v.startDate <= todayStr && v.endDate >= todayStr && (
-                              <span style={{ fontSize: '0.68rem', background: 'rgba(16, 185, 129, 0.2)', padding: '0.1rem 0.35rem', borderRadius: '4px', marginLeft: '0.4rem' }}>
+                              <span style={{ fontSize: "0.78rem", background: 'rgba(16, 185, 129, 0.2)', padding: '0.1rem 0.35rem', borderRadius: '4px', marginLeft: '0.4rem' }}>
                                 진행 중 🌴
                               </span>
                             )}
                           </span>
                           {v.reason && (
-                            <span style={{ fontSize: '0.74rem', color: '#94a3b8' }}>
+                            <span style={{ fontSize: "0.875rem", color: "var(--text-muted)" }}>
                               📝 {v.reason}
                             </span>
                           )}
@@ -2428,7 +2430,7 @@ export default function EbbinghausPlanner({ onClose }) {
                         <button 
                           onClick={() => handleRevertVacation(v.id)}
                           className="btn btn-secondary"
-                          style={{ padding: '0.25rem 0.5rem', fontSize: '0.72rem', color: '#ef4444' }}
+                          style={{ padding: '0.25rem 0.5rem', fontSize: "0.875rem", color: "var(--hos-red)" }}
                         >
                           취소(원복)
                         </button>
@@ -2446,15 +2448,15 @@ export default function EbbinghausPlanner({ onClose }) {
       {showOverdueModal && (
         <div style={{
           position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0, 0, 0, 0.8)', backdropFilter: 'blur(4px)',
+          background: 'rgba(10,16,25,.68)', backdropFilter: 'blur(4px)',
           display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1001, padding: '1rem'
         }}>
           <div className="glass-panel animate-fade-in" style={{
-            maxWidth: '460px', width: '100%', background: '#0f172a', border: '1px solid #8b5cf6',
-            borderRadius: '16px', padding: '1.5rem', boxShadow: '0 10px 25px rgba(0,0,0,0.5)'
+            maxWidth: '460px', width: '100%', background: "var(--hos-subtle)", border: '1px solid #8b5cf6',
+            borderRadius: '16px', padding: '1.5rem', boxShadow: "none"
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-              <h3 style={{ margin: 0, fontSize: '1.15rem', color: '#c084fc', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.15rem', color: "var(--hos-purple)", display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                 <Wand2 size={20} /> 남은 복습 체계적 재배치 {overdueCount > 0 ? `(밀린 복습 ${overdueCount}개)` : ''}
               </h3>
               <button onClick={() => setShowOverdueModal(false)} className="btn btn-secondary" style={{ padding: '0.25rem 0.5rem' }}>
@@ -2469,10 +2471,10 @@ export default function EbbinghausPlanner({ onClose }) {
                 borderRadius: '10px',
                 padding: '0.8rem 0.9rem'
               }}>
-                <div style={{ fontWeight: 'bold', fontSize: '0.9rem', color: '#c084fc', marginBottom: '0.2rem' }}>
+                <div style={{ fontWeight: 'bold', fontSize: '0.9rem', color: "var(--hos-purple)", marginBottom: '0.2rem' }}>
                   ✨ 체계적 재배치 (하루 N개 목표)
                 </div>
-                <div style={{ fontSize: '0.74rem', color: '#cbd5e1', marginBottom: '0.65rem', lineHeight: 1.4 }}>
+                <div style={{ fontSize: "0.875rem", color: "var(--text-primary)", marginBottom: '0.65rem', lineHeight: 1.4 }}>
                   남은 복습을 분산 배정합니다. 미래 예정분도 이동할 수 있으며 휴가·일정 제약에 따라 실제 개수와 회차 간격이 달라질 수 있습니다.
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.4rem' }}>
@@ -2484,11 +2486,11 @@ export default function EbbinghausPlanner({ onClose }) {
                       style={{
                         background: n === 3 ? '#8b5cf6' : 'rgba(139, 92, 246, 0.22)',
                         border: '1px solid #8b5cf6',
-                        color: '#fff',
+                        color: "var(--text-primary)",
                         padding: '0.55rem 0.25rem',
                         borderRadius: '6px',
                         fontWeight: 'bold',
-                        fontSize: '0.82rem',
+                        fontSize: "0.875rem",
                         cursor: 'pointer'
                       }}
                     >
@@ -2502,14 +2504,14 @@ export default function EbbinghausPlanner({ onClose }) {
                 onClick={() => handleDistributeOverdue(2)}
                 className="btn"
                 style={{
-                  background: 'rgba(59, 130, 246, 0.15)', border: '1px solid #3b82f6', color: '#60a5fa',
+                  background: 'rgba(59, 130, 246, 0.15)', border: '1px solid #3b82f6', color: "var(--hos-blue)",
                   padding: '0.75rem 0.9rem', borderRadius: '8px', textAlign: 'left', cursor: 'pointer',
                   display: 'flex', justifyContent: 'space-between', alignItems: 'center'
                 }}
               >
                 <div>
                   <div style={{ fontWeight: 'bold', fontSize: '0.9rem' }}>🌿 하루 2개씩 순차 균등 분배</div>
-                  <div style={{ fontSize: '0.75rem', opacity: 0.8, marginTop: '0.15rem' }}>
+                  <div style={{ fontSize: "0.875rem", opacity: 0.8, marginTop: '0.15rem' }}>
                     부담 없이 매일 2개씩 나누어 배치합니다.
                   </div>
                 </div>
@@ -2520,14 +2522,14 @@ export default function EbbinghausPlanner({ onClose }) {
                 onClick={handleMoveOverdueToTodayModal}
                 className="btn"
                 style={{
-                  background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.4)', color: '#f87171',
+                  background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.4)', color: "var(--hos-red)",
                   padding: '0.75rem 0.9rem', borderRadius: '8px', textAlign: 'left', cursor: 'pointer',
                   display: 'flex', justifyContent: 'space-between', alignItems: 'center'
                 }}
               >
                 <div>
                   <div style={{ fontWeight: 'bold', fontSize: '0.9rem' }}>⚡ 오늘 날짜로 모두 당겨오기</div>
-                  <div style={{ fontSize: '0.75rem', opacity: 0.8, marginTop: '0.15rem' }}>
+                  <div style={{ fontSize: "0.875rem", opacity: 0.8, marginTop: '0.15rem' }}>
                     {overdueCount}개의 밀린 복습을 전부 오늘 일정으로 이동합니다.
                   </div>
                 </div>
@@ -2557,7 +2559,7 @@ export default function EbbinghausPlanner({ onClose }) {
             style={{
               position: 'fixed',
               inset: 0,
-              background: 'rgba(0, 0, 0, 0.78)',
+              background: 'rgba(10,16,25,.68)',
               backdropFilter: 'blur(6px)',
               display: 'flex',
               alignItems: 'center',
@@ -2575,8 +2577,8 @@ export default function EbbinghausPlanner({ onClose }) {
                 padding: '1.4rem',
                 borderRadius: '14px',
                 border: '1px solid rgba(139, 92, 246, 0.45)',
-                background: '#0f172a',
-                boxShadow: '0 20px 45px rgba(0, 0, 0, 0.75)',
+                background: "var(--hos-subtle)",
+                boxShadow: "none",
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '1rem'
@@ -2587,7 +2589,7 @@ export default function EbbinghausPlanner({ onClose }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
                   <span style={{ fontSize: '1.15rem' }}>⭐</span>
-                  <h3 style={{ margin: 0, fontSize: '1.05rem', color: '#c084fc', fontWeight: 800 }}>
+                  <h3 style={{ margin: 0, fontSize: '1.05rem', color: "var(--hos-purple)", fontWeight: 800 }}>
                     복습 성취도 평가
                   </h3>
                 </div>
@@ -2611,15 +2613,15 @@ export default function EbbinghausPlanner({ onClose }) {
 
               {/* Target Lecture Info Card */}
               <div style={{
-                background: 'rgba(255, 255, 255, 0.04)',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
+                background: "var(--hos-subtle)",
+                border: "1px solid var(--panel-border)",
                 borderLeft: `4px solid ${subColor}`,
                 borderRadius: '8px',
                 padding: '0.8rem 0.95rem'
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.35rem', flexWrap: 'wrap' }}>
                   <span style={{
-                    fontSize: '0.72rem',
+                    fontSize: "0.875rem",
                     fontWeight: 'bold',
                     color: subColor,
                     background: `${subColor}22`,
@@ -2630,7 +2632,7 @@ export default function EbbinghausPlanner({ onClose }) {
                     {target.subject}
                   </span>
                   <span style={{
-                    fontSize: '0.72rem',
+                    fontSize: "0.875rem",
                     fontWeight: 'bold',
                     color: badge.color,
                     background: badge.bg,
@@ -2641,7 +2643,7 @@ export default function EbbinghausPlanner({ onClose }) {
                     {badge.label}
                   </span>
                   {target.targetDate && (
-                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginLeft: 'auto' }}>
+                    <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)', marginLeft: 'auto' }}>
                       📅 {target.targetDate}
                     </span>
                   )}
@@ -2650,7 +2652,7 @@ export default function EbbinghausPlanner({ onClose }) {
                 <div style={{
                   fontSize: '0.96rem',
                   fontWeight: 'bold',
-                  color: '#fff',
+                  color: "var(--text-primary)",
                   lineHeight: 1.35,
                   marginBottom: '0.3rem',
                   wordBreak: 'break-word'
@@ -2663,8 +2665,8 @@ export default function EbbinghausPlanner({ onClose }) {
                   if (!guide) return null;
                   return (
                     <div style={{
-                      fontSize: '0.73rem',
-                      color: '#93c5fd',
+                      fontSize: "0.875rem",
+                      color: "var(--hos-blue)",
                       background: 'rgba(59, 130, 246, 0.12)',
                       border: '1px solid rgba(59, 130, 246, 0.3)',
                       borderRadius: '6px',
@@ -2678,11 +2680,11 @@ export default function EbbinghausPlanner({ onClose }) {
                 })()}
 
                 {scoreInfo ? (
-                  <div style={{ fontSize: '0.74rem', color: '#cbd5e1', lineHeight: 1.4 }}>
-                    💡 1·4·7·14일차 복습 완료 시 <strong style={{ color: '#38bdf8' }}>100점 만점 자동 채점 & 재복습 판정</strong>에 반영됩니다.
+                  <div style={{ fontSize: "0.875rem", color: "var(--text-primary)", lineHeight: 1.4 }}>
+                    💡 1·4·7·14일차 복습 완료 시 <strong style={{ color: "var(--hos-blue)" }}>100점 만점 자동 채점 & 재복습 판정</strong>에 반영됩니다.
                   </div>
                 ) : (
-                  <div style={{ fontSize: '0.74rem', color: '#facc15', lineHeight: 1.4 }}>
+                  <div style={{ fontSize: "0.875rem", color: "var(--hos-gold)", lineHeight: 1.4 }}>
                     🏆 <strong>30일차 최종 인출 단계</strong>입니다. (100점 채점 외 5회독 완주 기록)
                   </div>
                 )}
@@ -2694,8 +2696,8 @@ export default function EbbinghausPlanner({ onClose }) {
                     background: 'rgba(16, 185, 129, 0.15)',
                     border: '1px solid rgba(16, 185, 129, 0.35)',
                     borderRadius: '4px',
-                    fontSize: '0.75rem',
-                    color: '#34d399',
+                    fontSize: "0.875rem",
+                    color: "var(--hos-green)",
                     fontWeight: 'bold',
                     display: 'flex',
                     alignItems: 'center',
@@ -2726,13 +2728,13 @@ export default function EbbinghausPlanner({ onClose }) {
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '0.92rem', fontWeight: 'bold', color: '#34d399' }}>
+                    <span style={{ fontSize: '0.92rem', fontWeight: 'bold', color: "var(--hos-green)" }}>
                       🟢 상 (완벽 이해)
                     </span>
                     <span style={{
-                      fontSize: '0.75rem',
+                      fontSize: "0.875rem",
                       fontWeight: 'bold',
-                      color: '#fff',
+                      color: "var(--text-primary)",
                       background: 'rgba(16, 185, 129, 0.4)',
                       padding: '0.1rem 0.45rem',
                       borderRadius: '4px'
@@ -2740,7 +2742,7 @@ export default function EbbinghausPlanner({ onClose }) {
                       {scoreInfo ? `+${scoreInfo.high}점` : '완벽 인출'}
                     </span>
                   </div>
-                  <span style={{ fontSize: '0.74rem', color: '#94a3b8' }}>
+                  <span style={{ fontSize: "0.875rem", color: "var(--text-muted)" }}>
                     막힘없이 개념을 완벽히 설명할 수 있고 문제를 즉시 해결함
                   </span>
                 </button>
@@ -2763,13 +2765,13 @@ export default function EbbinghausPlanner({ onClose }) {
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '0.92rem', fontWeight: 'bold', color: '#60a5fa' }}>
+                    <span style={{ fontSize: '0.92rem', fontWeight: 'bold', color: "var(--hos-blue)" }}>
                       🟡 중 (적정 이해)
                     </span>
                     <span style={{
-                      fontSize: '0.75rem',
+                      fontSize: "0.875rem",
                       fontWeight: 'bold',
-                      color: '#fff',
+                      color: "var(--text-primary)",
                       background: 'rgba(59, 130, 246, 0.4)',
                       padding: '0.1rem 0.45rem',
                       borderRadius: '4px'
@@ -2777,7 +2779,7 @@ export default function EbbinghausPlanner({ onClose }) {
                       {scoreInfo ? `+${scoreInfo.mid}점` : '적정 인출'}
                     </span>
                   </div>
-                  <span style={{ fontSize: '0.74rem', color: '#94a3b8' }}>
+                  <span style={{ fontSize: "0.875rem", color: "var(--text-muted)" }}>
                     대부분 기억나고 풀 수 있으나 일부 애매하거나 헷갈리는 부분 있음
                   </span>
                 </button>
@@ -2800,13 +2802,13 @@ export default function EbbinghausPlanner({ onClose }) {
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: '0.92rem', fontWeight: 'bold', color: '#f87171' }}>
+                    <span style={{ fontSize: '0.92rem', fontWeight: 'bold', color: "var(--hos-red)" }}>
                       🔴 하 (부족·취약)
                     </span>
                     <span style={{
-                      fontSize: '0.75rem',
+                      fontSize: "0.875rem",
                       fontWeight: 'bold',
-                      color: '#fff',
+                      color: "var(--text-primary)",
                       background: 'rgba(239, 68, 68, 0.4)',
                       padding: '0.1rem 0.45rem',
                       borderRadius: '4px'
@@ -2814,7 +2816,7 @@ export default function EbbinghausPlanner({ onClose }) {
                       {scoreInfo ? `+${scoreInfo.low}점` : '보충 필요'}
                     </span>
                   </div>
-                  <span style={{ fontSize: '0.74rem', color: '#94a3b8' }}>
+                  <span style={{ fontSize: "0.875rem", color: "var(--text-muted)" }}>
                     개념이 가물가물하거나 문제 풀이에 어려움이 있어 추가 복습 필요
                   </span>
                 </button>
@@ -2829,10 +2831,10 @@ export default function EbbinghausPlanner({ onClose }) {
                     style={{
                       background: 'rgba(239, 68, 68, 0.15)',
                       border: '1px solid rgba(239, 68, 68, 0.4)',
-                      color: '#f87171',
+                      color: "var(--hos-red)",
                       borderRadius: '6px',
                       padding: '0.5rem 0.8rem',
-                      fontSize: '0.8rem',
+                      fontSize: "0.875rem",
                       fontWeight: 'bold',
                       cursor: 'pointer',
                       display: 'flex',
@@ -2852,7 +2854,7 @@ export default function EbbinghausPlanner({ onClose }) {
                   className="btn btn-secondary"
                   style={{
                     padding: '0.5rem 1rem',
-                    fontSize: '0.82rem',
+                    fontSize: "0.875rem",
                     borderRadius: '6px'
                   }}
                 >
@@ -2868,22 +2870,22 @@ export default function EbbinghausPlanner({ onClose }) {
       {score14ModalTarget && (
         <div style={{
           position: 'fixed', inset: 0,
-          background: 'rgba(0, 0, 0, 0.82)', backdropFilter: 'blur(8px)',
+          background: 'rgba(10,16,25,.68)', backdropFilter: 'blur(8px)',
           display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: '1rem'
         }}>
           <div className="glass-panel animate-fade-in" style={{
-            maxWidth: '460px', width: '100%', background: '#0f172a',
+            maxWidth: '460px', width: '100%', background: "var(--hos-subtle)",
             border: score14ModalTarget.score14 >= 80
               ? '1px solid #10b981'
               : (score14ModalTarget.score14 >= 70 ? '1px solid #f59e0b' : '1px solid #ef4444'),
-            borderRadius: '16px', padding: '1.75rem', boxShadow: '0 20px 50px rgba(0,0,0,0.7)',
+            borderRadius: '16px', padding: '1.75rem', boxShadow: "none",
             display: 'flex', flexDirection: 'column', gap: '1.15rem'
           }}>
             {/* Header */}
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
                 <span style={{
-                  fontSize: '0.74rem',
+                  fontSize: "0.875rem",
                   fontWeight: 'bold',
                   padding: '0.2rem 0.6rem',
                   borderRadius: '20px',
@@ -2894,7 +2896,7 @@ export default function EbbinghausPlanner({ onClose }) {
                     ? '1px solid #10b981'
                     : (score14ModalTarget.score14 >= 70 ? '1px solid #f59e0b' : '1px solid #ef4444'),
                   color: score14ModalTarget.score14 >= 80
-                    ? '#34d399'
+                    ? "var(--hos-green)"
                     : (score14ModalTarget.score14 >= 70 ? '#fbbf24' : '#f87171'),
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -2912,15 +2914,15 @@ export default function EbbinghausPlanner({ onClose }) {
                   <X size={18} />
                 </button>
               </div>
-              <h3 style={{ margin: '0.2rem 0', fontSize: '1.2rem', color: '#fff', fontWeight: 'bold' }}>
+              <h3 style={{ margin: '0.2rem 0', fontSize: '1.2rem', color: "var(--text-primary)", fontWeight: 'bold' }}>
                 14일차 복습 100점 만점 채점 결과
               </h3>
             </div>
 
             {/* Target lecture card */}
             <div style={{
-              background: 'rgba(255, 255, 255, 0.04)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
+              background: "var(--hos-subtle)",
+              border: "1px solid var(--panel-border)",
               borderRadius: '10px',
               padding: '0.85rem 1rem',
               display: 'flex',
@@ -2928,10 +2930,10 @@ export default function EbbinghausPlanner({ onClose }) {
               alignItems: 'center'
             }}>
               <div>
-                <div style={{ fontSize: '0.74rem', color: '#93c5fd', fontWeight: 'bold', marginBottom: '0.15rem' }}>
+                <div style={{ fontSize: "0.875rem", color: "var(--hos-blue)", fontWeight: 'bold', marginBottom: '0.15rem' }}>
                   [{score14ModalTarget.subject}]
                 </div>
-                <div style={{ fontSize: '0.98rem', fontWeight: 'bold', color: '#f8fafc' }}>
+                <div style={{ fontSize: '0.98rem', fontWeight: 'bold', color: "var(--text-primary)" }}>
                   {score14ModalTarget.title}
                 </div>
               </div>
@@ -2939,7 +2941,7 @@ export default function EbbinghausPlanner({ onClose }) {
                 <span style={{
                   fontSize: '2rem',
                   fontWeight: '900',
-                  color: score14ModalTarget.score14 >= 80 ? '#34d399' : (score14ModalTarget.score14 >= 70 ? '#fbbf24' : '#f87171')
+                  color: score14ModalTarget.score14 >= 80 ? "var(--hos-green)" : (score14ModalTarget.score14 >= 70 ? '#fbbf24' : '#f87171')
                 }}>
                   {score14ModalTarget.score14}
                 </span>
@@ -2950,12 +2952,12 @@ export default function EbbinghausPlanner({ onClose }) {
             {/* Score Breakdown Table */}
             {score14ModalTarget.breakdown && (
               <div style={{
-                background: 'rgba(0, 0, 0, 0.35)',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
+                background: "var(--hos-subtle)",
+                border: "1px solid var(--panel-border)",
                 borderRadius: '10px',
                 padding: '0.75rem 0.9rem'
               }}>
-                <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', fontWeight: 'bold', marginBottom: '0.5rem', display: 'flex', justifyContent: 'space-between' }}>
+                <div style={{ fontSize: "0.875rem", color: 'var(--text-muted)', fontWeight: 'bold', marginBottom: '0.5rem', display: 'flex', justifyContent: 'space-between' }}>
                   <span>회차별 성취도 평가</span>
                   <span>배점 및 획득 점수</span>
                 </div>
@@ -2969,11 +2971,11 @@ export default function EbbinghausPlanner({ onClose }) {
                     const achLabel = row.info?.achievement === 'high' ? '상' : (row.info?.achievement === 'low' ? '하' : '중');
                     const achColor = row.info?.achievement === 'high' ? '#34d399' : (row.info?.achievement === 'low' ? '#f87171' : '#60a5fa');
                     return (
-                      <div key={row.day} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem' }}>
-                        <span style={{ color: '#cbd5e1' }}>{row.name}</span>
+                      <div key={row.day} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: "0.875rem" }}>
+                        <span style={{ color: "var(--text-primary)" }}>{row.name}</span>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                           <span style={{
-                            fontSize: '0.68rem',
+                            fontSize: "0.78rem",
                             fontWeight: 'bold',
                             padding: '0.1rem 0.35rem',
                             borderRadius: '3px',
@@ -2983,8 +2985,8 @@ export default function EbbinghausPlanner({ onClose }) {
                           }}>
                             {achLabel}
                           </span>
-                          <span style={{ fontWeight: 'bold', color: '#fff', minWidth: '45px', textAlign: 'right' }}>
-                            {row.info?.score ?? 0} <span style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>/ {row.max}점</span>
+                          <span style={{ fontWeight: 'bold', color: "var(--text-primary)", minWidth: '45px', textAlign: 'right' }}>
+                            {row.info?.score ?? 0} <span style={{ color: 'var(--text-muted)', fontSize: "0.875rem" }}>/ {row.max}점</span>
                           </span>
                         </div>
                       </div>
@@ -3004,7 +3006,7 @@ export default function EbbinghausPlanner({ onClose }) {
               border: score14ModalTarget.score14 >= 80
                 ? '1px solid rgba(16, 185, 129, 0.3)'
                 : (score14ModalTarget.score14 >= 70 ? '1px solid rgba(245, 158, 11, 0.3)' : '1px solid rgba(239, 68, 68, 0.3)'),
-              fontSize: '0.82rem',
+              fontSize: "0.875rem",
               lineHeight: '1.45',
               color: score14ModalTarget.score14 >= 80
                 ? '#d1fae5'
@@ -3040,13 +3042,13 @@ export default function EbbinghausPlanner({ onClose }) {
                     background: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
                     border: 'none',
                     borderRadius: '8px',
-                    color: '#fff',
+                    color: "var(--text-primary)",
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     gap: '0.4rem',
                     cursor: 'pointer',
-                    boxShadow: '0 4px 15px rgba(249, 115, 22, 0.4)'
+                    boxShadow: "none"
                   }}
                 >
                   <Flame size={17} /> [+ 재복습 등록] 새 1-4-7-14-30 스케줄 생성
@@ -3062,9 +3064,9 @@ export default function EbbinghausPlanner({ onClose }) {
                   padding: '0.65rem',
                   fontSize: '0.85rem',
                   fontWeight: score14ModalTarget.score14 >= 80 ? 'bold' : 'normal',
-                  background: score14ModalTarget.score14 >= 80 ? '#10b981' : 'rgba(255,255,255,0.06)',
+                  background: score14ModalTarget.score14 >= 80 ? '#10b981' : "var(--hos-subtle)",
                   color: score14ModalTarget.score14 >= 80 ? '#000' : 'var(--text-muted)',
-                  border: score14ModalTarget.score14 >= 80 ? 'none' : '1px solid rgba(255,255,255,0.12)',
+                  border: score14ModalTarget.score14 >= 80 ? 'none' : "1px solid var(--panel-border)",
                   borderRadius: '8px',
                   cursor: 'pointer'
                 }}
@@ -3083,7 +3085,7 @@ export default function EbbinghausPlanner({ onClose }) {
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(0, 0, 0, 0.72)',
+            background: 'rgba(10,16,25,.68)',
             backdropFilter: 'blur(6px)',
             WebkitBackdropFilter: 'blur(6px)',
             zIndex: 10010,
@@ -3099,7 +3101,7 @@ export default function EbbinghausPlanner({ onClose }) {
             style={{
               width: '100%',
               maxWidth: '420px',
-              background: 'linear-gradient(145deg, rgba(15, 23, 42, 0.98) 0%, rgba(30, 41, 59, 0.98) 100%)',
+              background: "var(--hos-subtle)",
               border: '1.5px solid rgba(148, 163, 184, 0.45)',
               borderRadius: '14px',
               padding: '1.25rem',
@@ -3109,7 +3111,7 @@ export default function EbbinghausPlanner({ onClose }) {
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: '1.02rem', color: '#f1f5f9' }}>
+              <h3 style={{ margin: 0, fontSize: '1.02rem', color: "var(--text-primary)" }}>
                 ⏭️ {skipModalTarget.dayOffset}일차 복습 스킵 (X)
               </h3>
               <button
@@ -3121,9 +3123,9 @@ export default function EbbinghausPlanner({ onClose }) {
               </button>
             </div>
 
-            <div style={{ fontSize: '0.82rem', color: '#cbd5e1', lineHeight: 1.45 }}>
+            <div style={{ fontSize: "0.875rem", color: "var(--text-primary)", lineHeight: 1.45 }}>
               <strong>[{skipModalTarget.subject}] {skipModalTarget.title}</strong> ({skipModalTarget.dayOffset}일차) 복습을 스킵하시겠습니까?
-              <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.3rem' }}>
+              <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginTop: '0.3rem' }}>
                 스킵 처리 시 밀린 복습(연체) 목록에서 즉시 해제되며, 다음 복습 회차에서 우선 방어 알림이 표시됩니다.
               </div>
             </div>
@@ -3138,8 +3140,8 @@ export default function EbbinghausPlanner({ onClose }) {
                 borderRadius: '8px',
                 padding: '0.6rem 0.75rem',
                 cursor: 'pointer',
-                fontSize: '0.8rem',
-                color: '#bfdbfe'
+                fontSize: "0.875rem",
+                color: "var(--hos-blue)"
               }}
             >
               <input
@@ -3156,7 +3158,7 @@ export default function EbbinghausPlanner({ onClose }) {
                 type="button"
                 onClick={() => setSkipModalTarget(null)}
                 className="btn btn-secondary"
-                style={{ padding: '0.45rem 0.9rem', fontSize: '0.82rem' }}
+                style={{ padding: '0.45rem 0.9rem', fontSize: "0.875rem" }}
               >
                 취소
               </button>
@@ -3167,8 +3169,8 @@ export default function EbbinghausPlanner({ onClose }) {
                   background: 'linear-gradient(135deg, #64748b, #475569)',
                   border: '1px solid rgba(148, 163, 184, 0.4)',
                   borderRadius: '7px',
-                  color: '#fff',
-                  fontSize: '0.82rem',
+                  color: "var(--text-primary)",
+                  fontSize: "0.875rem",
                   fontWeight: 'bold',
                   padding: '0.45rem 0.95rem',
                   cursor: 'pointer'

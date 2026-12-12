@@ -159,7 +159,7 @@ export default function SupplementaryModal({ isOpen, onClose }) {
     <div style={{
       position: 'fixed',
       inset: 0,
-      background: 'rgba(0, 0, 0, 0.82)',
+      background: 'rgba(10,16,25,.68)',
       backdropFilter: 'blur(6px)',
       display: 'flex',
       alignItems: 'center',
@@ -167,22 +167,22 @@ export default function SupplementaryModal({ isOpen, onClose }) {
       zIndex: 10005,
       padding: '1rem'
     }}>
-      <div className="glass-panel animate-fade-in" style={{
-        maxWidth: '580px',
+      <div className="glass-panel animate-fade-in hos-supplementary" style={{
+        maxWidth: '900px',
         width: '100%',
         maxHeight: '90vh',
         display: 'flex',
         flexDirection: 'column',
-        background: '#0f172a',
+        background: "var(--hos-subtle)",
         border: '1.5px solid #f59e0b',
         borderRadius: '18px',
-        boxShadow: '0 15px 40px rgba(0,0,0,0.7)',
+        boxShadow: "none",
         overflow: 'hidden'
       }}>
         {/* Header */}
         <div style={{
           padding: '1.1rem 1.3rem 0.85rem',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+          borderBottom: "1px solid var(--panel-border)",
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'flex-start'
@@ -191,7 +191,7 @@ export default function SupplementaryModal({ isOpen, onClose }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
               <span style={{
                 background: 'rgba(245, 158, 11, 0.2)',
-                color: '#f59e0b',
+                color: "var(--hos-gold)",
                 padding: '0.3rem',
                 borderRadius: '8px',
                 display: 'flex',
@@ -199,11 +199,11 @@ export default function SupplementaryModal({ isOpen, onClose }) {
               }}>
                 <Bookmark size={18} />
               </span>
-              <h2 style={{ margin: 0, fontSize: '1.18rem', fontWeight: 900, color: '#fff', letterSpacing: '-0.3px' }}>
-                막힌 문제 보충 슬롯 <span style={{ color: '#f59e0b', fontSize: '0.92rem', fontWeight: 'bold' }}>({pendingCount}건 대기)</span>
+              <h2 style={{ margin: 0, fontSize: '1.18rem', fontWeight: 900, color: "var(--text-primary)", letterSpacing: '-0.3px' }}>
+                막힌 문제 보충 슬롯 <span style={{ color: "var(--hos-gold)", fontSize: '0.92rem', fontWeight: 'bold' }}>({pendingCount}건 대기)</span>
               </h2>
             </div>
-            <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+            <p style={{ margin: 0, fontSize: "0.875rem", color: 'var(--text-muted)' }}>
               복습 중 막혀서 넘어간 문제를 킵해두고, 다음 공부 전이나 여유 시간에 완벽히 정복하세요.
             </p>
           </div>
@@ -216,11 +216,12 @@ export default function SupplementaryModal({ isOpen, onClose }) {
           </button>
         </div>
 
+        <div className="hos-slot-workspace">
         {/* Quick Add Section */}
         <div style={{
           padding: '0.9rem 1.3rem',
-          background: 'rgba(15, 23, 42, 0.6)',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.08)'
+          background: "var(--hos-subtle)",
+          borderBottom: "1px solid var(--panel-border)"
         }}>
           <form onSubmit={handleAddSlot} style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
             <div style={{ display: 'flex', gap: '0.45rem' }}>
@@ -233,9 +234,9 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                   flex: 1,
                   padding: '0.45rem 0.75rem',
                   borderRadius: '8px',
-                  background: 'rgba(0,0,0,0.4)',
+                  background: "var(--hos-subtle)",
                   border: '1px solid rgba(245, 158, 11, 0.4)',
-                  color: '#fff',
+                  color: "var(--text-primary)",
                   fontSize: '0.85rem',
                   outline: 'none'
                 }}
@@ -249,20 +250,20 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                   width: '105px',
                   padding: '0.45rem 0.5rem',
                   borderRadius: '8px',
-                  background: 'rgba(0,0,0,0.4)',
-                  border: '1px solid rgba(255,255,255,0.15)',
+                  background: "var(--hos-subtle)",
+                  border: "1px solid var(--panel-border)",
                   color: subjectInput ? getSubjectColor(subjectInput, subjects) : 'var(--text-muted)',
-                  fontSize: '0.82rem',
+                  fontSize: "0.875rem",
                   outline: 'none'
                 }}
               >
                 <option value="">과목 선택</option>
                 {subjects.map(s => (
-                  <option key={s} value={s} style={{ color: '#fff', background: '#1e293b' }}>
+                  <option key={s} value={s} style={{ color: "var(--text-primary)", background: "var(--hos-subtle)" }}>
                     {s}
                   </option>
                 ))}
-                <option value="기타" style={{ color: '#fff', background: '#1e293b' }}>기타</option>
+                <option value="기타" style={{ color: "var(--text-primary)", background: "var(--hos-subtle)" }}>기타</option>
               </select>
 
               <button
@@ -270,7 +271,7 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                 className="btn btn-primary"
                 style={{
                   padding: '0.45rem 1rem',
-                  fontSize: '0.82rem',
+                  fontSize: "0.875rem",
                   fontWeight: 'bold',
                   background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
                   border: 'none',
@@ -296,10 +297,10 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                   width: '100%',
                   padding: '0.36rem 0.65rem',
                   borderRadius: '6px',
-                  background: 'rgba(0,0,0,0.35)',
+                  background: "var(--hos-subtle)",
                   border: '1px solid rgba(59, 130, 246, 0.3)',
-                  color: '#fff',
-                  fontSize: '0.78rem',
+                  color: "var(--text-primary)",
+                  fontSize: "0.875rem",
                   outline: 'none',
                   boxSizing: 'border-box'
                 }}
@@ -313,10 +314,10 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                   width: '100%',
                   padding: '0.36rem 0.65rem',
                   borderRadius: '6px',
-                  background: 'rgba(0,0,0,0.35)',
-                  border: '1px solid rgba(255,255,255,0.12)',
-                  color: '#fff',
-                  fontSize: '0.78rem',
+                  background: "var(--hos-subtle)",
+                  border: "1px solid var(--panel-border)",
+                  color: "var(--text-primary)",
+                  fontSize: "0.875rem",
                   outline: 'none',
                   boxSizing: 'border-box'
                 }}
@@ -325,6 +326,7 @@ export default function SupplementaryModal({ isOpen, onClose }) {
           </form>
         </div>
 
+        <div className="hos-slot-library">
         {/* Filter Bar (Tabs & Subject Filter) */}
         <div style={{
           padding: '0.65rem 1.3rem',
@@ -332,11 +334,11 @@ export default function SupplementaryModal({ isOpen, onClose }) {
           justifyContent: 'space-between',
           alignItems: 'center',
           gap: '0.5rem',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
-          background: 'rgba(0, 0, 0, 0.2)'
+          borderBottom: "1px solid var(--panel-border)",
+          background: "var(--hos-subtle)"
         }}>
           {/* Main Status Tabs */}
-          <div style={{ display: 'flex', gap: '0.25rem', background: 'rgba(0,0,0,0.3)', padding: '0.2rem', borderRadius: '10px' }}>
+          <div style={{ display: 'flex', gap: '0.25rem', background: "var(--hos-subtle)", padding: '0.2rem', borderRadius: '10px' }}>
             <button
               onClick={() => setActiveTab('pending')}
               style={{
@@ -346,7 +348,7 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                 background: activeTab === 'pending' ? '#f59e0b' : 'transparent',
                 color: activeTab === 'pending' ? '#000' : 'var(--text-secondary)',
                 fontWeight: activeTab === 'pending' ? 'bold' : 'normal',
-                fontSize: '0.78rem',
+                fontSize: "0.875rem",
                 cursor: 'pointer'
               }}
             >
@@ -361,7 +363,7 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                 background: activeTab === 'completed' ? '#10b981' : 'transparent',
                 color: activeTab === 'completed' ? '#000' : 'var(--text-secondary)',
                 fontWeight: activeTab === 'completed' ? 'bold' : 'normal',
-                fontSize: '0.78rem',
+                fontSize: "0.875rem",
                 cursor: 'pointer'
               }}
             >
@@ -373,10 +375,10 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                 padding: '0.25rem 0.65rem',
                 borderRadius: '8px',
                 border: 'none',
-                background: activeTab === 'all' ? 'rgba(255,255,255,0.15)' : 'transparent',
-                color: activeTab === 'all' ? '#fff' : 'var(--text-secondary)',
+                background: activeTab === 'all' ? "var(--hos-subtle)" : 'transparent',
+                color: activeTab === 'all' ? "var(--text-primary)" : 'var(--text-secondary)',
                 fontWeight: activeTab === 'all' ? 'bold' : 'normal',
-                fontSize: '0.78rem',
+                fontSize: "0.875rem",
                 cursor: 'pointer'
               }}
             >
@@ -386,7 +388,7 @@ export default function SupplementaryModal({ isOpen, onClose }) {
 
           {/* Subject Filter & Sort Indicator */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <span style={{ fontSize: '0.72rem', color: '#f59e0b', fontWeight: 'bold' }}>
+            <span style={{ fontSize: "0.875rem", color: "var(--hos-gold)", fontWeight: 'bold' }}>
               📅 과거순
             </span>
             <select
@@ -395,10 +397,10 @@ export default function SupplementaryModal({ isOpen, onClose }) {
               style={{
                 padding: '0.25rem 0.55rem',
                 borderRadius: '6px',
-                background: 'rgba(0,0,0,0.35)',
-                border: '1px solid rgba(255,255,255,0.1)',
+                background: "var(--hos-subtle)",
+                border: "1px solid var(--panel-border)",
                 color: 'var(--text-muted)',
-                fontSize: '0.74rem',
+                fontSize: "0.875rem",
                 outline: 'none'
               }}
             >
@@ -429,18 +431,18 @@ export default function SupplementaryModal({ isOpen, onClose }) {
               {activeTab === 'pending' ? (
                 <>
                   <div style={{ fontSize: '1.75rem', marginBottom: '0.4rem' }}>🎉</div>
-                  <div style={{ fontSize: '0.88rem', fontWeight: 'bold', color: '#e2e8f0' }}>대기 중인 막힌 문제가 없습니다!</div>
-                  <div style={{ fontSize: '0.76rem', marginTop: '0.2rem' }}>공부 중 풀리지 않는 문제가 생기면 언제든 여기에 킵해두세요.</div>
+                  <div style={{ fontSize: '0.88rem', fontWeight: 'bold', color: "var(--text-primary)" }}>대기 중인 막힌 문제가 없습니다!</div>
+                  <div style={{ fontSize: "0.875rem", marginTop: '0.2rem' }}>공부 중 풀리지 않는 문제가 생기면 언제든 여기에 킵해두세요.</div>
                 </>
               ) : activeTab === 'completed' ? (
                 <>
                   <div style={{ fontSize: '1.75rem', marginBottom: '0.4rem' }}>📝</div>
-                  <div style={{ fontSize: '0.88rem', color: '#e2e8f0' }}>해결 완료된 문제가 아직 없습니다.</div>
+                  <div style={{ fontSize: '0.88rem', color: "var(--text-primary)" }}>해결 완료된 문제가 아직 없습니다.</div>
                 </>
               ) : (
                 <>
                   <div style={{ fontSize: '1.75rem', marginBottom: '0.4rem' }}>📌</div>
-                  <div style={{ fontSize: '0.88rem', color: '#e2e8f0' }}>등록된 보충 문제가 없습니다.</div>
+                  <div style={{ fontSize: '0.88rem', color: "var(--text-primary)" }}>등록된 보충 문제가 없습니다.</div>
                 </>
               )}
             </div>
@@ -454,7 +456,7 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                   <div
                     key={slot.id}
                     style={{
-                      background: 'rgba(30, 41, 59, 0.8)',
+                      background: "var(--hos-subtle)",
                       border: '1.5px solid #38bdf8',
                       borderRadius: '10px',
                       padding: '0.75rem',
@@ -472,10 +474,10 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                           flex: 2,
                           padding: '0.35rem 0.55rem',
                           borderRadius: '6px',
-                          background: 'rgba(0,0,0,0.4)',
-                          border: '1px solid rgba(255,255,255,0.2)',
-                          color: '#fff',
-                          fontSize: '0.82rem'
+                          background: "var(--hos-subtle)",
+                          border: "1px solid var(--panel-border)",
+                          color: "var(--text-primary)",
+                          fontSize: "0.875rem"
                         }}
                       />
                       <select
@@ -485,10 +487,10 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                           flex: 1,
                           padding: '0.35rem 0.45rem',
                           borderRadius: '6px',
-                          background: 'rgba(0,0,0,0.4)',
-                          border: '1px solid rgba(255,255,255,0.2)',
-                          color: '#fff',
-                          fontSize: '0.8rem'
+                          background: "var(--hos-subtle)",
+                          border: "1px solid var(--panel-border)",
+                          color: "var(--text-primary)",
+                          fontSize: "0.875rem"
                         }}
                       >
                         {subjects.map(s => (
@@ -506,10 +508,10 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                       style={{
                         padding: '0.35rem 0.55rem',
                         borderRadius: '6px',
-                        background: 'rgba(0,0,0,0.4)',
+                        background: "var(--hos-subtle)",
                         border: '1px solid rgba(59, 130, 246, 0.3)',
-                        color: '#fff',
-                        fontSize: '0.78rem'
+                        color: "var(--text-primary)",
+                        fontSize: "0.875rem"
                       }}
                     />
 
@@ -521,10 +523,10 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                       style={{
                         padding: '0.35rem 0.55rem',
                         borderRadius: '6px',
-                        background: 'rgba(0,0,0,0.4)',
-                        border: '1px solid rgba(255,255,255,0.15)',
-                        color: '#fff',
-                        fontSize: '0.78rem'
+                        background: "var(--hos-subtle)",
+                        border: "1px solid var(--panel-border)",
+                        color: "var(--text-primary)",
+                        fontSize: "0.875rem"
                       }}
                     />
 
@@ -533,7 +535,7 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                         type="button"
                         onClick={() => setEditingSlotId(null)}
                         className="btn btn-secondary"
-                        style={{ padding: '0.25rem 0.6rem', fontSize: '0.75rem' }}
+                        style={{ padding: '0.25rem 0.6rem', fontSize: "0.875rem" }}
                       >
                         취소
                       </button>
@@ -541,7 +543,7 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                         type="button"
                         onClick={() => handleSaveEdit(slot.id)}
                         className="btn btn-primary"
-                        style={{ padding: '0.25rem 0.65rem', fontSize: '0.75rem', background: '#38bdf8', color: '#000', border: 'none', fontWeight: 'bold' }}
+                        style={{ padding: '0.25rem 0.65rem', fontSize: "0.875rem", background: '#38bdf8', color: '#000', border: 'none', fontWeight: 'bold' }}
                       >
                         저장
                       </button>
@@ -554,8 +556,8 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                 <div
                   key={slot.id}
                   style={{
-                    background: slot.isCompleted ? 'rgba(255, 255, 255, 0.02)' : 'rgba(255, 255, 255, 0.04)',
-                    border: slot.isCompleted ? '1px solid rgba(255, 255, 255, 0.05)' : '1px solid rgba(255, 255, 255, 0.08)',
+                    background: slot.isCompleted ? "var(--hos-subtle)" : "var(--hos-subtle)",
+                    border: slot.isCompleted ? "1px solid var(--panel-border)" : "1px solid var(--panel-border)",
                     borderRadius: '10px',
                     padding: '0.65rem 0.85rem',
                     display: 'flex',
@@ -579,7 +581,7 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                         padding: 0,
                         display: 'flex',
                         alignItems: 'center',
-                        color: slot.isCompleted ? '#10b981' : '#94a3b8'
+                        color: slot.isCompleted ? "var(--hos-green)" : "var(--text-muted)"
                       }}
                       title={slot.isCompleted ? '미해결로 되돌리기' : '해결 완료로 체크'}
                     >
@@ -595,7 +597,7 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                         {/* Subject Tag */}
                         <span style={{
-                          fontSize: '0.68rem',
+                          fontSize: "0.78rem",
                           fontWeight: 'bold',
                           padding: '0.1rem 0.45rem',
                           borderRadius: '4px',
@@ -610,7 +612,7 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                         <span style={{
                           fontSize: '0.9rem',
                           fontWeight: 'bold',
-                          color: slot.isCompleted ? '#94a3b8' : '#f8fafc',
+                          color: slot.isCompleted ? "var(--text-muted)" : "var(--text-primary)",
                           textDecoration: slot.isCompleted ? 'line-through' : 'none',
                           wordBreak: 'break-all'
                         }}>
@@ -619,8 +621,8 @@ export default function SupplementaryModal({ isOpen, onClose }) {
 
                         {slot.detailItem && (
                           <span style={{
-                            fontSize: '0.7rem',
-                            color: '#93c5fd',
+                            fontSize: "0.875rem",
+                            color: "var(--hos-blue)",
                             background: 'rgba(59, 130, 246, 0.14)',
                             border: '1px solid rgba(59, 130, 246, 0.3)',
                             padding: '0.06rem 0.4rem',
@@ -632,9 +634,9 @@ export default function SupplementaryModal({ isOpen, onClose }) {
 
                         {Number(slot.rekeepCount) >= 2 && (
                           <span style={{
-                            fontSize: '0.68rem',
+                            fontSize: "0.78rem",
                             fontWeight: 'bold',
-                            color: '#fca5a5',
+                            color: "var(--hos-red)",
                             background: 'rgba(239, 68, 68, 0.2)',
                             border: '1px solid rgba(239, 68, 68, 0.45)',
                             padding: '0.08rem 0.45rem',
@@ -646,15 +648,15 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                       </div>
 
                       {/* Memo & Date Meta */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: "0.875rem", color: 'var(--text-muted)' }}>
                         {slot.memo && (
-                          <span style={{ color: '#cbd5e1', fontStyle: 'italic' }}>
+                          <span style={{ color: "var(--text-primary)", fontStyle: 'italic' }}>
                             💬 {slot.memo}
                           </span>
                         )}
                         <span>등록: {slot.date}</span>
                         {slot.isCompleted && slot.completedAt && (
-                          <span style={{ color: '#34d399' }}>
+                          <span style={{ color: "var(--hos-green)" }}>
                             ✓ 해결 완료 ({new Date(slot.completedAt).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })})
                           </span>
                         )}
@@ -686,7 +688,7 @@ export default function SupplementaryModal({ isOpen, onClose }) {
                       style={{
                         background: 'none',
                         border: 'none',
-                        color: '#f87171',
+                        color: "var(--hos-red)",
                         cursor: 'pointer',
                         padding: '0.2rem',
                         display: 'flex',
@@ -703,22 +705,23 @@ export default function SupplementaryModal({ isOpen, onClose }) {
           )}
         </div>
 
+        </div></div>
         {/* Footer info */}
         <div style={{
           padding: '0.7rem 1.3rem',
-          background: 'rgba(0,0,0,0.3)',
-          borderTop: '1px solid rgba(255,255,255,0.06)',
+          background: "var(--hos-subtle)",
+          borderTop: "1px solid var(--panel-border)",
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          fontSize: '0.75rem',
+          fontSize: "0.875rem",
           color: 'var(--text-muted)'
         }}>
           <span>💡 5개 이상 쌓이면 다음 날 첫 공부 시작 전 워밍업 알림이 뜹니다.</span>
           <button
             onClick={onClose}
             className="btn btn-secondary"
-            style={{ padding: '0.3rem 0.8rem', fontSize: '0.78rem' }}
+            style={{ padding: '0.3rem 0.8rem', fontSize: "0.875rem" }}
           >
             닫기
           </button>
@@ -733,12 +736,12 @@ export default function SupplementaryModal({ isOpen, onClose }) {
             transform: 'translateX(-50%)',
             zIndex: 10025,
             background: 'linear-gradient(135deg, rgba(220, 38, 38, 0.96), rgba(185, 28, 28, 0.96))',
-            color: '#fff',
+            color: "var(--text-primary)",
             fontWeight: 'bold',
-            fontSize: '0.84rem',
+            fontSize: "0.875rem",
             padding: '0.7rem 1.15rem',
             borderRadius: '12px',
-            boxShadow: '0 12px 30px rgba(0,0,0,0.5)',
+            boxShadow: "none",
             display: 'flex',
             alignItems: 'center',
             gap: '0.6rem',
@@ -748,7 +751,7 @@ export default function SupplementaryModal({ isOpen, onClose }) {
             <button
               type="button"
               onClick={() => setRekeepToast(null)}
-              style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: '6px', color: '#fff', padding: '0.2rem 0.45rem', cursor: 'pointer', fontWeight: 'bold' }}
+              style={{ background: "var(--hos-subtle)", border: 'none', borderRadius: '6px', color: "var(--text-primary)", padding: '0.2rem 0.45rem', cursor: 'pointer', fontWeight: 'bold' }}
             >
               확인
             </button>

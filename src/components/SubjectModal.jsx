@@ -42,16 +42,16 @@ export default function SubjectModal({ isOpen, onClose }) {
   return (
     <div style={{
       position: 'fixed', inset: 0,
-      background: 'rgba(0, 0, 0, 0.82)', backdropFilter: 'blur(5px)',
+      background: 'rgba(10,16,25,.68)', backdropFilter: 'blur(5px)',
       display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10001, padding: '1rem'
     }}>
-      <div className="glass-panel animate-fade-in" style={{
-        maxWidth: '440px', width: '100%', background: '#0f172a', border: '1px solid #38bdf8',
-        borderRadius: '16px', padding: '1.5rem', boxShadow: '0 10px 30px rgba(0,0,0,0.6)'
+      <div className="glass-panel animate-fade-in hos-dialog" style={{
+        maxWidth: '440px', width: '100%', background: "var(--hos-subtle)", border: '1px solid #38bdf8',
+        borderRadius: '16px', padding: '1.5rem', boxShadow: "none"
       }}>
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-          <h3 style={{ margin: 0, fontSize: '1.15rem', color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+          <h3 style={{ margin: 0, fontSize: '1.15rem', color: "var(--hos-blue)", display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
             <BookOpen size={20} /> 공부 과목 등록 및 관리
           </h3>
           <button onClick={onClose} className="btn btn-secondary" style={{ padding: '0.25rem 0.5rem' }}>
@@ -61,10 +61,10 @@ export default function SubjectModal({ isOpen, onClose }) {
 
         {/* Current Subjects List */}
         <div style={{ marginBottom: '1.25rem' }}>
-          <label style={{ display: 'block', fontSize: '0.74rem', color: '#94a3b8', marginBottom: '0.4rem', fontWeight: 'bold' }}>
+          <label style={{ display: 'block', fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: '0.4rem', fontWeight: 'bold' }}>
             등록된 과목 목록 ({subjects.length}개)
           </label>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', minHeight: '44px', padding: '0.5rem', background: 'rgba(0,0,0,0.3)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.06)' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', minHeight: '44px', padding: '0.5rem', background: "var(--hos-subtle)", borderRadius: '8px', border: "1px solid var(--panel-border)" }}>
             {subjects.map(s => {
               const col = getSubjectColor(s, subjects);
               return (
@@ -79,7 +79,7 @@ export default function SubjectModal({ isOpen, onClose }) {
                     color: col,
                     padding: '0.2rem 0.55rem',
                     borderRadius: '14px',
-                    fontSize: '0.82rem',
+                    fontSize: "0.875rem",
                     fontWeight: 'bold'
                   }}
                 >
@@ -87,7 +87,7 @@ export default function SubjectModal({ isOpen, onClose }) {
                   <button
                     type="button"
                     onClick={() => handleDelete(s)}
-                    style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center' }}
+                    style={{ background: 'none', border: 'none', color: "var(--text-muted)", cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center' }}
                     title={`${s} 삭제`}
                     onMouseEnter={e => e.currentTarget.style.color = '#ef4444'}
                     onMouseLeave={e => e.currentTarget.style.color = '#94a3b8'}
@@ -110,9 +110,9 @@ export default function SubjectModal({ isOpen, onClose }) {
             style={{
               flex: 1,
               padding: '0.5rem 0.75rem',
-              background: 'rgba(0,0,0,0.4)',
-              color: '#fff',
-              border: '1px solid rgba(255,255,255,0.15)',
+              background: "var(--hos-subtle)",
+              color: "var(--text-primary)",
+              border: "1px solid var(--panel-border)",
               borderRadius: '8px',
               fontSize: '0.85rem'
             }}

@@ -1,3 +1,4 @@
+import { FocusClock, StudyMetric } from './WorkspaceUI';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { Plus, CalendarDays, Trash2, Clock, Play, Pause, RotateCcw, Bell, Check, BookOpen, Target, X, UtensilsCrossed, Headphones, Moon, Sun, Edit2, Bookmark, CheckSquare, Square, ExternalLink, Sparkles, Zap } from 'lucide-react';
 import { storage, getSubjectColor, calculateSleepDuration } from '../utils/storage';
@@ -1701,51 +1702,713 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   const todayMealMins = (todayMeals || []).reduce((s, m) => s + (m.minutes || 0), 0);
 
   return (
-    <div className="glass-panel" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+    <div className="hos-study" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <section className="glass-panel hos-study-focus">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '0.5rem' }}>
         <h2 style={{ fontSize: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0, color: 'var(--text-primary)' }}>
-          <span>🎯</span> 공부 사냥터
+          뽀모도로 타이머
         </h2>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-          <div style={{ fontSize: '0.82rem', fontWeight: 'bold', color: '#818cf8', background: 'rgba(99, 102, 241, 0.15)', padding: '0.2rem 0.55rem', borderRadius: '6px' }}>
+          <div style={{ fontSize: "0.875rem", fontWeight: 'bold', color: "var(--hos-blue)", background: 'rgba(99, 102, 241, 0.15)', padding: '0.2rem 0.55rem', borderRadius: '6px' }}>
             🎧 강의 {Math.floor(todayLectureMins / 60)}h {todayLectureMins % 60}m
           </div>
-          <div style={{ fontSize: '0.82rem', fontWeight: 'bold', color: '#34d399', background: 'rgba(16, 185, 129, 0.15)', padding: '0.2rem 0.55rem', borderRadius: '6px' }}>
+          <div style={{ fontSize: "0.875rem", fontWeight: 'bold', color: "var(--hos-green)", background: 'rgba(16, 185, 129, 0.15)', padding: '0.2rem 0.55rem', borderRadius: '6px' }}>
             📖 복습 {Math.floor(todayReviewMins / 60)}h {todayReviewMins % 60}m
           </div>
           {todayMealMins > 0 && (
-            <div style={{ fontSize: '0.82rem', fontWeight: 'bold', color: '#fb923c', background: 'rgba(251, 146, 60, 0.15)', padding: '0.2rem 0.55rem', borderRadius: '6px' }}>
+            <div style={{ fontSize: "0.875rem", fontWeight: 'bold', color: "var(--hos-orange)", background: 'rgba(251, 146, 60, 0.15)', padding: '0.2rem 0.55rem', borderRadius: '6px' }}>
               🍱 식사 {todayMealMins}m
             </div>
           )}
         </div>
       </div>
 
-      {/* Notification Banner (Simplified) */}
-      {notifPermission !== 'granted' && (
+      {/* Mode Selector: [🎧 강의 수강] vs [📖 복습·자습] vs [🍱 식사 시간] */}
+      <div className="hos-mode" style={{ display: 'flex', justifyContent: 'center', marginBottom: '0.85rem' }}>
         <div style={{
-          background: 'rgba(245, 158, 11, 0.09)', border: '1px solid rgba(245, 158, 11, 0.25)',
-          borderRadius: '8px', padding: '0.45rem 0.75rem', marginBottom: '0.85rem',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem'
+          display: 'inline-flex',
+          background: "var(--hos-subtle)",
+          padding: '0.25rem',
+          borderRadius: '24px',
+          border: "1px solid var(--panel-border)",
+          gap: '0.25rem'
         }}>
-          <div style={{ fontSize: '0.78rem', color: '#fbbf24', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            <Bell size={14} color="#fbbf24" />
-            <span>완료 시 알림 팝업 받기</span>
-          </div>
           <button
-            onClick={requestNotificationPermission}
-            className="btn btn-secondary"
-            style={{ padding: '0.2rem 0.55rem', fontSize: '0.72rem', background: '#f59e0b', color: '#000', fontWeight: 'bold', border: 'none', borderRadius: '4px', cursor: 'pointer', whiteSpace: 'nowrap' }}
+            type="button"
+            aria-pressed={activeTimerMode === 'lecture'} onClick={() => handleSwitchMode('lecture')}
+            style={{
+              padding: '0.35rem 0.95rem',
+              borderRadius: '20px',
+              border: 'none',
+              background: activeTimerMode === 'lecture' ? 'rgba(99, 102, 241, 0.3)' : 'transparent',
+              color: activeTimerMode === 'lecture' ? "var(--hos-blue)" : 'var(--text-muted)',
+              fontWeight: 'bold',
+              fontSize: "0.875rem",
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              transition: 'all 0.2s',
+              boxShadow: activeTimerMode === 'lecture' ? "none" : 'none'
+            }}
           >
-            알림 허용
+            <Headphones size={13} color={activeTimerMode === 'lecture' ? '#a5b4fc' : 'var(--text-muted)'} /> 강의 수강
+            {(timerState.isRunning && (timerState.currentActivityType === 'lecture' || activeTimerMode === 'lecture')) && (
+              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#818cf8', display: 'inline-block' }} />
+            )}
+          </button>
+          <button
+            type="button"
+            aria-pressed={activeTimerMode === 'review'} onClick={() => handleSwitchMode('review')}
+            style={{
+              padding: '0.35rem 0.95rem',
+              borderRadius: '20px',
+              border: 'none',
+              background: activeTimerMode === 'review' ? 'rgba(16, 185, 129, 0.25)' : 'transparent',
+              color: activeTimerMode === 'review' ? "var(--hos-green)" : 'var(--text-muted)',
+              fontWeight: 'bold',
+              fontSize: "0.875rem",
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              transition: 'all 0.2s',
+              boxShadow: activeTimerMode === 'review' ? "none" : 'none'
+            }}
+          >
+            <BookOpen size={13} color={activeTimerMode === 'review' ? '#34d399' : 'var(--text-muted)'} /> 복습·자습
+            {(timerState.isRunning && (timerState.currentActivityType === 'review' || (!timerState.currentActivityType && activeTimerMode === 'review'))) && (
+              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#34d399', display: 'inline-block' }} />
+            )}
+          </button>
+          <button
+            type="button"
+            aria-pressed={activeTimerMode === 'meal'} onClick={() => handleSwitchMode('meal')}
+            style={{
+              padding: '0.35rem 0.95rem',
+              borderRadius: '20px',
+              border: 'none',
+              background: activeTimerMode === 'meal' ? 'rgba(249, 115, 22, 0.25)' : 'transparent',
+              color: activeTimerMode === 'meal' ? "var(--hos-orange)" : 'var(--text-muted)',
+              fontWeight: 'bold',
+              fontSize: "0.875rem",
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              transition: 'all 0.2s',
+              boxShadow: activeTimerMode === 'meal' ? "none" : 'none'
+            }}
+          >
+            <UtensilsCrossed size={13} color={activeTimerMode === 'meal' ? '#fb923c' : 'var(--text-muted)'} /> 식사 시간
+            {mealTimerState.isRunning && (
+              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#fb923c', display: 'inline-block' }} />
+            )}
           </button>
         </div>
-      )}
+      </div>
 
+      {/* Main Timer Display */}
+      <div className="hos-timer" style={{
+        background: "var(--hos-subtle)",
+        borderRadius: 'var(--radius-sm)',
+        padding: '1.25rem 1rem',
+        textAlign: 'center',
+        marginBottom: '1.25rem',
+        border: activeTimerMode === 'meal'
+          ? '1px solid rgba(249, 115, 22, 0.25)'
+          : (activeTimerMode === 'lecture' ? '1px solid rgba(129, 140, 248, 0.3)' : '1px solid rgba(16, 185, 129, 0.25)')
+      }}>
+        {activeTimerMode !== 'meal' ? (
+          <>
+            {/* Subject Indicator / Selection Chips */}
+            {timerState.isRunning || timerState.isPaused ? (
+              <div style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                background: "var(--hos-subtle)",
+                border: `1.5px solid ${getSubjectColor(timerState.currentSubject || selectedSubject, subjects)}`,
+                padding: '0.35rem 0.95rem',
+                borderRadius: '20px',
+                marginBottom: '1rem',
+                boxShadow: `0 0 15px ${getSubjectColor(timerState.currentSubject || selectedSubject, subjects)}30`
+              }}>
+                <span style={{
+                  width: '9px',
+                  height: '9px',
+                  borderRadius: '50%',
+                  background: getSubjectColor(timerState.currentSubject || selectedSubject, subjects),
+                  display: 'inline-block',
+                  boxShadow: `0 0 8px ${getSubjectColor(timerState.currentSubject || selectedSubject, subjects)}`
+                }} />
+                <span style={{ fontSize: '0.85rem', fontWeight: 'bold', color: "var(--text-primary)" }}>
+                  {activeTimerMode === 'lecture' ? '🎧 강의' : '📖 복습'} 과목: <span style={{ color: getSubjectColor(timerState.currentSubject || selectedSubject, subjects) }}>{(timerState.currentSubject || selectedSubject) || '미지정'}</span>
+                </span>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+                <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
+                  <BookOpen size={12} /> 과목:
+                </span>
+                {subjects.map(s => {
+                  const isSelected = selectedSubject === s;
+                  const col = getSubjectColor(s, subjects);
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => handleSelectSubject(s)}
+                      style={{
+                        padding: '0.2rem 0.55rem',
+                        borderRadius: '12px',
+                        border: isSelected ? `1px solid ${col}` : "1px solid var(--panel-border)",
+                        background: isSelected ? `${col}25` : "var(--hos-subtle)",
+                        color: isSelected ? col : 'var(--text-secondary)',
+                        fontWeight: isSelected ? 'bold' : 'normal',
+                        fontSize: "0.875rem",
+                        cursor: 'pointer',
+                        transition: 'all 0.15s'
+                      }}
+                    >
+                      {s}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setShowSubjectModal(true)}
+                  style={{
+                    padding: '0.15rem 0.45rem',
+                    borderRadius: '10px',
+                    border: '1px dashed rgba(56, 189, 248, 0.4)',
+                    background: 'transparent',
+                    color: "var(--hos-blue)",
+                    fontSize: "0.875rem",
+                    cursor: 'pointer'
+                  }}
+                  title="과목 추가/관리"
+                >
+                  + 관리
+                </button>
+              </div>
+            )}
+
+            <div className="hos-focus-body"><FocusClock label={formatTimeDisplay(timerState.timeLeft)} remaining={timerState.timeLeft} total={timerState.duration} running={timerState.isRunning} paused={timerState.isPaused} subject={timerState.currentSubject || selectedSubject} mode={activeTimerMode === 'lecture' ? '강의 수강' : '복습·자습'}/><div className="hos-focus-controls">
+
+            {/* Preset Selector (기본 30분 단일 선택 + 직접 입력) */}
+            <details className="hos-disclosure hos-duration-options"><summary>시간 설정 · 15분 버티기</summary>
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', marginTop: '1rem', marginBottom: '1.15rem', alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>
+                {activeTimerMode === 'lecture' ? '🎧 강의 시간:' : '📖 복습 시간:'}
+              </span>
+              {(() => {
+                const isSelected = selectedDuration === 30 && !customDuration;
+                const activeColor = activeTimerMode === 'lecture' ? '#818cf8' : 'var(--accent-primary)';
+                const activeTextColor = activeTimerMode === 'lecture' ? '#101827' : 'var(--hos-on-green)';
+                return (
+                  <button
+                    onClick={() => {
+                      if (timerState.isRunning || timerState.isPaused) return;
+                      setCustomDuration('');
+                      applyDuration(30);
+                    }}
+                    disabled={timerState.isRunning || timerState.isPaused}
+                    style={{
+                      padding: '0.28rem 0.85rem',
+                      borderRadius: '20px',
+                      border: isSelected ? `1.5px solid ${activeColor}` : "1px solid var(--panel-border)",
+                      background: isSelected ? activeColor : "var(--hos-subtle)",
+                      color: isSelected ? activeTextColor : 'var(--text-secondary)',
+                      fontWeight: isSelected ? 'bold' : 'normal',
+                      fontSize: "0.875rem",
+                      cursor: timerState.isRunning || timerState.isPaused ? 'not-allowed' : 'pointer',
+                      transition: 'all 0.15s'
+                    }}
+                  >
+                    30분 (기본)
+                  </button>
+                );
+              })()}
+
+              {/* ⚡ 15분 버티기 비상 버튼 (도피 충동 원천 차단) */}
+              <button
+                type="button"
+                onClick={handleStartCircuitBreaker}
+                title="공부 중 도망치고 싶을 때 15분만 버티는 비상 타이머"
+                style={{
+                  padding: '0.28rem 0.85rem',
+                  borderRadius: '20px',
+                  border: timerState.isCircuitBreaker ? '1.5px solid #facc15' : '1px solid rgba(234, 179, 8, 0.45)',
+                  background: timerState.isCircuitBreaker ? 'linear-gradient(135deg, #eab308, #ca8a04)' : 'rgba(234, 179, 8, 0.12)',
+                  color: timerState.isCircuitBreaker ? '#000' : "var(--hos-gold)",
+                  fontWeight: 'bold',
+                  fontSize: "0.875rem",
+                  cursor: 'pointer',
+                  transition: 'all 0.15s',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.3rem',
+                  boxShadow: timerState.isCircuitBreaker ? "none" : 'none'
+                }}
+              >
+                <Zap size={14} />
+                <span>15분 버티기</span>
+              </button>
+
+              {/* Custom Duration Input */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                <input
+                  type="number"
+                  min="1"
+                  max="180"
+                  placeholder="직접"
+                  value={customDuration}
+                  disabled={timerState.isRunning || timerState.isPaused}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCustomDuration(val);
+                    const parsed = parseInt(val, 10);
+                    if (!isNaN(parsed) && parsed > 0) {
+                      applyDuration(parsed);
+                    }
+                  }}
+                  style={{
+                    width: '60px',
+                    padding: '0.25rem 0.45rem',
+                    borderRadius: '6px',
+                    border: customDuration ? (activeTimerMode === 'lecture' ? '1.5px solid #818cf8' : '1.5px solid var(--accent-primary)') : "1px solid var(--panel-border)",
+                    background: "var(--hos-subtle)",
+                    color: "var(--text-primary)",
+                    fontSize: "0.875rem",
+                    textAlign: 'center'
+                  }}
+                />
+                <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>분</span>
+              </div>
+            </div>
+
+            </details>
+
+            {/* ⚡ 15분 서킷 브레이커: 초저마찰 행동 가이드 3줄 */}
+            {timerState.isCircuitBreaker && (
+              <div style={{
+                margin: '0 auto 1.15rem auto',
+                maxWidth: '440px',
+                width: '100%',
+                padding: '0.75rem 1rem',
+                borderRadius: '10px',
+                background: 'rgba(234, 179, 8, 0.12)',
+                border: '1.5px solid rgba(234, 179, 8, 0.35)',
+                boxShadow: "none",
+                textAlign: 'left'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: "var(--hos-gold)", fontWeight: 'bold', fontSize: "0.875rem", marginBottom: '0.4rem' }}>
+                  <Zap size={15} /> 15분 초저마찰 행동 가이드
+                </div>
+                <div style={{ fontSize: "0.875rem", color: "var(--text-primary)", lineHeight: 1.6, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <div>① 노트북LM [4일차/7일차] 마킹만 하기</div>
+                  <div>② 이미 맞힌 문제 해설 눈으로 3번 훑기</div>
+                  <div>③ 세법학 키워드 소리 내어 5번 읽기</div>
+                </div>
+              </div>
+            )}
+
+            {/* Control Buttons */}
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              {!timerState.isRunning ? (
+                <button
+                  onClick={handleStartButtonClick}
+                  className="btn btn-primary"
+                  style={{ padding: '0.65rem 2rem', fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+                >
+                  <Play size={20} /> {timerState.isPaused ? '재개' : '집중 시작'}
+                </button>
+              ) : (
+                <button
+                  onClick={handleOpenPauseModal}
+                  className="btn btn-secondary"
+                  style={{ padding: '0.65rem 1.5rem', fontSize: '1rem', background: '#f59e0b', color: '#000', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+                >
+                  <Pause size={18} /> 일시정지
+                </button>
+              )}
+
+              {(timerState.isRunning || timerState.isPaused) && (
+                <button
+                  onClick={handleOpenEarlyComplete}
+                  className="btn btn-primary"
+                  style={{ padding: '0.65rem 1.25rem', fontSize: '0.9rem', background: 'var(--accent-secondary)' }}
+                >
+                  <Check size={18} /> 조기 완료
+                </button>
+              )}
+
+              <button
+                onClick={resetTimer}
+                className="btn btn-secondary"
+                style={{ padding: '0.65rem', borderRadius: '8px' }}
+                title="타이머 리셋"
+              >
+                <RotateCcw size={18} />
+              </button>
+            </div>
+
+            </div></div>
+
+            {/* [수정 사항 1] 셈회 복습 90분 경과 은은한 경고 배지 (세법학 강의 수행 시 비활성화) */}
+            {!semhoeReviewStatus.hasTodayTaxLawLecture && semhoeReviewStatus.semhoeMins >= 90 && (
+              <div style={{
+                marginTop: '0.75rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                padding: '0.32rem 0.75rem',
+                borderRadius: '8px',
+                background: 'rgba(245, 158, 11, 0.12)',
+                border: '1px solid rgba(245, 158, 11, 0.32)',
+                color: '#fcd34d',
+                fontSize: "0.875rem",
+                fontWeight: 'bold'
+              }}>
+                <span>⏱️ 셈회 복습 90분 경과 — 마무리 단계</span>
+                <span style={{ opacity: 0.75, fontWeight: 'normal' }}>(누적 {semhoeReviewStatus.semhoeMins}분)</span>
+              </div>
+            )}
+
+            {/* [수정 사항 2] 15·20분 회복 타이머 실행 중 위젯 */}
+            {restTimerState.isRunning && (
+              <div style={{
+                marginTop: '0.75rem',
+                padding: '0.6rem 0.9rem',
+                borderRadius: '10px',
+                background: 'rgba(56, 189, 248, 0.14)',
+                border: '1.5px solid rgba(56, 189, 248, 0.45)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+                flexWrap: 'wrap'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: '#bae6fd', fontSize: "0.875rem", fontWeight: 'bold' }}>
+                  <span>🛌 뇌 과열 회복 중 ({restTimerState.restTimerMins}분 알람)</span>
+                  <span style={{ fontFamily: 'var(--font-main)', fontVariantNumeric: 'tabular-nums', fontSize: '0.98rem', color: "var(--hos-blue)", background: "var(--hos-subtle)", padding: '0.15rem 0.5rem', borderRadius: '6px' }}>
+                    {formatTimeDisplay(restTimerState.remainingSecs)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    localStorage.removeItem('human_os_rest_timer_v1');
+                    setRestTimerState({ isRunning: false, restEndTimestamp: null, restTimerMins: 15, remainingSecs: 0 });
+                  }}
+                  style={{
+                    background: "var(--hos-subtle)",
+                    border: "1px solid var(--panel-border)",
+                    borderRadius: '6px',
+                    color: "var(--text-primary)",
+                    fontSize: "0.875rem",
+                    padding: '0.25rem 0.6rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  회복 타이머 종료
+                </button>
+              </div>
+            )}
+          </>
+        ) : (
+          /* ========================================================= */
+          /* Meal Stopwatch Mode (시간이 차오르는 스톱워치 형태) */
+          /* ========================================================= */
+          <div>
+            <div style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+              background: 'rgba(249, 115, 22, 0.12)',
+              border: '1px solid rgba(249, 115, 22, 0.35)',
+              padding: '0.35rem 0.95rem',
+              borderRadius: '20px',
+              marginBottom: '0.85rem'
+            }}>
+              <UtensilsCrossed size={14} color="#fb923c" />
+              <span style={{ fontSize: '0.85rem', fontWeight: 'bold', color: "var(--hos-orange)" }}>
+                {mealTimerState.isRunning ? '🍱 식사 진행 중 (시간이 차오르는 중)' : '🍱 식사 대기 중 (스톱워치)'}
+              </span>
+            </div>
+
+            <FocusClock label={formatMealTimeDisplay(mealTimerState.elapsedSeconds)} running={mealTimerState.isRunning} meal/>
+
+            {mealTimerState.isRunning && (
+              <p style={{ fontSize: "0.875rem", color: "var(--hos-orange)", margin: '0 0 0.75rem 0', fontWeight: 'bold' }}>
+                시작: {mealTimerState.startTimeStr}
+              </p>
+            )}
+
+            {/* Optional Meal Menu Input Field + Quick Presets */}
+            <div style={{ maxWidth: '360px', margin: '0 auto 1rem auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              <input
+                type="text"
+                placeholder="식사 메뉴 (직접 입력 또는 아래 빠른 선택)"
+                value={mealMenuInput}
+                onChange={(e) => setMealMenuInput(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '0.45rem 0.75rem',
+                  fontSize: "0.875rem",
+                  borderRadius: '8px',
+                  border: '1px solid rgba(249, 115, 22, 0.35)',
+                  background: "var(--hos-subtle)",
+                  color: "var(--text-primary)",
+                  outline: 'none',
+                  textAlign: 'center',
+                  boxSizing: 'border-box'
+                }}
+              />
+              <div style={{ display: 'flex', justifyContent: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                {[
+                  { label: '🐔 닭가슴살,계란찜,아몬드', value: '닭가슴살,계란찜,아몬드' },
+                  { label: '🍝 닭가슴살,알리오올리오', value: '닭가슴살,알리오올리오' }
+                ].map((preset) => {
+                  const isSelected = mealMenuInput === preset.value;
+                  return (
+                    <button
+                      key={preset.value}
+                      type="button"
+                      onClick={() => setMealMenuInput(isSelected ? '' : preset.value)}
+                      style={{
+                        fontSize: "0.875rem",
+                        padding: '0.28rem 0.6rem',
+                        borderRadius: '6px',
+                        border: isSelected ? '1.5px solid #fb923c' : '1px solid rgba(249, 115, 22, 0.3)',
+                        background: isSelected ? 'rgba(249, 115, 22, 0.25)' : "var(--hos-subtle)",
+                        color: isSelected ? "var(--hos-orange)" : "var(--text-primary)",
+                        fontWeight: isSelected ? 'bold' : 'normal',
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Meal Control Buttons */}
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              {!mealTimerState.isRunning ? (
+                <button
+                  onClick={handleStartMeal}
+                  className="btn btn-primary"
+                  style={{
+                    padding: '0.65rem 2.2rem',
+                    fontSize: '1.05rem',
+                    background: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
+                    borderColor: '#ea580c',
+                    color: "var(--text-primary)",
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    fontWeight: 'bold'
+                  }}
+                >
+                  <Play size={20} /> 식사 시작
+                </button>
+              ) : (
+                <button
+                  onClick={handleStopMeal}
+                  className="btn btn-primary"
+                  style={{
+                    padding: '0.65rem 2rem',
+                    fontSize: '1rem',
+                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    borderColor: '#059669',
+                    color: "var(--text-primary)",
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    fontWeight: 'bold'
+                  }}
+                >
+                  <Check size={20} /> 식사 완료 및 기록 ({Math.max(1, Math.round(mealTimerState.elapsedSeconds / 60))}분)
+                </button>
+              )}
+
+              {mealTimerState.isRunning && (
+                <button
+                  onClick={handleResetMeal}
+                  className="btn btn-secondary"
+                  style={{ padding: '0.65rem', borderRadius: '8px' }}
+                  title="식사 타이머 초기화"
+                >
+                  <RotateCcw size={18} />
+                </button>
+              )}
+            </div>
+
+            {/* Today's Meal Summary & Logs */}
+            {todayMeals && todayMeals.length > 0 && (
+              <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: "1px solid var(--panel-border)" }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                  <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)', fontWeight: 'bold' }}>
+                    오늘 식사 기록 ({todayMeals.length}회)
+                  </span>
+                  <span style={{ fontSize: "0.875rem", color: "var(--hos-orange)", fontWeight: 'bold' }}>
+                    총 {todayMeals.reduce((s, m) => s + (m.minutes || 0), 0)}분
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', justifyContent: 'center' }}>
+                  {todayMeals.map((m) => {
+                    const isEditing = editingMealId === m.id;
+
+                    return (
+                      <div
+                        key={m.id}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.4rem',
+                          fontSize: "0.875rem",
+                          background: 'rgba(251, 146, 60, 0.12)',
+                          border: isEditing ? '1px solid #fb923c' : '1px solid rgba(251, 146, 60, 0.3)',
+                          padding: '0.25rem 0.6rem',
+                          borderRadius: '6px',
+                          color: "var(--hos-orange)"
+                        }}
+                      >
+                        {isEditing ? (
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                            <span style={{ fontSize: "0.875rem" }}>🍱 {m.startTime}~{m.endTime}</span>
+                            <input
+                              autoFocus
+                              type="text"
+                              value={editingMealMenu}
+                              onChange={(e) => setEditingMealMenu(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleSaveMealMenu(m.id);
+                                if (e.key === 'Escape') setEditingMealId(null);
+                              }}
+                              placeholder="식사 메뉴 입력"
+                              style={{
+                                background: "var(--hos-subtle)",
+                                border: '1px solid #fb923c',
+                                borderRadius: '4px',
+                                color: "var(--text-primary)",
+                                fontSize: "0.875rem",
+                                padding: '0.15rem 0.4rem',
+                                width: '130px'
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleSaveMealMenu(m.id)}
+                              style={{
+                                background: '#ea580c',
+                                border: 'none',
+                                borderRadius: '3px',
+                                color: '#fff',
+                                fontSize: "0.78rem",
+                                padding: '0.15rem 0.4rem',
+                                cursor: 'pointer',
+                                fontWeight: 'bold'
+                              }}
+                            >
+                              저장
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingMealId(null)}
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                color: 'var(--text-muted)',
+                                fontSize: "0.78rem",
+                                cursor: 'pointer'
+                              }}
+                            >
+                              취소
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <span
+                              onClick={() => handleStartEditMeal(m)}
+                              style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+                              title="클릭하여 메뉴 수정"
+                            >
+                              <span>🍱 {m.startTime} ~ {m.endTime} ({m.minutes}분)</span>
+                              {m.menu ? (
+                                <strong style={{ color: "var(--text-primary)", borderBottom: '1px dashed rgba(251, 146, 60, 0.5)' }}>
+                                  · {m.menu}
+                                </strong>
+                              ) : (
+                                <span style={{
+                                  color: "var(--hos-gold)",
+                                  background: 'rgba(234, 179, 8, 0.18)',
+                                  padding: '0.05rem 0.35rem',
+                                  borderRadius: '3px',
+                                  fontSize: "0.78rem",
+                                  fontWeight: 'bold'
+                                }}>
+                                  + 메뉴 입력
+                                </span>
+                              )}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleStartEditMeal(m)}
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                color: "var(--hos-orange)",
+                                cursor: 'pointer',
+                                padding: '0 0.15rem',
+                                display: 'flex',
+                                alignItems: 'center',
+                                opacity: 0.85
+                              }}
+                              title="메뉴 수정"
+                            >
+                              <Edit2 size={11} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteMeal(m.id)}
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                color: "var(--hos-red)",
+                                cursor: 'pointer',
+                                padding: '0 0.1rem',
+                                display: 'flex',
+                                alignItems: 'center'
+                              }}
+                              title="기록 삭제"
+                            >
+                              <X size={12} />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {pendingSlots.length >= 5 && <button className="btn btn-secondary hos-warmup" onClick={()=>setShowWarmupModal(true)}>보충 문제 워밍업</button>}
+      </section>
+      <section className="glass-panel hos-goal-surface"><div className="hos-section-title"><h2>학습 목표</h2><span>{selectedDate}</span></div><div className="hos-metric-grid"><StudyMetric title="선택일 순공시간" minutes={todayStudyMins} hint="기본 6시간 · 최대 8시간" progress={todayStudyMins/360*100}/><StudyMetric title="이번 주 순공시간" minutes={weeklyGoal.weeklyMinutes} hint={`목표 ${weeklyGoal.targetMinHours}~${weeklyGoal.targetMaxHours}시간`} progress={weeklyGoal.progressPct}/></div>
+      <details className="hos-goal-details"><summary>목표 세부 단계 및 남은 시간</summary>
       {/* Dual Goal Progress HUD: 일간 목표 (6h~8h 차등) & 주간 목표 (36h~42h 휴가 반영) - 정밀 눈금 연동 */}
-      <div style={{
-        background: 'rgba(0, 0, 0, 0.35)',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
+      <div className="hos-goals" style={{
+        background: "var(--hos-subtle)",
+        border: "1px solid var(--panel-border)",
         borderRadius: '12px',
         padding: '0.8rem 1rem',
         marginBottom: '0.9rem',
@@ -1777,21 +2440,21 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 'bold', color: '#e2e8f0', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <span style={{ fontSize: "0.875rem", fontWeight: 'bold', color: "var(--text-primary)", display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                   <span>🎯</span> 일간 순공 목표 (6~8h)
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                   <span style={{
-                    fontSize: '0.7rem',
+                    fontSize: "0.875rem",
                     padding: '0.1rem 0.45rem',
                     borderRadius: '4px',
                     fontWeight: 'bold',
-                    background: dailyGoal.level === 3 ? 'rgba(16, 185, 129, 0.25)' : dailyGoal.level === 2 ? 'rgba(5, 150, 105, 0.25)' : dailyGoal.level === 1 ? 'rgba(56, 189, 248, 0.25)' : todayStudyMins >= 240 ? 'rgba(110, 231, 183, 0.2)' : 'rgba(255, 255, 255, 0.08)',
-                    color: dailyGoal.level === 3 ? '#34d399' : dailyGoal.level === 2 ? '#10b981' : dailyGoal.level === 1 ? '#38bdf8' : todayStudyMins >= 240 ? '#6ee7b7' : 'var(--text-muted)'
+                    background: dailyGoal.level === 3 ? 'rgba(16, 185, 129, 0.25)' : dailyGoal.level === 2 ? 'rgba(5, 150, 105, 0.25)' : dailyGoal.level === 1 ? 'rgba(56, 189, 248, 0.25)' : todayStudyMins >= 240 ? 'rgba(110, 231, 183, 0.2)' : "var(--hos-subtle)",
+                    color: dailyGoal.level === 3 ? "var(--hos-green)" : dailyGoal.level === 2 ? "var(--hos-green)" : dailyGoal.level === 1 ? "var(--hos-blue)" : todayStudyMins >= 240 ? "var(--hos-green)" : 'var(--text-muted)'
                   }}>
                     {dailyGoal.level === 3 ? '🌲 3단계(8h) 완벽' : dailyGoal.level === 2 ? '🌳 2단계(7h) 우수' : dailyGoal.level === 1 ? '🌿 1단계(6h) 달성' : todayStudyMins >= 240 ? '🌱 새싹 도약(4h+)' : '🌱 도약 중'}
                   </span>
-                  <span style={{ fontSize: '0.86rem', fontWeight: 'bold', color: '#fff' }}>
+                  <span style={{ fontSize: '0.86rem', fontWeight: 'bold', color: "var(--text-primary)" }}>
                     {dailyGoal.hours}h {dailyGoal.minsRemainder}m
                   </span>
                 </div>
@@ -1801,7 +2464,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               <div style={{
                 position: 'relative',
                 height: '9px',
-                background: 'rgba(255, 255, 255, 0.08)',
+                background: "var(--hos-subtle)",
                 borderRadius: '5px',
                 overflow: 'hidden',
                 width: '100%',
@@ -1822,7 +2485,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   top: 0,
                   bottom: 0,
                   width: '1.5px',
-                  background: 'rgba(15, 23, 42, 0.75)',
+                  background: "var(--hos-subtle)",
                   zIndex: 2
                 }} />
 
@@ -1833,7 +2496,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   top: 0,
                   bottom: 0,
                   width: '1.5px',
-                  background: 'rgba(15, 23, 42, 0.85)',
+                  background: "var(--hos-subtle)",
                   zIndex: 2
                 }} />
 
@@ -1844,13 +2507,13 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   top: 0,
                   bottom: 0,
                   width: '1.5px',
-                  background: 'rgba(15, 23, 42, 0.85)',
+                  background: "var(--hos-subtle)",
                   zIndex: 2
                 }} />
               </div>
 
               {/* 눈금 라벨 (정확한 시간 비례 눈금) */}
-              <div style={{ position: 'relative', height: '16px', fontSize: '0.67rem', color: 'var(--text-muted)', marginTop: '0.12rem' }}>
+              <div style={{ position: 'relative', height: '16px', fontSize: "0.78rem", color: 'var(--text-muted)', marginTop: '0.12rem' }}>
                 <span style={{ position: 'absolute', left: 0 }}>0h</span>
 
                 {/* 4h 새싹 마일스톤 (50% 지점 - 착시 해소) */}
@@ -1858,7 +2521,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   position: 'absolute',
                   left: '50%',
                   transform: 'translateX(-50%)',
-                  color: todayStudyMins >= 240 ? '#6ee7b7' : 'var(--text-muted)',
+                  color: todayStudyMins >= 240 ? "var(--hos-green)" : 'var(--text-muted)',
                   fontWeight: todayStudyMins >= 240 ? 'bold' : 'normal',
                   whiteSpace: 'nowrap'
                 }}>
@@ -1870,7 +2533,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   position: 'absolute',
                   left: '75%',
                   transform: 'translateX(-50%)',
-                  color: todayStudyMins >= 360 ? '#38bdf8' : 'var(--text-muted)',
+                  color: todayStudyMins >= 360 ? "var(--hos-blue)" : 'var(--text-muted)',
                   fontWeight: todayStudyMins >= 360 ? 'bold' : 'normal',
                   whiteSpace: 'nowrap'
                 }}>
@@ -1882,7 +2545,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   position: 'absolute',
                   left: '87.5%',
                   transform: 'translateX(-50%)',
-                  color: todayStudyMins >= 420 ? '#10b981' : 'var(--text-muted)',
+                  color: todayStudyMins >= 420 ? "var(--hos-green)" : 'var(--text-muted)',
                   fontWeight: todayStudyMins >= 420 ? 'bold' : 'normal',
                   whiteSpace: 'nowrap'
                 }}>
@@ -1893,7 +2556,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                 <span style={{
                   position: 'absolute',
                   right: 0,
-                  color: todayStudyMins >= 480 ? '#34d399' : 'var(--text-muted)',
+                  color: todayStudyMins >= 480 ? "var(--hos-green)" : 'var(--text-muted)',
                   fontWeight: todayStudyMins >= 480 ? 'bold' : 'normal'
                 }}>
                   8h+🌲
@@ -1901,7 +2564,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               </div>
 
               {/* 일간 상태 메시지 */}
-              <div style={{ fontSize: '0.7rem', color: dailyGoal.level > 0 ? '#34d399' : 'var(--text-muted)' }}>
+              <div style={{ fontSize: "0.875rem", color: dailyGoal.level > 0 ? "var(--hos-green)" : 'var(--text-muted)' }}>
                 {dailyGoal.level === 3 ? (
                   <span>👑 8시간 울창 달성 완료! 최고의 집중도입니다.</span>
                 ) : dailyGoal.level === 2 ? (
@@ -1944,27 +2607,27 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               display: 'flex',
               flexDirection: 'column',
               gap: '0.35rem',
-              borderTop: '1px solid rgba(255, 255, 255, 0.07)',
+              borderTop: "1px solid var(--panel-border)",
               paddingTop: '0.75rem'
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 'bold', color: '#e2e8f0', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <span style={{ fontSize: "0.875rem", fontWeight: 'bold', color: "var(--text-primary)", display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                   <span>📅</span> 주간 목표 ({weeklyGoal.targetMinHours}~{weeklyGoal.targetMaxHours}h)
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                   {weeklyGoal.vacationDaysCount > 0 && (
                     <span style={{
-                      fontSize: '0.67rem',
+                      fontSize: "0.78rem",
                       padding: '0.1rem 0.4rem',
                       borderRadius: '4px',
                       background: 'rgba(234, 179, 8, 0.18)',
-                      color: '#facc15',
+                      color: "var(--hos-gold)",
                       fontWeight: 'bold'
                     }}>
                       🌴 휴가 {weeklyGoal.vacationDaysCount}일 반영
                     </span>
                   )}
-                  <span style={{ fontSize: '0.86rem', fontWeight: 'bold', color: weeklyGoal.isMinReached ? '#34d399' : '#fff' }}>
+                  <span style={{ fontSize: '0.86rem', fontWeight: 'bold', color: weeklyGoal.isMinReached ? "var(--hos-green)" : "var(--text-primary)" }}>
                     {weeklyGoal.weeklyHours}h
                   </span>
                 </div>
@@ -1974,7 +2637,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               <div style={{
                 position: 'relative',
                 height: '9px',
-                background: 'rgba(255, 255, 255, 0.08)',
+                background: "var(--hos-subtle)",
                 borderRadius: '5px',
                 overflow: 'hidden',
                 width: '100%',
@@ -1994,7 +2657,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   top: 0,
                   bottom: 0,
                   width: '1.5px',
-                  background: 'rgba(15, 23, 42, 0.75)',
+                  background: "var(--hos-subtle)",
                   zIndex: 2
                 }} />
 
@@ -2005,20 +2668,20 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   top: 0,
                   bottom: 0,
                   width: '2px',
-                  background: 'rgba(15, 23, 42, 0.85)',
+                  background: "var(--hos-subtle)",
                   zIndex: 2
                 }} />
               </div>
 
               {/* 눈금 라벨 (0h -> 반환점 -> 기본목표 -> 최대목표) */}
-              <div style={{ position: 'relative', height: '16px', fontSize: '0.67rem', color: 'var(--text-muted)', marginTop: '0.12rem' }}>
+              <div style={{ position: 'relative', height: '16px', fontSize: "0.78rem", color: 'var(--text-muted)', marginTop: '0.12rem' }}>
                 <span style={{ position: 'absolute', left: 0 }}>0h</span>
 
                 <span style={{
                   position: 'absolute',
                   left: `${halfMinPct}%`,
                   transform: 'translateX(-50%)',
-                  color: weeklyGoal.weeklyMinutes >= halfMinMins ? '#a5b4fc' : 'var(--text-muted)',
+                  color: weeklyGoal.weeklyMinutes >= halfMinMins ? "var(--hos-blue)" : 'var(--text-muted)',
                   fontWeight: weeklyGoal.weeklyMinutes >= halfMinMins ? 'bold' : 'normal',
                   whiteSpace: 'nowrap'
                 }}>
@@ -2029,7 +2692,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   position: 'absolute',
                   left: `${weeklyMinPct}%`,
                   transform: 'translateX(-50%)',
-                  color: weeklyGoal.isMinReached ? '#34d399' : 'var(--text-muted)',
+                  color: weeklyGoal.isMinReached ? "var(--hos-green)" : 'var(--text-muted)',
                   fontWeight: weeklyGoal.isMinReached ? 'bold' : 'normal',
                   whiteSpace: 'nowrap'
                 }}>
@@ -2039,7 +2702,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                 <span style={{
                   position: 'absolute',
                   right: 0,
-                  color: weeklyGoal.isMaxReached ? '#34d399' : 'var(--text-muted)',
+                  color: weeklyGoal.isMaxReached ? "var(--hos-green)" : 'var(--text-muted)',
                   fontWeight: weeklyGoal.isMaxReached ? 'bold' : 'normal'
                 }}>
                   최대 {weeklyGoal.targetMaxHours}h
@@ -2047,12 +2710,12 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               </div>
 
               {/* 주간 정보 및 달성률 */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: "0.78rem", color: 'var(--text-muted)' }}>
                 <span>목표: {weeklyGoal.targetMinHours}h ~ {weeklyGoal.targetMaxHours}h</span>
-                <span>기본 목표 달성률: <strong style={{ color: weeklyGoal.isMinReached ? '#34d399' : '#e2e8f0' }}>{basicAchievementPct}%</strong></span>
+                <span>기본 목표 달성률: <strong style={{ color: weeklyGoal.isMinReached ? "var(--hos-green)" : "var(--text-primary)" }}>{basicAchievementPct}%</strong></span>
               </div>
 
-              <div style={{ fontSize: '0.7rem', color: weeklyGoal.isMinReached ? '#34d399' : 'var(--text-muted)' }}>
+              <div style={{ fontSize: "0.875rem", color: weeklyGoal.isMinReached ? "var(--hos-green)" : 'var(--text-muted)' }}>
                 {weeklyGoal.isMaxReached ? (
                   <span>🎉 주간 최대 목표({weeklyGoal.targetMaxHours}h) 초과 달성!</span>
                 ) : weeklyGoal.isMinReached ? (
@@ -2066,1036 +2729,43 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
         })()}
       </div>
 
-      {/* Mode Selector: [🎧 강의 수강] vs [📖 복습·자습] vs [🍱 식사 시간] */}
-      <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '0.85rem' }}>
+      </details></section>
+
+      {/* Notification Banner (Simplified) */}
+      {notifPermission !== 'granted' && (
         <div style={{
-          display: 'inline-flex',
-          background: 'rgba(0,0,0,0.45)',
-          padding: '0.25rem',
-          borderRadius: '24px',
-          border: '1px solid rgba(255,255,255,0.08)',
-          gap: '0.25rem'
+          background: 'rgba(245, 158, 11, 0.09)', border: '1px solid rgba(245, 158, 11, 0.25)',
+          borderRadius: '8px', padding: '0.45rem 0.75rem', marginBottom: '0.85rem',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem'
         }}>
+          <div style={{ fontSize: "0.875rem", color: "var(--hos-gold)", display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <Bell size={14} color="#fbbf24" />
+            <span>완료 시 알림 팝업 받기</span>
+          </div>
           <button
-            type="button"
-            onClick={() => handleSwitchMode('lecture')}
-            style={{
-              padding: '0.35rem 0.95rem',
-              borderRadius: '20px',
-              border: 'none',
-              background: activeTimerMode === 'lecture' ? 'rgba(99, 102, 241, 0.3)' : 'transparent',
-              color: activeTimerMode === 'lecture' ? '#a5b4fc' : 'var(--text-muted)',
-              fontWeight: 'bold',
-              fontSize: '0.82rem',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.35rem',
-              transition: 'all 0.2s',
-              boxShadow: activeTimerMode === 'lecture' ? '0 0 10px rgba(99, 102, 241, 0.25)' : 'none'
-            }}
+            onClick={requestNotificationPermission}
+            className="btn btn-secondary"
+            style={{ padding: '0.2rem 0.55rem', fontSize: "0.875rem", background: '#f59e0b', color: '#000', fontWeight: 'bold', border: 'none', borderRadius: '4px', cursor: 'pointer', whiteSpace: 'nowrap' }}
           >
-            <Headphones size={13} color={activeTimerMode === 'lecture' ? '#a5b4fc' : 'var(--text-muted)'} /> 강의 수강
-            {(timerState.isRunning && (timerState.currentActivityType === 'lecture' || activeTimerMode === 'lecture')) && (
-              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#818cf8', display: 'inline-block' }} />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSwitchMode('review')}
-            style={{
-              padding: '0.35rem 0.95rem',
-              borderRadius: '20px',
-              border: 'none',
-              background: activeTimerMode === 'review' ? 'rgba(16, 185, 129, 0.25)' : 'transparent',
-              color: activeTimerMode === 'review' ? '#34d399' : 'var(--text-muted)',
-              fontWeight: 'bold',
-              fontSize: '0.82rem',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.35rem',
-              transition: 'all 0.2s',
-              boxShadow: activeTimerMode === 'review' ? '0 0 10px rgba(16, 185, 129, 0.2)' : 'none'
-            }}
-          >
-            <BookOpen size={13} color={activeTimerMode === 'review' ? '#34d399' : 'var(--text-muted)'} /> 복습·자습
-            {(timerState.isRunning && (timerState.currentActivityType === 'review' || (!timerState.currentActivityType && activeTimerMode === 'review'))) && (
-              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#34d399', display: 'inline-block' }} />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSwitchMode('meal')}
-            style={{
-              padding: '0.35rem 0.95rem',
-              borderRadius: '20px',
-              border: 'none',
-              background: activeTimerMode === 'meal' ? 'rgba(249, 115, 22, 0.25)' : 'transparent',
-              color: activeTimerMode === 'meal' ? '#fb923c' : 'var(--text-muted)',
-              fontWeight: 'bold',
-              fontSize: '0.82rem',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.35rem',
-              transition: 'all 0.2s',
-              boxShadow: activeTimerMode === 'meal' ? '0 0 10px rgba(249, 115, 22, 0.2)' : 'none'
-            }}
-          >
-            <UtensilsCrossed size={13} color={activeTimerMode === 'meal' ? '#fb923c' : 'var(--text-muted)'} /> 식사 시간
-            {mealTimerState.isRunning && (
-              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#fb923c', display: 'inline-block' }} />
-            )}
+            알림 허용
           </button>
         </div>
-      </div>
-
-      {/* Main Timer Display */}
-      <div style={{
-        background: 'rgba(0,0,0,0.3)',
-        borderRadius: 'var(--radius-sm)',
-        padding: '1.25rem 1rem',
-        textAlign: 'center',
-        marginBottom: '1.25rem',
-        border: activeTimerMode === 'meal'
-          ? '1px solid rgba(249, 115, 22, 0.25)'
-          : (activeTimerMode === 'lecture' ? '1px solid rgba(129, 140, 248, 0.3)' : '1px solid rgba(16, 185, 129, 0.25)')
-      }}>
-        {activeTimerMode !== 'meal' ? (
-          <>
-            {/* Subject Indicator / Selection Chips */}
-            {timerState.isRunning || timerState.isPaused ? (
-              <div style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                background: 'rgba(15, 23, 42, 0.85)',
-                border: `1.5px solid ${getSubjectColor(timerState.currentSubject || selectedSubject, subjects)}`,
-                padding: '0.35rem 0.95rem',
-                borderRadius: '20px',
-                marginBottom: '1rem',
-                boxShadow: `0 0 15px ${getSubjectColor(timerState.currentSubject || selectedSubject, subjects)}30`
-              }}>
-                <span style={{
-                  width: '9px',
-                  height: '9px',
-                  borderRadius: '50%',
-                  background: getSubjectColor(timerState.currentSubject || selectedSubject, subjects),
-                  display: 'inline-block',
-                  boxShadow: `0 0 8px ${getSubjectColor(timerState.currentSubject || selectedSubject, subjects)}`
-                }} />
-                <span style={{ fontSize: '0.85rem', fontWeight: 'bold', color: '#fff' }}>
-                  {activeTimerMode === 'lecture' ? '🎧 강의' : '📖 복습'} 과목: <span style={{ color: getSubjectColor(timerState.currentSubject || selectedSubject, subjects) }}>{(timerState.currentSubject || selectedSubject) || '미지정'}</span>
-                </span>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
-                  <BookOpen size={12} /> 과목:
-                </span>
-                {subjects.map(s => {
-                  const isSelected = selectedSubject === s;
-                  const col = getSubjectColor(s, subjects);
-                  return (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => handleSelectSubject(s)}
-                      style={{
-                        padding: '0.2rem 0.55rem',
-                        borderRadius: '12px',
-                        border: isSelected ? `1px solid ${col}` : '1px solid rgba(255,255,255,0.1)',
-                        background: isSelected ? `${col}25` : 'rgba(255,255,255,0.04)',
-                        color: isSelected ? col : 'var(--text-secondary)',
-                        fontWeight: isSelected ? 'bold' : 'normal',
-                        fontSize: '0.78rem',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s'
-                      }}
-                    >
-                      {s}
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => setShowSubjectModal(true)}
-                  style={{
-                    padding: '0.15rem 0.45rem',
-                    borderRadius: '10px',
-                    border: '1px dashed rgba(56, 189, 248, 0.4)',
-                    background: 'transparent',
-                    color: '#38bdf8',
-                    fontSize: '0.72rem',
-                    cursor: 'pointer'
-                  }}
-                  title="과목 추가/관리"
-                >
-                  + 관리
-                </button>
-              </div>
-            )}
-
-            <div style={{
-              fontSize: '3.8rem',
-              fontWeight: 'bold',
-              fontFamily: 'monospace',
-              color: 'var(--text-primary)',
-              letterSpacing: '2px',
-              textShadow: activeTimerMode === 'lecture' ? '0 0 20px rgba(129, 140, 248, 0.4)' : '0 0 20px rgba(16, 185, 129, 0.3)',
-              lineHeight: 1
-            }}>
-              {formatTimeDisplay(timerState.timeLeft)}
-            </div>
-
-            {/* Preset Selector (기본 30분 단일 선택 + 직접 입력) */}
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', marginTop: '1rem', marginBottom: '1.15rem', alignItems: 'center', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                {activeTimerMode === 'lecture' ? '🎧 강의 시간:' : '📖 복습 시간:'}
-              </span>
-              {(() => {
-                const isSelected = selectedDuration === 30 && !customDuration;
-                const activeColor = activeTimerMode === 'lecture' ? '#818cf8' : 'var(--accent-primary)';
-                const activeTextColor = activeTimerMode === 'lecture' ? '#fff' : '#000';
-                return (
-                  <button
-                    onClick={() => {
-                      if (timerState.isRunning || timerState.isPaused) return;
-                      setCustomDuration('');
-                      applyDuration(30);
-                    }}
-                    disabled={timerState.isRunning || timerState.isPaused}
-                    style={{
-                      padding: '0.28rem 0.85rem',
-                      borderRadius: '20px',
-                      border: isSelected ? `1.5px solid ${activeColor}` : '1px solid rgba(255,255,255,0.15)',
-                      background: isSelected ? activeColor : 'rgba(255,255,255,0.05)',
-                      color: isSelected ? activeTextColor : 'var(--text-secondary)',
-                      fontWeight: isSelected ? 'bold' : 'normal',
-                      fontSize: '0.82rem',
-                      cursor: timerState.isRunning || timerState.isPaused ? 'not-allowed' : 'pointer',
-                      transition: 'all 0.15s'
-                    }}
-                  >
-                    30분 (기본)
-                  </button>
-                );
-              })()}
-
-              {/* ⚡ 15분 버티기 비상 버튼 (도피 충동 원천 차단) */}
-              <button
-                type="button"
-                onClick={handleStartCircuitBreaker}
-                title="공부 중 도망치고 싶을 때 15분만 버티는 비상 타이머"
-                style={{
-                  padding: '0.28rem 0.85rem',
-                  borderRadius: '20px',
-                  border: timerState.isCircuitBreaker ? '1.5px solid #facc15' : '1px solid rgba(234, 179, 8, 0.45)',
-                  background: timerState.isCircuitBreaker ? 'linear-gradient(135deg, #eab308, #ca8a04)' : 'rgba(234, 179, 8, 0.12)',
-                  color: timerState.isCircuitBreaker ? '#000' : '#facc15',
-                  fontWeight: 'bold',
-                  fontSize: '0.82rem',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.3rem',
-                  boxShadow: timerState.isCircuitBreaker ? '0 0 10px rgba(234, 179, 8, 0.45)' : 'none'
-                }}
-              >
-                <Zap size={14} />
-                <span>15분 버티기</span>
-              </button>
-
-              {/* Custom Duration Input */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                <input
-                  type="number"
-                  min="1"
-                  max="180"
-                  placeholder="직접"
-                  value={customDuration}
-                  disabled={timerState.isRunning || timerState.isPaused}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setCustomDuration(val);
-                    const parsed = parseInt(val, 10);
-                    if (!isNaN(parsed) && parsed > 0) {
-                      applyDuration(parsed);
-                    }
-                  }}
-                  style={{
-                    width: '60px',
-                    padding: '0.25rem 0.45rem',
-                    borderRadius: '6px',
-                    border: customDuration ? (activeTimerMode === 'lecture' ? '1.5px solid #818cf8' : '1.5px solid var(--accent-primary)') : '1px solid rgba(255,255,255,0.15)',
-                    background: 'rgba(0,0,0,0.4)',
-                    color: '#fff',
-                    fontSize: '0.82rem',
-                    textAlign: 'center'
-                  }}
-                />
-                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>분</span>
-              </div>
-            </div>
-
-            {/* ⚡ 15분 서킷 브레이커: 초저마찰 행동 가이드 3줄 */}
-            {timerState.isCircuitBreaker && (
-              <div style={{
-                margin: '0 auto 1.15rem auto',
-                maxWidth: '440px',
-                width: '100%',
-                padding: '0.75rem 1rem',
-                borderRadius: '10px',
-                background: 'rgba(234, 179, 8, 0.12)',
-                border: '1.5px solid rgba(234, 179, 8, 0.35)',
-                boxShadow: '0 2px 10px rgba(234, 179, 8, 0.15)',
-                textAlign: 'left'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#facc15', fontWeight: 'bold', fontSize: '0.82rem', marginBottom: '0.4rem' }}>
-                  <Zap size={15} /> 15분 초저마찰 행동 가이드
-                </div>
-                <div style={{ fontSize: '0.78rem', color: '#f1f5f9', lineHeight: 1.6, display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <div>① 노트북LM [4일차/7일차] 마킹만 하기</div>
-                  <div>② 이미 맞힌 문제 해설 눈으로 3번 훑기</div>
-                  <div>③ 세법학 키워드 소리 내어 5번 읽기</div>
-                </div>
-              </div>
-            )}
-
-            {/* Control Buttons */}
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-              {!timerState.isRunning ? (
-                <button
-                  onClick={handleStartButtonClick}
-                  className="btn btn-primary"
-                  style={{ padding: '0.65rem 2rem', fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-                >
-                  <Play size={20} /> {timerState.isPaused ? '재개' : '시작'}
-                </button>
-              ) : (
-                <button
-                  onClick={handleOpenPauseModal}
-                  className="btn btn-secondary"
-                  style={{ padding: '0.65rem 1.5rem', fontSize: '1rem', background: '#f59e0b', color: '#000', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-                >
-                  <Pause size={18} /> 일시정지
-                </button>
-              )}
-
-              {(timerState.isRunning || timerState.isPaused) && (
-                <button
-                  onClick={handleOpenEarlyComplete}
-                  className="btn btn-primary"
-                  style={{ padding: '0.65rem 1.25rem', fontSize: '0.9rem', background: 'var(--accent-secondary)' }}
-                >
-                  <Check size={18} /> 조기 완료
-                </button>
-              )}
-
-              <button
-                onClick={resetTimer}
-                className="btn btn-secondary"
-                style={{ padding: '0.65rem', borderRadius: '8px' }}
-                title="타이머 리셋"
-              >
-                <RotateCcw size={18} />
-              </button>
-            </div>
-
-            {/* [수정 사항 1] 셈회 복습 90분 경과 은은한 경고 배지 (세법학 강의 수행 시 비활성화) */}
-            {!semhoeReviewStatus.hasTodayTaxLawLecture && semhoeReviewStatus.semhoeMins >= 90 && (
-              <div style={{
-                marginTop: '0.75rem',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                padding: '0.32rem 0.75rem',
-                borderRadius: '8px',
-                background: 'rgba(245, 158, 11, 0.12)',
-                border: '1px solid rgba(245, 158, 11, 0.32)',
-                color: '#fcd34d',
-                fontSize: '0.76rem',
-                fontWeight: 'bold'
-              }}>
-                <span>⏱️ 셈회 복습 90분 경과 — 마무리 단계</span>
-                <span style={{ opacity: 0.75, fontWeight: 'normal' }}>(누적 {semhoeReviewStatus.semhoeMins}분)</span>
-              </div>
-            )}
-
-            {/* [수정 사항 2] 15·20분 회복 타이머 실행 중 위젯 */}
-            {restTimerState.isRunning && (
-              <div style={{
-                marginTop: '0.75rem',
-                padding: '0.6rem 0.9rem',
-                borderRadius: '10px',
-                background: 'rgba(56, 189, 248, 0.14)',
-                border: '1.5px solid rgba(56, 189, 248, 0.45)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '0.75rem',
-                flexWrap: 'wrap'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: '#bae6fd', fontSize: '0.82rem', fontWeight: 'bold' }}>
-                  <span>🛌 뇌 과열 회복 중 ({restTimerState.restTimerMins}분 알람)</span>
-                  <span style={{ fontFamily: 'monospace', fontSize: '0.98rem', color: '#38bdf8', background: 'rgba(0,0,0,0.35)', padding: '0.15rem 0.5rem', borderRadius: '6px' }}>
-                    {formatTimeDisplay(restTimerState.remainingSecs)}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    localStorage.removeItem('human_os_rest_timer_v1');
-                    setRestTimerState({ isRunning: false, restEndTimestamp: null, restTimerMins: 15, remainingSecs: 0 });
-                  }}
-                  style={{
-                    background: 'rgba(255,255,255,0.1)',
-                    border: '1px solid rgba(255,255,255,0.2)',
-                    borderRadius: '6px',
-                    color: '#e2e8f0',
-                    fontSize: '0.72rem',
-                    padding: '0.25rem 0.6rem',
-                    cursor: 'pointer'
-                  }}
-                >
-                  회복 타이머 종료
-                </button>
-              </div>
-            )}
-          </>
-        ) : (
-          /* ========================================================= */
-          /* Meal Stopwatch Mode (시간이 차오르는 스톱워치 형태) */
-          /* ========================================================= */
-          <div>
-            <div style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.45rem',
-              background: 'rgba(249, 115, 22, 0.12)',
-              border: '1px solid rgba(249, 115, 22, 0.35)',
-              padding: '0.35rem 0.95rem',
-              borderRadius: '20px',
-              marginBottom: '0.85rem'
-            }}>
-              <UtensilsCrossed size={14} color="#fb923c" />
-              <span style={{ fontSize: '0.85rem', fontWeight: 'bold', color: '#fed7aa' }}>
-                {mealTimerState.isRunning ? '🍱 식사 진행 중 (시간이 차오르는 중)' : '🍱 식사 대기 중 (스톱워치)'}
-              </span>
-            </div>
-
-            <div style={{
-              fontSize: '3.8rem',
-              fontWeight: 'bold',
-              fontFamily: 'monospace',
-              color: '#fb923c',
-              letterSpacing: '2px',
-              textShadow: '0 0 25px rgba(249, 115, 22, 0.45)',
-              lineHeight: 1,
-              margin: '0.5rem 0 0.85rem 0'
-            }}>
-              {formatMealTimeDisplay(mealTimerState.elapsedSeconds)}
-            </div>
-
-            {mealTimerState.isRunning && (
-              <p style={{ fontSize: '0.82rem', color: '#fb923c', margin: '0 0 0.75rem 0', fontWeight: 'bold' }}>
-                시작: {mealTimerState.startTimeStr}
-              </p>
-            )}
-
-            {/* Optional Meal Menu Input Field + Quick Presets */}
-            <div style={{ maxWidth: '360px', margin: '0 auto 1rem auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-              <input
-                type="text"
-                placeholder="식사 메뉴 (직접 입력 또는 아래 빠른 선택)"
-                value={mealMenuInput}
-                onChange={(e) => setMealMenuInput(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '0.45rem 0.75rem',
-                  fontSize: '0.82rem',
-                  borderRadius: '8px',
-                  border: '1px solid rgba(249, 115, 22, 0.35)',
-                  background: 'rgba(0, 0, 0, 0.35)',
-                  color: '#fff',
-                  outline: 'none',
-                  textAlign: 'center',
-                  boxSizing: 'border-box'
-                }}
-              />
-              <div style={{ display: 'flex', justifyContent: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                {[
-                  { label: '🐔 닭가슴살,계란찜,아몬드', value: '닭가슴살,계란찜,아몬드' },
-                  { label: '🍝 닭가슴살,알리오올리오', value: '닭가슴살,알리오올리오' }
-                ].map((preset) => {
-                  const isSelected = mealMenuInput === preset.value;
-                  return (
-                    <button
-                      key={preset.value}
-                      type="button"
-                      onClick={() => setMealMenuInput(isSelected ? '' : preset.value)}
-                      style={{
-                        fontSize: '0.74rem',
-                        padding: '0.28rem 0.6rem',
-                        borderRadius: '6px',
-                        border: isSelected ? '1.5px solid #fb923c' : '1px solid rgba(249, 115, 22, 0.3)',
-                        background: isSelected ? 'rgba(249, 115, 22, 0.25)' : 'rgba(255, 255, 255, 0.04)',
-                        color: isSelected ? '#fed7aa' : '#cbd5e1',
-                        fontWeight: isSelected ? 'bold' : 'normal',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      {preset.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Meal Control Buttons */}
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-              {!mealTimerState.isRunning ? (
-                <button
-                  onClick={handleStartMeal}
-                  className="btn btn-primary"
-                  style={{
-                    padding: '0.65rem 2.2rem',
-                    fontSize: '1.05rem',
-                    background: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
-                    borderColor: '#ea580c',
-                    color: '#fff',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    fontWeight: 'bold'
-                  }}
-                >
-                  <Play size={20} /> 식사 시작
-                </button>
-              ) : (
-                <button
-                  onClick={handleStopMeal}
-                  className="btn btn-primary"
-                  style={{
-                    padding: '0.65rem 2rem',
-                    fontSize: '1rem',
-                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                    borderColor: '#059669',
-                    color: '#fff',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    fontWeight: 'bold'
-                  }}
-                >
-                  <Check size={20} /> 식사 완료 및 기록 ({Math.max(1, Math.round(mealTimerState.elapsedSeconds / 60))}분)
-                </button>
-              )}
-
-              {mealTimerState.isRunning && (
-                <button
-                  onClick={handleResetMeal}
-                  className="btn btn-secondary"
-                  style={{ padding: '0.65rem', borderRadius: '8px' }}
-                  title="식사 타이머 초기화"
-                >
-                  <RotateCcw size={18} />
-                </button>
-              )}
-            </div>
-
-            {/* Today's Meal Summary & Logs */}
-            {todayMeals && todayMeals.length > 0 && (
-              <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                  <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 'bold' }}>
-                    오늘 식사 기록 ({todayMeals.length}회)
-                  </span>
-                  <span style={{ fontSize: '0.8rem', color: '#fb923c', fontWeight: 'bold' }}>
-                    총 {todayMeals.reduce((s, m) => s + (m.minutes || 0), 0)}분
-                  </span>
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', justifyContent: 'center' }}>
-                  {todayMeals.map((m) => {
-                    const isEditing = editingMealId === m.id;
-
-                    return (
-                      <div
-                        key={m.id}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.4rem',
-                          fontSize: '0.75rem',
-                          background: 'rgba(251, 146, 60, 0.12)',
-                          border: isEditing ? '1px solid #fb923c' : '1px solid rgba(251, 146, 60, 0.3)',
-                          padding: '0.25rem 0.6rem',
-                          borderRadius: '6px',
-                          color: '#fdba74'
-                        }}
-                      >
-                        {isEditing ? (
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                            <span style={{ fontSize: '0.72rem' }}>🍱 {m.startTime}~{m.endTime}</span>
-                            <input
-                              autoFocus
-                              type="text"
-                              value={editingMealMenu}
-                              onChange={(e) => setEditingMealMenu(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') handleSaveMealMenu(m.id);
-                                if (e.key === 'Escape') setEditingMealId(null);
-                              }}
-                              placeholder="식사 메뉴 입력"
-                              style={{
-                                background: 'rgba(0,0,0,0.6)',
-                                border: '1px solid #fb923c',
-                                borderRadius: '4px',
-                                color: '#fff',
-                                fontSize: '0.72rem',
-                                padding: '0.15rem 0.4rem',
-                                width: '130px'
-                              }}
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleSaveMealMenu(m.id)}
-                              style={{
-                                background: '#ea580c',
-                                border: 'none',
-                                borderRadius: '3px',
-                                color: '#fff',
-                                fontSize: '0.68rem',
-                                padding: '0.15rem 0.4rem',
-                                cursor: 'pointer',
-                                fontWeight: 'bold'
-                              }}
-                            >
-                              저장
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingMealId(null)}
-                              style={{
-                                background: 'transparent',
-                                border: 'none',
-                                color: 'var(--text-muted)',
-                                fontSize: '0.68rem',
-                                cursor: 'pointer'
-                              }}
-                            >
-                              취소
-                            </button>
-                          </div>
-                        ) : (
-                          <>
-                            <span
-                              onClick={() => handleStartEditMeal(m)}
-                              style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
-                              title="클릭하여 메뉴 수정"
-                            >
-                              <span>🍱 {m.startTime} ~ {m.endTime} ({m.minutes}분)</span>
-                              {m.menu ? (
-                                <strong style={{ color: '#fff', borderBottom: '1px dashed rgba(251, 146, 60, 0.5)' }}>
-                                  · {m.menu}
-                                </strong>
-                              ) : (
-                                <span style={{
-                                  color: '#facc15',
-                                  background: 'rgba(234, 179, 8, 0.18)',
-                                  padding: '0.05rem 0.35rem',
-                                  borderRadius: '3px',
-                                  fontSize: '0.68rem',
-                                  fontWeight: 'bold'
-                                }}>
-                                  + 메뉴 입력
-                                </span>
-                              )}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleStartEditMeal(m)}
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                color: '#fb923c',
-                                cursor: 'pointer',
-                                padding: '0 0.15rem',
-                                display: 'flex',
-                                alignItems: 'center',
-                                opacity: 0.85
-                              }}
-                              title="메뉴 수정"
-                            >
-                              <Edit2 size={11} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteMeal(m.id)}
-                              style={{
-                                background: 'none',
-                                border: 'none',
-                                color: '#f87171',
-                                cursor: 'pointer',
-                                padding: '0 0.1rem',
-                                display: 'flex',
-                                alignItems: 'center'
-                              }}
-                              title="기록 삭제"
-                            >
-                              <X size={12} />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+      )}
 
       {/* Daily Timestamped Log & Collapsible Manual Input */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1 }}>
-        {/* Supplementary Problem Slot (막힌 문제 보충 슬롯 - 나중에 풀기/주말 보충) */}
-        <div style={{
-          background: 'rgba(15, 23, 42, 0.65)',
-          padding: '0.85rem 1rem',
-          borderRadius: 'var(--radius-sm)',
-          border: '1px solid rgba(245, 158, 11, 0.3)',
-          boxShadow: '0 4px 15px rgba(0, 0, 0, 0.25)'
-        }}>
-          {/* Header */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-              <Bookmark size={16} color="#f59e0b" />
-              <h3 style={{ fontSize: '0.92rem', color: '#f8fafc', margin: 0, fontWeight: 'bold' }}>
-                막힌 문제 보충 슬롯
-              </h3>
-              <span style={{
-                fontSize: '0.7rem',
-                color: '#f59e0b',
-                background: 'rgba(245, 158, 11, 0.15)',
-                padding: '0.12rem 0.45rem',
-                borderRadius: '10px',
-                fontWeight: 'bold'
-              }}>
-                대기 {pendingSlots.length}건
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleOpenSupplementaryModal}
-              style={{
-                background: 'rgba(255, 255, 255, 0.05)',
-                border: '1px solid rgba(255, 255, 255, 0.12)',
-                color: '#cbd5e1',
-                fontSize: '0.72rem',
-                padding: '0.2rem 0.55rem',
-                borderRadius: '6px',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.25rem',
-                transition: 'all 0.15s'
-              }}
-              title="전체 보충 슬롯 관리"
-            >
-              <span>전체 관리</span>
-              <ExternalLink size={12} />
-            </button>
-          </div>
-
-          {/* 5개 이상 누적 시 워밍업 권장 배너 */}
-          {pendingSlots.length >= 5 && (
-            <div style={{
-              background: 'rgba(245, 158, 11, 0.12)',
-              border: '1px solid rgba(245, 158, 11, 0.3)',
-              borderRadius: '6px',
-              padding: '0.4rem 0.65rem',
-              marginBottom: '0.65rem',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '0.5rem'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.74rem', color: '#fbbf24' }}>
-                <Sparkles size={14} color="#f59e0b" />
-                <span>보충 문제가 <strong>{pendingSlots.length}개</strong> 누적되었습니다! 2~3개를 먼저 해결해보세요.</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowWarmupModal(true)}
-                style={{
-                  background: '#f59e0b',
-                  color: '#000',
-                  border: 'none',
-                  borderRadius: '4px',
-                  padding: '0.2rem 0.55rem',
-                  fontSize: '0.7rem',
-                  fontWeight: 'bold',
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap'
-                }}
-              >
-                워밍업 풀기
-              </button>
-            </div>
-          )}
-
-          {/* Quick Input Bar (문제 번호 + 개별 자료명 + 1줄 트리거) */}
-          <form onSubmit={handleQuickAddSlot} style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginBottom: '0.65rem' }}>
-            <div style={{ display: 'flex', gap: '0.4rem' }}>
-              <input
-                type="text"
-                placeholder={selectedSubject ? `문제 번호 (예: 소득-1장04)` : '문제 번호 (예: 소득-1장04)'}
-                value={quickSlotTitle}
-                onChange={(e) => setQuickSlotTitle(e.target.value)}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  padding: '0.4rem 0.7rem',
-                  borderRadius: '6px',
-                  background: 'rgba(0,0,0,0.4)',
-                  border: '1px solid rgba(245, 158, 11, 0.35)',
-                  color: '#fff',
-                  fontSize: '0.82rem',
-                  outline: 'none'
-                }}
-              />
-              <input
-                type="text"
-                placeholder="막힌 개별 자료명 (선택, 예: 자료② 내국법인 배당)"
-                value={quickSlotDetail}
-                onChange={(e) => setQuickSlotDetail(e.target.value)}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  padding: '0.4rem 0.7rem',
-                  borderRadius: '6px',
-                  background: 'rgba(0,0,0,0.4)',
-                  border: '1px solid rgba(245, 158, 11, 0.22)',
-                  color: '#fff',
-                  fontSize: '0.78rem',
-                  outline: 'none'
-                }}
-              />
-            </div>
-
-            <div style={{ display: 'flex', gap: '0.4rem' }}>
-              <input
-                type="text"
-                placeholder="틀린 이유 1줄 트리거 (예: 무조건 분리과세 → 종소세 제외)"
-                value={quickSlotMemo}
-                onChange={(e) => setQuickSlotMemo(e.target.value)}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  padding: '0.36rem 0.7rem',
-                  borderRadius: '6px',
-                  background: 'rgba(0,0,0,0.35)',
-                  border: '1px solid rgba(255, 255, 255, 0.14)',
-                  color: '#e2e8f0',
-                  fontSize: '0.76rem',
-                  outline: 'none'
-                }}
-              />
-
-              <button
-                type="submit"
-                className="btn btn-primary"
-                style={{
-                  padding: '0.4rem 0.9rem',
-                  fontSize: '0.8rem',
-                  fontWeight: 'bold',
-                  background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
-                  color: '#000',
-                  border: 'none',
-                  borderRadius: '6px',
-                  whiteSpace: 'nowrap',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.2rem'
-                }}
-              >
-                <Plus size={15} /> 킵
-              </button>
-            </div>
-          </form>
-
-          {/* Quick Pending Slots List */}
-          {pendingSlots.length > 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-              {pendingSlots.slice(0, 3).map((slot) => {
-                const subCol = getSubjectColor(slot.subject, subjects);
-                return (
-                  <div
-                    key={slot.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '0.5rem',
-                      background: 'rgba(255, 255, 255, 0.03)',
-                      border: '1px solid rgba(255, 255, 255, 0.06)',
-                      borderRadius: '6px',
-                      padding: '0.35rem 0.55rem',
-                      fontSize: '0.78rem'
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', minWidth: 0, flex: 1 }}>
-                      <button
-                        type="button"
-                        onClick={() => handleQuickToggleSlot(slot.id)}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          padding: 0,
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          color: '#94a3b8'
-                        }}
-                        title="해결 완료로 체크"
-                      >
-                        <Square size={16} />
-                      </button>
-
-                      <span style={{
-                        fontSize: '0.65rem',
-                        fontWeight: 'bold',
-                        padding: '0.08rem 0.35rem',
-                        borderRadius: '3px',
-                        color: subCol,
-                        background: `${subCol}1f`,
-                        border: `1px solid ${subCol}40`,
-                        whiteSpace: 'nowrap'
-                      }}>
-                        {slot.subject}
-                      </span>
-
-                      <span style={{
-                        color: '#f1f5f9',
-                        fontWeight: 'bold',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap'
-                      }}>
-                        {slot.title}
-                      </span>
-
-                      {slot.detailItem && (
-                        <span style={{
-                          fontSize: '0.68rem',
-                          color: '#93c5fd',
-                          background: 'rgba(59, 130, 246, 0.12)',
-                          padding: '0.05rem 0.35rem',
-                          borderRadius: '3px',
-                          whiteSpace: 'nowrap'
-                        }}>
-                          {slot.detailItem}
-                        </span>
-                      )}
-
-                      {Number(slot.rekeepCount) >= 2 && (
-                        <span style={{
-                          fontSize: '0.64rem',
-                          color: '#fca5a5',
-                          background: 'rgba(239, 68, 68, 0.2)',
-                          border: '1px solid rgba(239, 68, 68, 0.45)',
-                          padding: '0.05rem 0.35rem',
-                          borderRadius: '4px',
-                          fontWeight: 'bold',
-                          whiteSpace: 'nowrap'
-                        }}>
-                          🔁 재킵({slot.rekeepCount}회차) — 과정 이해 중단! 와꾸 1분 선암기 전환
-                        </span>
-                      )}
-
-                      {slot.date && (
-                        <span style={{
-                          fontSize: '0.65rem',
-                          color: '#f59e0b',
-                          background: 'rgba(245, 158, 11, 0.1)',
-                          padding: '0.05rem 0.3rem',
-                          borderRadius: '3px',
-                          whiteSpace: 'nowrap'
-                        }}>
-                          {slot.date.substring(5)}
-                        </span>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => handleQuickDeleteSlot(slot.id)}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        color: '#94a3b8',
-                        cursor: 'pointer',
-                        padding: '0.1rem',
-                        display: 'flex',
-                        alignItems: 'center'
-                      }}
-                      title="삭제"
-                    >
-                      <X size={13} />
-                    </button>
-                  </div>
-                );
-              })}
-
-              {pendingSlots.length > 3 && (
-                <button
-                  type="button"
-                  onClick={handleOpenSupplementaryModal}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: '#f59e0b',
-                    fontSize: '0.72rem',
-                    textAlign: 'center',
-                    cursor: 'pointer',
-                    padding: '0.2rem',
-                    fontWeight: 'bold'
-                  }}
-                >
-                  + 외 {pendingSlots.length - 3}건 더 보기 (전체 관리)
-                </button>
-              )}
-            </div>
-          ) : (
-            <div style={{
-              fontSize: '0.72rem',
-              color: 'var(--text-muted)',
-              textAlign: 'center',
-              padding: '0.35rem 0',
-              fontStyle: 'italic'
-            }}>
-              💡 복습 중 막히는 문제는 대충 넘기지 말고 1초 만에 여기에 킵해두세요.
-            </div>
-          )}
-        </div>
-
-        <div style={{ background: 'rgba(0,0,0,0.25)', padding: '1rem 1.1rem', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(255,255,255,0.06)' }}>
+      <div className="hos-study-log" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1 }}>
+        <div className="glass-panel hos-timeline" style={{ background: "var(--hos-subtle)", padding: '1rem 1.1rem', borderRadius: 'var(--radius-sm)', border: "1px solid var(--panel-border)" }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
               <Clock size={16} color="var(--accent-primary)" />
               <h3 style={{ fontSize: '0.92rem', color: 'var(--text-primary)', margin: 0, fontWeight: 'bold' }}>
                 오늘 집중 타임라인
               </h3>
-              <span style={{ fontSize: '0.72rem', color: 'var(--accent-primary)', background: 'rgba(16, 185, 129, 0.12)', padding: '0.15rem 0.5rem', borderRadius: '10px', fontWeight: 'bold' }}>
+              <span style={{ fontSize: "0.875rem", color: 'var(--accent-primary)', background: 'rgba(16, 185, 129, 0.12)', padding: '0.15rem 0.5rem', borderRadius: '10px', fontWeight: 'bold' }}>
                 집중 {todayData.timestamps?.length || 0}회
               </span>
               {todayMeals && todayMeals.length > 0 && (
-                <span style={{ fontSize: '0.72rem', color: '#fb923c', background: 'rgba(251, 146, 60, 0.12)', padding: '0.15rem 0.5rem', borderRadius: '10px', fontWeight: 'bold' }}>
+                <span style={{ fontSize: "0.875rem", color: "var(--hos-orange)", background: 'rgba(251, 146, 60, 0.12)', padding: '0.15rem 0.5rem', borderRadius: '10px', fontWeight: 'bold' }}>
                   식사 {todayMeals.length}회 ({todayMeals.reduce((s, m) => s + (m.minutes || 0), 0)}분)
                 </span>
               )}
@@ -3105,10 +2775,10 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               type="button"
               onClick={() => setShowManualForm(!showManualForm)}
               style={{
-                background: showManualForm ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.05)',
-                border: '1px solid rgba(255, 255, 255, 0.12)',
-                color: showManualForm ? '#34d399' : 'var(--text-muted)',
-                fontSize: '0.75rem',
+                background: showManualForm ? 'rgba(16, 185, 129, 0.2)' : "var(--hos-subtle)",
+                border: "1px solid var(--panel-border)",
+                color: showManualForm ? "var(--hos-green)" : 'var(--text-muted)',
+                fontSize: "0.875rem",
                 padding: '0.2rem 0.55rem',
                 borderRadius: '6px',
                 cursor: 'pointer',
@@ -3131,26 +2801,26 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                 return (
                   <div key={idx} style={{
                     display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                    background: 'rgba(255,255,255,0.03)', padding: '0.45rem 0.75rem', borderRadius: '6px',
-                    border: '1px solid rgba(255,255,255,0.05)', transition: 'all 0.2s'
+                    background: "var(--hos-subtle)", padding: '0.45rem 0.75rem', borderRadius: '6px',
+                    border: "1px solid var(--panel-border)", transition: 'all 0.2s'
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                       <span style={{
-                        background: 'rgba(255,255,255,0.06)', color: 'var(--text-muted)', fontSize: '0.7rem',
+                        background: "var(--hos-subtle)", color: 'var(--text-muted)', fontSize: "0.875rem",
                         fontWeight: 'bold', padding: '0.1rem 0.4rem', borderRadius: '4px'
                       }}>
                         {idx + 1}회
                       </span>
                       {sessionInfo.activityType === 'lecture' ? (
                         <span style={{
-                          background: 'rgba(99, 102, 241, 0.2)', color: '#a5b4fc', fontSize: '0.7rem',
+                          background: 'rgba(99, 102, 241, 0.2)', color: "var(--hos-blue)", fontSize: "0.875rem",
                           fontWeight: 'bold', padding: '0.1rem 0.45rem', borderRadius: '4px', border: '1px solid rgba(129, 140, 248, 0.35)'
                         }}>
                           🎧 강의
                         </span>
                       ) : (
                         <span style={{
-                          background: 'rgba(16, 185, 129, 0.18)', color: '#6ee7b7', fontSize: '0.7rem',
+                          background: 'rgba(16, 185, 129, 0.18)', color: "var(--hos-green)", fontSize: "0.875rem",
                           fontWeight: 'bold', padding: '0.1rem 0.45rem', borderRadius: '4px', border: '1px solid rgba(16, 185, 129, 0.3)'
                         }}>
                           📖 복습
@@ -3158,7 +2828,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                       )}
                       {sessionInfo.subject && (
                         <span style={{
-                          background: 'rgba(56, 189, 248, 0.15)', color: '#38bdf8', fontSize: '0.7rem',
+                          background: 'rgba(56, 189, 248, 0.15)', color: "var(--hos-blue)", fontSize: "0.875rem",
                           fontWeight: 'bold', padding: '0.1rem 0.45rem', borderRadius: '4px', border: '1px solid rgba(56, 189, 248, 0.3)'
                         }}>
                           {sessionInfo.subject}
@@ -3168,7 +2838,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                         {format12H(sessionInfo.startTime)} ~ {format12H(sessionInfo.endTime)}
                       </span>
                       <span style={{
-                        fontSize: '0.72rem', color: sessionInfo.activityType === 'lecture' ? '#a5b4fc' : 'var(--accent-primary)', background: sessionInfo.activityType === 'lecture' ? 'rgba(99, 102, 241, 0.12)' : 'rgba(16, 185, 129, 0.1)',
+                        fontSize: "0.875rem", color: sessionInfo.activityType === 'lecture' ? "var(--hos-blue)" : 'var(--accent-primary)', background: sessionInfo.activityType === 'lecture' ? 'rgba(99, 102, 241, 0.12)' : 'rgba(16, 185, 129, 0.1)',
                         padding: '0.08rem 0.4rem', borderRadius: '4px', fontWeight: 'bold'
                       }}>
                         {sessionInfo.minutes}분
@@ -3186,7 +2856,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                 );
               })
             ) : (
-              <div style={{ color: 'var(--text-muted)', fontSize: '0.8rem', textAlign: 'center', padding: '1rem 0', background: 'rgba(255,255,255,0.02)', borderRadius: '6px' }}>
+              <div style={{ color: 'var(--text-muted)', fontSize: "0.875rem", textAlign: 'center', padding: '1rem 0', background: "var(--hos-subtle)", borderRadius: '6px' }}>
                 🌱 오늘 완료된 집중 기록이 없습니다.
               </div>
             )}
@@ -3194,9 +2864,9 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
 
           {/* Collapsible Manual Entry Form */}
           {showManualForm && (
-            <form onSubmit={handleManualSubmit} style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', marginTop: '0.75rem', paddingTop: '0.75rem', borderTop: '1px solid rgba(255,255,255,0.06)', animation: 'fadeIn 0.2s ease', flexWrap: 'wrap' }}>
+            <form onSubmit={handleManualSubmit} style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', marginTop: '0.75rem', paddingTop: '0.75rem', borderTop: "1px solid var(--panel-border)", animation: 'fadeIn 0.2s ease', flexWrap: 'wrap' }}>
               {/* Activity Type Toggle for Manual Input */}
-              <div style={{ display: 'inline-flex', background: 'rgba(0,0,0,0.5)', padding: '0.15rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.08)', gap: '0.2rem' }}>
+              <div style={{ display: 'inline-flex', background: "var(--hos-subtle)", padding: '0.15rem', borderRadius: '8px', border: "1px solid var(--panel-border)", gap: '0.2rem' }}>
                 <button
                   type="button"
                   onClick={() => setManualActivityType('lecture')}
@@ -3205,8 +2875,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                     borderRadius: '6px',
                     border: 'none',
                     background: manualActivityType === 'lecture' ? 'rgba(99, 102, 241, 0.35)' : 'transparent',
-                    color: manualActivityType === 'lecture' ? '#a5b4fc' : 'var(--text-muted)',
-                    fontSize: '0.72rem',
+                    color: manualActivityType === 'lecture' ? "var(--hos-blue)" : 'var(--text-muted)',
+                    fontSize: "0.875rem",
                     fontWeight: 'bold',
                     cursor: 'pointer'
                   }}
@@ -3221,8 +2891,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                     borderRadius: '6px',
                     border: 'none',
                     background: manualActivityType === 'review' ? 'rgba(16, 185, 129, 0.35)' : 'transparent',
-                    color: manualActivityType === 'review' ? '#34d399' : 'var(--text-muted)',
-                    fontSize: '0.72rem',
+                    color: manualActivityType === 'review' ? "var(--hos-green)" : 'var(--text-muted)',
+                    fontSize: "0.875rem",
                     fontWeight: 'bold',
                     cursor: 'pointer'
                   }}
@@ -3231,15 +2901,15 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                 </button>
               </div>
 
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>시작:</span>
+              <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>시작:</span>
               <input
                 type="time"
                 value={customTime}
                 onChange={(e) => setCustomTime(e.target.value)}
                 title="시작 시간"
                 style={{
-                  background: 'rgba(0,0,0,0.4)', color: '#fff', border: '1px solid rgba(255,255,255,0.12)',
-                  padding: '0.25rem 0.45rem', borderRadius: '4px', fontSize: '0.78rem'
+                  background: "var(--hos-subtle)", color: "var(--text-primary)", border: "1px solid var(--panel-border)",
+                  padding: '0.25rem 0.45rem', borderRadius: '4px', fontSize: "0.875rem"
                 }}
               />
               <input
@@ -3250,22 +2920,26 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                 onChange={(e) => setCustomMinutes(e.target.value)}
                 title="집중 시간(분)"
                 style={{
-                  width: '45px', background: 'rgba(0,0,0,0.4)', color: '#fff', border: '1px solid rgba(255,255,255,0.12)',
-                  padding: '0.25rem 0.4rem', borderRadius: '4px', fontSize: '0.78rem', textAlign: 'center'
+                  width: '45px', background: "var(--hos-subtle)", color: "var(--text-primary)", border: "1px solid var(--panel-border)",
+                  padding: '0.25rem 0.4rem', borderRadius: '4px', fontSize: "0.875rem", textAlign: 'center'
                 }}
               />
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>분</span>
+              <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>분</span>
               {selectedSubject && (
-                <span style={{ fontSize: '0.72rem', color: '#38bdf8', background: 'rgba(56, 189, 248, 0.15)', padding: '0.15rem 0.45rem', borderRadius: '4px', fontWeight: 'bold' }}>
+                <span style={{ fontSize: "0.875rem", color: "var(--hos-blue)", background: 'rgba(56, 189, 248, 0.15)', padding: '0.15rem 0.45rem', borderRadius: '4px', fontWeight: 'bold' }}>
                   {selectedSubject}
                 </span>
               )}
-              <button type="submit" className="btn btn-secondary" style={{ padding: '0.25rem 0.6rem', fontSize: '0.75rem', background: 'rgba(16, 185, 129, 0.2)', border: '1px solid #10b981', color: '#34d399', fontWeight: 'bold' }}>
+              <button type="submit" className="btn btn-secondary" style={{ padding: '0.25rem 0.6rem', fontSize: "0.875rem", background: 'rgba(16, 185, 129, 0.2)', border: '1px solid #10b981', color: "var(--hos-green)", fontWeight: 'bold' }}>
                 추가
               </button>
             </form>
           )}
         </div>
+        {/* Supplementary Problem Slot (막힌 문제 보충 슬롯 - 나중에 풀기/주말 보충) */}
+        {/* 등록·수정·삭제는 사이드바 보충 슬롯에서 제공. */}
+
+
       </div>
 
 
@@ -3275,7 +2949,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
         <div style={{
           position: 'fixed',
           inset: 0,
-          background: 'rgba(0, 0, 0, 0.82)',
+          background: 'rgba(10,16,25,.68)',
           backdropFilter: 'blur(6px)',
           display: 'flex',
           alignItems: 'center',
@@ -3286,16 +2960,16 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
           <div className="glass-panel animate-fade-in" style={{
             maxWidth: '430px',
             width: '100%',
-            background: '#0f172a',
+            background: "var(--hos-subtle)",
             border: '1.5px solid #38bdf8',
             borderRadius: '16px',
             padding: '1.5rem',
-            boxShadow: '0 12px 35px rgba(0,0,0,0.7)',
+            boxShadow: "none",
             textAlign: 'center'
           }}>
             {/* Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
-              <h3 style={{ margin: 0, fontSize: '1.15rem', color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.15rem', color: "var(--hos-blue)", display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
                 <Target size={20} color="#38bdf8" /> 집중할 과목을 확인해주세요
               </h3>
               <button
@@ -3318,7 +2992,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                 padding: '0.3rem 0.85rem',
                 borderRadius: '20px'
               }}>
-                <span style={{ fontSize: '0.85rem', fontWeight: 'bold', color: activeTimerMode === 'lecture' ? '#a5b4fc' : '#6ee7b7' }}>
+                <span style={{ fontSize: '0.85rem', fontWeight: 'bold', color: activeTimerMode === 'lecture' ? "var(--hos-blue)" : "var(--hos-green)" }}>
                   {activeTimerMode === 'lecture' ? '🎧 강의 수강 세션' : '📖 복습·자습 세션'} ({activeMinutes}분)
                 </span>
               </div>
@@ -3343,9 +3017,9 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                       justifyContent: 'space-between',
                       padding: '0.75rem 0.9rem',
                       borderRadius: '10px',
-                      border: isSelected ? `2px solid ${col}` : '1px solid rgba(255,255,255,0.1)',
-                      background: isSelected ? `${col}22` : 'rgba(255,255,255,0.03)',
-                      color: isSelected ? '#fff' : 'var(--text-secondary)',
+                      border: isSelected ? `2px solid ${col}` : "1px solid var(--panel-border)",
+                      background: isSelected ? `${col}22` : "var(--hos-subtle)",
+                      color: isSelected ? "var(--text-primary)" : 'var(--text-secondary)',
                       fontWeight: isSelected ? 'bold' : 'normal',
                       fontSize: '0.9rem',
                       cursor: 'pointer',
@@ -3370,9 +3044,9 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                       <span style={{ color: isSelected ? col : 'inherit', fontWeight: isSelected ? 'bold' : 'normal' }}>{s}</span>
                     </div>
                     {isSelected ? (
-                      <span style={{ fontSize: '0.72rem', color: col, fontWeight: 'bold' }}>✓ 선택됨</span>
+                      <span style={{ fontSize: "0.875rem", color: col, fontWeight: 'bold' }}>✓ 선택됨</span>
                     ) : (
-                      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>시작 ▶</span>
+                      <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>시작 ▶</span>
                     )}
                   </button>
                 );
@@ -3403,21 +3077,21 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
             </button>
 
             {/* Footer link to manage subjects */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '0.65rem', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '0.65rem', borderTop: "1px solid var(--panel-border)" }}>
               <button
                 type="button"
                 onClick={() => {
                   setShowSubjectConfirmModal(false);
                   setShowSubjectModal(true);
                 }}
-                style={{ background: 'none', border: 'none', color: '#38bdf8', fontSize: '0.75rem', cursor: 'pointer', padding: 0 }}
+                style={{ background: 'none', border: 'none', color: "var(--hos-blue)", fontSize: "0.875rem", cursor: 'pointer', padding: 0 }}
               >
                 + 과목 추가 / 관리
               </button>
               <button
                 type="button"
                 onClick={() => setShowSubjectConfirmModal(false)}
-                style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '0.75rem', cursor: 'pointer', padding: 0 }}
+                style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: "0.875rem", cursor: 'pointer', padding: 0 }}
               >
                 취소
               </button>
@@ -3431,7 +3105,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
         <div style={{
           position: 'fixed',
           inset: 0,
-          background: 'rgba(0, 0, 0, 0.85)',
+          background: 'rgba(10,16,25,.68)',
           backdropFilter: 'blur(8px)',
           display: 'flex',
           alignItems: 'center',
@@ -3442,18 +3116,18 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
           <div className="glass-panel animate-fade-in" style={{
             maxWidth: '430px',
             width: '100%',
-            background: '#0f172a',
+            background: "var(--hos-subtle)",
             border: '2px solid #8b5cf6',
             borderRadius: '18px',
             padding: '1.75rem',
-            boxShadow: '0 15px 40px rgba(0,0,0,0.7), 0 0 25px rgba(139, 92, 246, 0.35)',
+            boxShadow: "none",
             textAlign: 'center'
           }}>
             {/* Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <span style={{ fontSize: '1.4rem' }}>🛌</span>
-                <h3 style={{ margin: 0, fontSize: '1.15rem', color: '#c084fc', fontWeight: 800 }}>
+                <h3 style={{ margin: 0, fontSize: '1.15rem', color: "var(--hos-purple)", fontWeight: 800 }}>
                   오늘의 수면 기록
                 </h3>
               </div>
@@ -3476,7 +3150,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
 
             <form onSubmit={handleSaveSleepFromModal}>
               <div style={{
-                background: 'rgba(0, 0, 0, 0.35)',
+                background: "var(--hos-subtle)",
                 padding: '1rem',
                 borderRadius: '12px',
                 border: '1px solid rgba(139, 92, 246, 0.25)',
@@ -3485,7 +3159,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                 <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.35rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                      <label style={{ fontSize: '0.75rem', color: '#a78bfa', fontWeight: 'bold' }}>
+                      <label style={{ fontSize: "0.875rem", color: "var(--hos-purple)", fontWeight: 'bold' }}>
                         🌙 취침 시각
                       </label>
                       <div style={{
@@ -3493,7 +3167,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                         borderRadius: '4px',
                         overflow: 'hidden',
                         border: '1px solid rgba(139, 92, 246, 0.4)',
-                        background: 'rgba(0, 0, 0, 0.4)'
+                        background: "var(--hos-subtle)"
                       }}>
                         <button
                           type="button"
@@ -3501,10 +3175,10 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                           title="전날 밤 취침"
                           style={{
                             background: modalBedDateType === 'prev' ? '#8b5cf6' : 'transparent',
-                            color: modalBedDateType === 'prev' ? '#fff' : 'rgba(255, 255, 255, 0.55)',
+                            color: modalBedDateType === 'prev' ? "var(--text-primary)" : "var(--text-secondary)",
                             border: 'none',
                             padding: '0.12rem 0.45rem',
-                            fontSize: '0.66rem',
+                            fontSize: "0.78rem",
                             fontWeight: modalBedDateType === 'prev' ? 'bold' : 'normal',
                             cursor: 'pointer'
                           }}
@@ -3517,11 +3191,11 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                           title="당일 새벽 취침"
                           style={{
                             background: modalBedDateType === 'same' ? '#8b5cf6' : 'transparent',
-                            color: modalBedDateType === 'same' ? '#fff' : 'rgba(255, 255, 255, 0.55)',
+                            color: modalBedDateType === 'same' ? "var(--text-primary)" : "var(--text-secondary)",
                             border: 'none',
                             borderLeft: '1px solid rgba(139, 92, 246, 0.35)',
                             padding: '0.12rem 0.45rem',
-                            fontSize: '0.66rem',
+                            fontSize: "0.78rem",
                             fontWeight: modalBedDateType === 'same' ? 'bold' : 'normal',
                             cursor: 'pointer'
                           }}
@@ -3543,10 +3217,10 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                         }
                       }}
                       style={{
-                        background: 'rgba(0, 0, 0, 0.5)',
+                        background: "var(--hos-subtle)",
                         border: '1.5px solid rgba(139, 92, 246, 0.5)',
                         borderRadius: '8px',
-                        color: '#fff',
+                        color: "var(--text-primary)",
                         padding: '0.45rem 0.65rem',
                         fontSize: '0.95rem',
                         fontWeight: 'bold',
@@ -3559,12 +3233,12 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
 
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.35rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                      <label style={{ fontSize: '0.75rem', color: '#a78bfa', fontWeight: 'bold' }}>
+                      <label style={{ fontSize: "0.875rem", color: "var(--hos-purple)", fontWeight: 'bold' }}>
                         ☀️ 기상 시각
                       </label>
                       <span style={{
-                        fontSize: '0.66rem',
-                        color: '#a78bfa',
+                        fontSize: "0.78rem",
+                        color: "var(--hos-purple)",
                         background: 'rgba(139, 92, 246, 0.15)',
                         border: '1px solid rgba(139, 92, 246, 0.3)',
                         borderRadius: '4px',
@@ -3580,10 +3254,10 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                       value={modalWakeTime}
                       onChange={(e) => setModalWakeTime(e.target.value)}
                       style={{
-                        background: 'rgba(0, 0, 0, 0.5)',
+                        background: "var(--hos-subtle)",
                         border: '1.5px solid rgba(139, 92, 246, 0.5)',
                         borderRadius: '8px',
-                        color: '#fff',
+                        color: "var(--text-primary)",
                         padding: '0.45rem 0.65rem',
                         fontSize: '0.95rem',
                         fontWeight: 'bold',
@@ -3600,8 +3274,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                     <div style={{ marginTop: '0.85rem' }}>
                       {dur ? (
                         <span style={{
-                          fontSize: '0.82rem',
-                          color: '#c084fc',
+                          fontSize: "0.875rem",
+                          color: "var(--hos-purple)",
                           background: 'rgba(139, 92, 246, 0.2)',
                           border: '1px solid rgba(139, 92, 246, 0.4)',
                           padding: '0.25rem 0.75rem',
@@ -3612,7 +3286,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                           💤 총 {dur.hours}시간 {dur.mins > 0 ? `${dur.mins}분 ` : ''}수면
                         </span>
                       ) : (
-                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                        <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>
                           취침과 기상 시각을 입력하면 수면 시간이 계산됩니다.
                         </span>
                       )}
@@ -3631,8 +3305,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   fontWeight: 'bold',
                   background: 'linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)',
                   border: 'none',
-                  color: '#fff',
-                  boxShadow: '0 4px 15px rgba(139, 92, 246, 0.4)',
+                  color: "var(--text-primary)",
+                  boxShadow: "none",
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
@@ -3644,7 +3318,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               </button>
             </form>
 
-            <div style={{ marginTop: '0.85rem', fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+            <div style={{ marginTop: '0.85rem', fontSize: "0.875rem", color: 'var(--text-muted)' }}>
               🌴 휴가 기간에는 수면 기록 없이도 뽀모도로를 바로 시작할 수 있습니다.
             </div>
           </div>
@@ -3656,7 +3330,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
         <div style={{
           position: 'fixed',
           inset: 0,
-          background: 'rgba(0, 0, 0, 0.85)',
+          background: 'rgba(10,16,25,.68)',
           backdropFilter: 'blur(6px)',
           display: 'flex',
           alignItems: 'center',
@@ -3667,11 +3341,11 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
           <div className="glass-panel animate-fade-in" style={{
             maxWidth: '460px',
             width: '100%',
-            background: '#0f172a',
+            background: "var(--hos-subtle)",
             border: '1.5px solid #f59e0b',
             borderRadius: '16px',
             padding: '1.4rem',
-            boxShadow: '0 15px 40px rgba(0,0,0,0.7)',
+            boxShadow: "none",
             display: 'flex',
             flexDirection: 'column',
             gap: '0.85rem'
@@ -3681,7 +3355,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <span style={{
                   background: 'rgba(245, 158, 11, 0.2)',
-                  color: '#f59e0b',
+                  color: "var(--hos-gold)",
                   padding: '0.35rem',
                   borderRadius: '8px',
                   display: 'flex',
@@ -3690,10 +3364,10 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   <Sparkles size={20} />
                 </span>
                 <div>
-                  <h3 style={{ margin: 0, fontSize: '1.08rem', color: '#f59e0b', fontWeight: 'bold' }}>
+                  <h3 style={{ margin: 0, fontSize: '1.08rem', color: "var(--hos-gold)", fontWeight: 'bold' }}>
                     첫 공부 전 워밍업 알림
                   </h3>
-                  <p style={{ margin: '0.15rem 0 0', fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                  <p style={{ margin: '0.15rem 0 0', fontSize: "0.875rem", color: 'var(--text-muted)' }}>
                     보충 문제가 5개 이상 쌓였습니다! (현재 {pendingSlots.length}건 대기)
                   </p>
                 </div>
@@ -3713,7 +3387,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               border: '1px solid rgba(245, 158, 11, 0.25)',
               borderRadius: '8px',
               padding: '0.65rem 0.8rem',
-              fontSize: '0.78rem',
+              fontSize: "0.875rem",
               color: '#fef3c7',
               lineHeight: 1.45
             }}>
@@ -3730,7 +3404,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               paddingRight: '0.2rem'
             }}>
               {pendingSlots.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '1rem', color: '#34d399', fontSize: '0.85rem', fontWeight: 'bold' }}>
+                <div style={{ textAlign: 'center', padding: '1rem', color: "var(--hos-green)", fontSize: '0.85rem', fontWeight: 'bold' }}>
                   🎉 모든 보충 문제를 해결했습니다! 상쾌하게 공부를 시작하세요.
                 </div>
               ) : (
@@ -3744,11 +3418,11 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         gap: '0.5rem',
-                        background: 'rgba(255, 255, 255, 0.04)',
-                        border: '1px solid rgba(255, 255, 255, 0.08)',
+                        background: "var(--hos-subtle)",
+                        border: "1px solid var(--panel-border)",
                         borderRadius: '8px',
                         padding: '0.45rem 0.65rem',
-                        fontSize: '0.82rem'
+                        fontSize: "0.875rem"
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1, minWidth: 0 }}>
@@ -3762,7 +3436,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                             cursor: 'pointer',
                             display: 'flex',
                             alignItems: 'center',
-                            color: '#94a3b8'
+                            color: "var(--text-muted)"
                           }}
                           title="해결 완료로 체크"
                         >
@@ -3770,7 +3444,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                         </button>
 
                         <span style={{
-                          fontSize: '0.68rem',
+                          fontSize: "0.78rem",
                           fontWeight: 'bold',
                           padding: '0.1rem 0.4rem',
                           borderRadius: '4px',
@@ -3783,7 +3457,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                         </span>
 
                         <span style={{
-                          color: '#f1f5f9',
+                          color: "var(--text-primary)",
                           fontWeight: 'bold',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
@@ -3794,8 +3468,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
 
                         {slot.date && (
                           <span style={{
-                            fontSize: '0.65rem',
-                            color: '#f59e0b',
+                            fontSize: "0.78rem",
+                            color: "var(--hos-gold)",
                             background: 'rgba(245, 158, 11, 0.1)',
                             padding: '0.05rem 0.3rem',
                             borderRadius: '3px',
@@ -3812,7 +3486,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                         style={{
                           background: 'none',
                           border: 'none',
-                          color: '#94a3b8',
+                          color: "var(--text-muted)",
                           cursor: 'pointer',
                           padding: '0.15rem'
                         }}
@@ -3857,7 +3531,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   background: 'none',
                   border: 'none',
                   color: 'var(--text-muted)',
-                  fontSize: '0.76rem',
+                  fontSize: "0.875rem",
                   cursor: 'pointer',
                   padding: '0.3rem',
                   textAlign: 'center'
@@ -3881,7 +3555,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
           left: 0,
           right: 0,
           bottom: 0,
-          background: 'rgba(0, 0, 0, 0.75)',
+          background: 'rgba(10,16,25,.68)',
           backdropFilter: 'blur(4px)',
           display: 'flex',
           alignItems: 'center',
@@ -3893,15 +3567,15 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
             maxWidth: '380px',
             width: '100%',
             background: '#13151f',
-            border: '1px solid rgba(255, 255, 255, 0.15)',
+            border: "1px solid var(--panel-border)",
             borderRadius: '16px',
             padding: '1.25rem',
-            boxShadow: '0 20px 40px rgba(0, 0, 0, 0.6)'
+            boxShadow: "none"
           }}>
-            <h3 style={{ fontSize: '1.05rem', fontWeight: 'bold', color: '#fff', marginBottom: '0.4rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <h3 style={{ fontSize: '1.05rem', fontWeight: 'bold', color: "var(--text-primary)", marginBottom: '0.4rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
               ⏱️ 집중 세션 조기 완료
             </h3>
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1rem', lineHeight: '1.4' }}>
+            <p style={{ fontSize: "0.875rem", color: 'var(--text-muted)', marginBottom: '1rem', lineHeight: '1.4' }}>
               현재까지 진행된 집중 시간을 저장합니다.<br />
               종료 사유를 선택해 주세요:
             </p>
@@ -3917,7 +3591,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                     : 'rgba(16, 185, 129, 0.15)',
                   border: '1px solid #10b981',
                   borderRadius: '10px',
-                  color: '#fff',
+                  color: "var(--text-primary)",
                   cursor: 'pointer',
                   textAlign: 'left',
                   display: 'flex',
@@ -3929,12 +3603,12 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   <div style={{ fontWeight: 'bold', fontSize: '0.9rem' }}>
                     🎓 {activeTimerMode === 'lecture' ? '강의 종료 / 목표 달성' : '목표 달성 (정상 완료)'}
                   </div>
-                  <div style={{ fontSize: '0.72rem', color: activeTimerMode === 'lecture' ? '#d1fae5' : 'var(--text-muted)', marginTop: '2px' }}>
+                  <div style={{ fontSize: "0.875rem", color: activeTimerMode === 'lecture' ? '#d1fae5' : 'var(--text-muted)', marginTop: '2px' }}>
                     {activeTimerMode === 'lecture' ? '강의가 계획보다 일찍 끝남' : '계획한 공부 분량을 마침'}
                   </div>
                 </div>
                 {activeTimerMode === 'lecture' && (
-                  <span style={{ fontSize: '0.65rem', background: '#047857', color: '#fff', padding: '2px 6px', borderRadius: '4px', fontWeight: 'bold' }}>
+                  <span style={{ fontSize: "0.78rem", background: '#047857', color: '#fff', padding: '2px 6px', borderRadius: '4px', fontWeight: 'bold' }}>
                     추천
                   </span>
                 )}
@@ -3948,7 +3622,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   background: 'rgba(239, 68, 68, 0.12)',
                   border: '1px solid rgba(239, 68, 68, 0.4)',
                   borderRadius: '10px',
-                  color: '#fca5a5',
+                  color: "var(--hos-red)",
                   cursor: 'pointer',
                   textAlign: 'left'
                 }}
@@ -3956,7 +3630,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                 <div style={{ fontWeight: 'bold', fontSize: '0.9rem' }}>
                   ⚡ 집중 저하 · 흐름 중단
                 </div>
-                <div style={{ fontSize: '0.72rem', color: 'rgba(255, 255, 255, 0.55)', marginTop: '2px' }}>
+                <div style={{ fontSize: "0.875rem", color: "var(--text-secondary)", marginTop: '2px' }}>
                   피로, 집중 흐트러짐, 급한 용무 등
                 </div>
               </button>
@@ -3970,7 +3644,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   background: 'transparent',
                   border: 'none',
                   color: 'var(--text-muted)',
-                  fontSize: '0.8rem',
+                  fontSize: "0.875rem",
                   cursor: 'pointer',
                   padding: '0.4rem 0.6rem'
                 }}
@@ -3990,7 +3664,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
           left: 0,
           right: 0,
           bottom: 0,
-          background: 'rgba(0, 0, 0, 0.85)',
+          background: 'rgba(10,16,25,.68)',
           backdropFilter: 'blur(6px)',
           display: 'flex',
           alignItems: 'center',
@@ -4001,11 +3675,11 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
           <div className="glass-panel animate-fade-in" style={{
             maxWidth: '430px',
             width: '100%',
-            background: '#0f172a',
+            background: "var(--hos-subtle)",
             border: '2px solid #eab308',
             borderRadius: '16px',
             padding: '1.75rem',
-            boxShadow: '0 10px 30px rgba(234, 179, 8, 0.35)',
+            boxShadow: "none",
             textAlign: 'center'
           }}>
             <div style={{
@@ -4018,16 +3692,16 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               justifyContent: 'center',
               margin: '0 auto 1rem auto',
               color: '#000',
-              boxShadow: '0 4px 15px rgba(234, 179, 8, 0.4)'
+              boxShadow: "none"
             }}>
               <Zap size={32} />
             </div>
 
-            <h3 style={{ margin: '0 0 0.5rem 0', fontSize: '1.25rem', color: '#facc15', fontWeight: 'bold' }}>
+            <h3 style={{ margin: '0 0 0.5rem 0', fontSize: '1.25rem', color: "var(--hos-gold)", fontWeight: 'bold' }}>
               ⚡ 15분 방어 성공!
             </h3>
 
-            <p style={{ fontSize: '0.9rem', color: '#e2e8f0', lineHeight: 1.55, margin: '0 0 1.5rem 0' }}>
+            <p style={{ fontSize: '0.9rem', color: "var(--text-primary)", lineHeight: 1.55, margin: '0 0 1.5rem 0' }}>
               도피 충동을 극복하고 정상 학습 15분을 완주했습니다.<br />
               <strong style={{ color: '#fef08a' }}>계속 이어가시겠습니까, 아니면 합법적으로 종료하시겠습니까?</strong>
             </p>
@@ -4047,7 +3721,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   background: 'linear-gradient(135deg, #eab308, #f59e0b)',
                   border: 'none',
                   color: '#000',
-                  boxShadow: '0 4px 12px rgba(234, 179, 8, 0.35)',
+                  boxShadow: "none",
                   cursor: 'pointer'
                 }}
               >
@@ -4065,9 +3739,9 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   padding: '0.75rem',
                   fontSize: '0.9rem',
                   fontWeight: 'bold',
-                  background: 'rgba(255, 255, 255, 0.08)',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                  color: '#cbd5e1',
+                  background: "var(--hos-subtle)",
+                  border: "1px solid var(--panel-border)",
+                  color: "var(--text-primary)",
                   cursor: 'pointer'
                 }}
               >
@@ -4085,7 +3759,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
           style={{
             position: 'fixed',
             inset: 0,
-            background: 'rgba(0, 0, 0, 0.78)',
+            background: 'rgba(10,16,25,.68)',
             backdropFilter: 'blur(6px)',
             WebkitBackdropFilter: 'blur(6px)',
             zIndex: 10012,
@@ -4101,7 +3775,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
             style={{
               width: '100%',
               maxWidth: '460px',
-              background: 'linear-gradient(145deg, rgba(15, 23, 42, 0.98) 0%, rgba(30, 41, 59, 0.98) 100%)',
+              background: "var(--hos-subtle)",
               border: '1.5px solid rgba(245, 158, 11, 0.45)',
               borderRadius: '16px',
               padding: '1.35rem',
@@ -4111,7 +3785,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: '1.05rem', color: '#fbbf24', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', color: "var(--hos-gold)", display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                 <Pause size={18} /> 일시정지 사유 선택
               </h3>
               <button
@@ -4134,14 +3808,14 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                     borderRadius: '10px',
                     background: 'rgba(59, 130, 246, 0.14)',
                     border: '1px solid rgba(59, 130, 246, 0.4)',
-                    color: '#e2e8f0',
+                    color: "var(--text-primary)",
                     cursor: 'pointer'
                   }}
                 >
-                  <div style={{ fontWeight: 'bold', fontSize: '0.9rem', color: '#93c5fd' }}>
+                  <div style={{ fontWeight: 'bold', fontSize: '0.9rem', color: "var(--hos-blue)" }}>
                     1. 지루함 / 딴짓 충동 (같은 과목 내 모드 전환)
                   </div>
-                  <div style={{ fontSize: '0.74rem', color: '#94a3b8', marginTop: '0.2rem' }}>
+                  <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginTop: '0.2rem' }}>
                     과목을 바꾸지 않고 손·눈 모드만 전환해서 돌파
                   </div>
                 </button>
@@ -4155,14 +3829,14 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                     borderRadius: '10px',
                     background: 'rgba(139, 92, 246, 0.14)',
                     border: '1px solid rgba(139, 92, 246, 0.4)',
-                    color: '#e2e8f0',
+                    color: "var(--text-primary)",
                     cursor: 'pointer'
                   }}
                 >
                   <div style={{ fontWeight: 'bold', fontSize: '0.9rem', color: '#c4b5fd' }}>
                     2. 진짜 피곤함 / 뇌 과열 (15~20분 누워 눈 감기)
                   </div>
-                  <div style={{ fontSize: '0.74rem', color: '#94a3b8', marginTop: '0.2rem' }}>
+                  <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginTop: '0.2rem' }}>
                     허리 보호 + 회복 알람 타이머 시작
                   </div>
                 </button>
@@ -4176,14 +3850,14 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                     borderRadius: '10px',
                     background: 'rgba(100, 116, 139, 0.18)',
                     border: '1px solid rgba(148, 163, 184, 0.35)',
-                    color: '#e2e8f0',
+                    color: "var(--text-primary)",
                     cursor: 'pointer'
                   }}
                 >
-                  <div style={{ fontWeight: 'bold', fontSize: '0.9rem', color: '#cbd5e1' }}>
+                  <div style={{ fontWeight: 'bold', fontSize: '0.9rem', color: "var(--text-primary)" }}>
                     3. 급한 일 (진짜 pause)
                   </div>
-                  <div style={{ fontSize: '0.74rem', color: '#94a3b8', marginTop: '0.2rem' }}>
+                  <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginTop: '0.2rem' }}>
                     즉시 기본 일시정지 상태로 전환
                   </div>
                 </button>
@@ -4208,7 +3882,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                     type="button"
                     onClick={() => setPauseModalStep('select')}
                     className="btn btn-secondary"
-                    style={{ fontSize: '0.82rem', padding: '0.45rem 0.85rem' }}
+                    style={{ fontSize: "0.875rem", padding: '0.45rem 0.85rem' }}
                   >
                     뒤로
                   </button>
@@ -4246,7 +3920,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                       borderRadius: '8px',
                       background: 'linear-gradient(135deg, #38bdf8, #0284c7)',
                       border: 'none',
-                      color: '#fff',
+                      color: "var(--text-primary)",
                       fontWeight: 'bold',
                       fontSize: '0.88rem',
                       cursor: 'pointer'
@@ -4262,7 +3936,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                       borderRadius: '8px',
                       background: 'linear-gradient(135deg, #8b5cf6, #6d28d9)',
                       border: 'none',
-                      color: '#fff',
+                      color: "var(--text-primary)",
                       fontWeight: 'bold',
                       fontSize: '0.88rem',
                       cursor: 'pointer'
@@ -4275,7 +3949,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   type="button"
                   onClick={() => setPauseModalStep('select')}
                   className="btn btn-secondary"
-                  style={{ fontSize: '0.8rem', padding: '0.4rem' }}
+                  style={{ fontSize: "0.875rem", padding: '0.4rem' }}
                 >
                   뒤로
                 </button>
@@ -4291,7 +3965,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
           style={{
             position: 'fixed',
             inset: 0,
-            background: isRestAlarmFlashing ? 'rgba(56, 189, 248, 0.32)' : 'rgba(0, 0, 0, 0.8)',
+            background: isRestAlarmFlashing ? 'rgba(56, 189, 248, 0.32)' : 'rgba(10,16,25,.68)',
             zIndex: 10020,
             display: 'flex',
             alignItems: 'center',
@@ -4305,19 +3979,19 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
             style={{
               width: '100%',
               maxWidth: '400px',
-              background: '#0f172a',
+              background: "var(--hos-subtle)",
               border: '2px solid #38bdf8',
               borderRadius: '16px',
               padding: '1.5rem',
               textAlign: 'center',
-              boxShadow: '0 0 32px rgba(56, 189, 248, 0.5)'
+              boxShadow: "none"
             }}
           >
             <div style={{ fontSize: '2.2rem', marginBottom: '0.5rem' }}>⏰</div>
-            <h3 style={{ margin: '0 0 0.5rem 0', color: '#38bdf8', fontSize: '1.15rem' }}>
+            <h3 style={{ margin: '0 0 0.5rem 0', color: "var(--hos-blue)", fontSize: '1.15rem' }}>
               회복 타이머 종료!
             </h3>
-            <p style={{ margin: '0 0 1.25rem 0', color: '#e2e8f0', fontSize: '0.88rem', lineHeight: 1.5 }}>
+            <p style={{ margin: '0 0 1.25rem 0', color: "var(--text-primary)", fontSize: '0.88rem', lineHeight: 1.5 }}>
               {restTimerState.restTimerMins}분 휴식이 완료되었습니다. 이제 집중 타이머를 재개하세요!
             </p>
             <button
@@ -4349,7 +4023,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
           fontSize: '0.86rem',
           padding: '0.75rem 1.2rem',
           borderRadius: '12px',
-          boxShadow: '0 12px 30px rgba(0,0,0,0.45)',
+          boxShadow: "none",
           display: 'flex',
           alignItems: 'center',
           gap: '0.6rem',
@@ -4359,7 +4033,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
           <button
             type="button"
             onClick={() => setSemhoeAlertToast(null)}
-            style={{ background: 'rgba(0,0,0,0.2)', border: 'none', borderRadius: '6px', color: '#000', padding: '0.2rem 0.45rem', cursor: 'pointer', fontWeight: 'bold' }}
+            style={{ background: "var(--hos-subtle)", border: 'none', borderRadius: '6px', color: "var(--text-primary)", padding: '0.2rem 0.45rem', cursor: 'pointer', fontWeight: 'bold' }}
           >
             닫기
           </button>
@@ -4375,12 +4049,12 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
           transform: 'translateX(-50%)',
           zIndex: 10018,
           background: 'linear-gradient(135deg, rgba(220, 38, 38, 0.96), rgba(185, 28, 28, 0.96))',
-          color: '#fff',
+          color: "var(--text-primary)",
           fontWeight: 'bold',
-          fontSize: '0.84rem',
+          fontSize: "0.875rem",
           padding: '0.7rem 1.15rem',
           borderRadius: '12px',
-          boxShadow: '0 12px 30px rgba(0,0,0,0.5)',
+          boxShadow: "none",
           display: 'flex',
           alignItems: 'center',
           gap: '0.6rem',
@@ -4390,7 +4064,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
           <button
             type="button"
             onClick={() => setRekeepToast(null)}
-            style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: '6px', color: '#fff', padding: '0.2rem 0.45rem', cursor: 'pointer', fontWeight: 'bold' }}
+            style={{ background: "var(--hos-subtle)", border: 'none', borderRadius: '6px', color: "var(--text-primary)", padding: '0.2rem 0.45rem', cursor: 'pointer', fontWeight: 'bold' }}
           >
             확인
           </button>

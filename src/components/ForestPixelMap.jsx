@@ -158,7 +158,8 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
       }
       setTimeout(() => {
         if (diaryInputRef.current) {
-          diaryInputRef.current.focus();
+          const disclosure = diaryInputRef.current.closest("details");
+          if (disclosure?.open) diaryInputRef.current.focus();
         }
       }, 80);
     }
@@ -203,7 +204,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
       case 'partial': return 'rgba(16, 185, 129, 0.65)'; // 6h+ (1단계 성장 🌿)
       case 'sprout': return 'rgba(52, 211, 153, 0.4)'; // 4h+ (새싹 🌱)
       case 'hibernation': return 'var(--accent-hibernation)'; // 🌴 휴가/휴면
-      case 'none': default: return 'rgba(0,0,0,0.3)';
+      case 'none': default: return 'var(--hos-subtle)';
     }
   };
 
@@ -245,8 +246,9 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
   const sleepDur = calculateSleepDuration(dailyLog?.bedTime, dailyLog?.wakeTime, dailyLog?.bedDateType);
 
   return (
-    <div className="glass-panel" style={{ width: '100%', display: 'flex', flexDirection: 'column', borderTop: '3px solid var(--accent-primary)', height: '100%', gap: '0.75rem' }}>
+    <div className="hos-forest" style={{ width: '100%', display: 'flex', flexDirection: 'column', borderTop: '3px solid var(--accent-primary)', height: '100%', gap: '0.75rem' }}>
       
+      <section className="glass-panel hos-calendar">
       {/* 1. Header (Month Navigation & Streak Stats) */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
@@ -256,13 +258,13 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
           </h3>
           
           {/* Month Navigation */}
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', background: 'rgba(0,0,0,0.3)', borderRadius: '6px', padding: '2px 4px', border: '1px solid rgba(255,255,255,0.08)' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', background: "var(--hos-subtle)", borderRadius: '6px', padding: '2px 4px', border: "1px solid var(--panel-border)" }}>
             <button 
               onClick={handlePrevMonth}
               title="이전 달"
               aria-label="이전 달"
               style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '3px 5px', display: 'flex', alignItems: 'center', borderRadius: '4px' }}
-              onMouseEnter={e => e.currentTarget.style.color = '#fff'}
+              onMouseEnter={e => e.currentTarget.style.color = 'var(--text-primary)'}
               onMouseLeave={e => e.currentTarget.style.color = 'var(--text-secondary)'}
             >
               <ChevronLeft size={16} />
@@ -271,12 +273,12 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
               onClick={handleTodayMonth}
               title="이번 달로 이동"
               style={{
-                background: isCurrentMonth() ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255,255,255,0.08)',
-                border: isCurrentMonth() ? '1px solid rgba(16, 185, 129, 0.4)' : '1px solid rgba(255,255,255,0.1)',
+                background: isCurrentMonth() ? 'rgba(16, 185, 129, 0.2)' : "var(--hos-subtle)",
+                border: isCurrentMonth() ? '1px solid rgba(16, 185, 129, 0.4)' : "1px solid var(--panel-border)",
                 color: isCurrentMonth() ? 'var(--accent-primary)' : 'var(--text-muted)',
                 cursor: 'pointer',
                 padding: '2px 6px',
-                fontSize: '0.72rem',
+                fontSize: "0.875rem",
                 borderRadius: '4px',
                 fontWeight: 'bold'
               }}
@@ -288,7 +290,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
               title="다음 달"
               aria-label="다음 달"
               style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '3px 5px', display: 'flex', alignItems: 'center', borderRadius: '4px' }}
-              onMouseEnter={e => e.currentTarget.style.color = '#fff'}
+              onMouseEnter={e => e.currentTarget.style.color = 'var(--text-primary)'}
               onMouseLeave={e => e.currentTarget.style.color = 'var(--text-secondary)'}
             >
               <ChevronRight size={16} />
@@ -312,7 +314,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
         {/* Day of Week Headers */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '4px', width: '100%', marginBottom: '0.4rem' }}>
           {dayNames.map(day => (
-            <div key={day} style={{ textAlign: 'center', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+            <div key={day} style={{ textAlign: 'center', fontSize: "0.875rem", color: 'var(--text-muted)' }}>
               {day}
             </div>
           ))}
@@ -321,7 +323,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '6px', width: '100%' }}>
           {/* Empty cells for days before the 1st of the month */}
           {Array.from({ length: calendarInfo.firstDay }).map((_, i) => (
-            <div key={`empty-${i}`} style={{ aspectRatio: '1/1' }} />
+            <div key={`empty-${i}`} className="hos-calendar-empty" />
           ))}
           
           {/* Calendar Days */}
@@ -342,13 +344,19 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
             return (
               <div 
                 key={day.day}
+                className="hos-calendar-day"
+                data-status={day.status}
+                data-selected={day.date === selectedDate ? "yes" : "no"}
+                role="button" tabIndex={0}
+                aria-label={getTooltip(day)}
+                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onDateSelect && onDateSelect(day.date); } }}
                 title={getTooltip(day)}
                 style={{
-                  aspectRatio: '1/1',
+                  minHeight: '48px',
                   backgroundColor: getColor(day.status),
                   borderRadius: '8px',
                   border: day.date === selectedDate ? '2px solid white' : (day.status === 'none' ? '1px solid rgba(255,255,255,0.05)' : 'none'),
-                  boxShadow: day.date === selectedDate ? '0 0 10px rgba(255,255,255,0.5)' : (day.status === 'completed' ? '0 0 8px rgba(16, 185, 129, 0.5)' : 'none'),
+                  boxShadow: day.date === selectedDate ? "none" : (day.status === 'completed' ? '0 0 8px rgba(16, 185, 129, 0.5)' : 'none'),
                   transition: 'all 0.2s ease',
                   cursor: 'pointer',
                   display: 'flex',
@@ -361,7 +369,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
                 }}
                 onClick={() => onDateSelect && onDateSelect(day.date)}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.transform = 'scale(1.15) translateY(-2px)';
+                  e.currentTarget.style.transform = 'translateY(-1px)';
                   e.currentTarget.style.zIndex = 10;
                 }}
                 onMouseLeave={(e) => {
@@ -371,12 +379,12 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
               >
                 {/* Date number top-left */}
                 <span style={{ 
-                  fontSize: '0.62rem', 
+                  fontSize: "0.78rem",
                   fontWeight: 600, 
                   alignSelf: 'flex-start',
                   lineHeight: 1,
-                  color: day.status === 'none' ? 'var(--text-muted)' : 'rgba(255,255,255,0.85)',
-                  opacity: day.status === 'none' ? 0.4 : 1
+                  color: day.status === 'none' ? 'var(--text-muted)' : "var(--text-secondary)",
+                  opacity: 1
                 }}>
                   {day.day}
                 </span>
@@ -388,15 +396,15 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
 
                 {/* Study time bottom */}
                 <span style={{
-                  fontSize: '0.62rem',
+                  fontSize: "0.78rem",
                   fontWeight: 800,
                   lineHeight: 1,
-                  color: totalMins > 0 ? '#34d399' : 'transparent',
-                  background: totalMins > 0 ? 'rgba(0,0,0,0.55)' : 'transparent',
+                  color: totalMins > 0 ? "var(--hos-green)" : 'transparent',
+                  background: totalMins > 0 ? "var(--hos-subtle)" : 'transparent',
                   padding: totalMins > 0 ? '1px 3px' : '0',
                   borderRadius: '3px',
                   letterSpacing: '-0.02em',
-                  boxShadow: totalMins > 0 ? '0 1px 3px rgba(0,0,0,0.5)' : 'none'
+                  boxShadow: totalMins > 0 ? "none" : 'none'
                 }}>
                   {timeLabel || ' '}
                 </span>
@@ -407,21 +415,22 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
       </div>
       
       {/* 3. Compact Legend */}
-      <div style={{ display: 'flex', justifyContent: 'center', gap: '0.65rem', padding: '0.2rem 0', fontSize: '0.7rem', color: 'var(--text-muted)', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', justifyContent: 'center', gap: '0.65rem', padding: '0.2rem 0', fontSize: "0.875rem", color: 'var(--text-muted)', flexWrap: 'wrap' }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: '0.2rem' }}>🌲 8h+ (3단계 완벽)</span>
         <span style={{ display: 'flex', alignItems: 'center', gap: '0.2rem' }}>🌳 7h+ (2단계 우수)</span>
         <span style={{ display: 'flex', alignItems: 'center', gap: '0.2rem' }}>🌿 6h+ (1단계 달성)</span>
         <span style={{ display: 'flex', alignItems: 'center', gap: '0.2rem' }}>🌱 4h+ (새싹)</span>
       </div>
 
+      </section>
       {/* 4. Integrated Daily Log: 수면 기록 직접 기입, 성취도 & 오늘의 한줄평/일기 (자연스러운 높이 연동) */}
-      <div style={{
+      <div className="glass-panel hos-life-log" style={{
         marginTop: '0.4rem',
         padding: '0.75rem 0.95rem',
         borderRadius: '10px',
-        background: 'rgba(0, 0, 0, 0.35)',
+        background: "var(--hos-subtle)",
         border: '1px solid rgba(139, 92, 246, 0.25)',
-        boxShadow: '0 4px 15px rgba(0, 0, 0, 0.2)',
+        boxShadow: "none",
         flex: 1,
         display: 'flex',
         flexDirection: 'column',
@@ -432,19 +441,19 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
             <h4 style={{
               fontSize: '0.88rem',
-              color: '#c084fc',
+              color: "var(--hos-purple)",
               margin: 0,
               display: 'flex',
               alignItems: 'center',
               gap: '0.4rem',
               fontWeight: 800
             }}>
-              <Moon size={15} color="#c084fc" /> 하루 마무리 · 수면 & 성취도
+              <Moon size={15} color="#c084fc" /> 하루 기록
             </h4>
             {selectedDate !== todayStr && (
               <span style={{
-                fontSize: '0.68rem',
-                color: '#fbbf24',
+                fontSize: "0.78rem",
+                color: "var(--hos-gold)",
                 background: 'rgba(245, 158, 11, 0.15)',
                 border: '1px solid rgba(245, 158, 11, 0.35)',
                 padding: '0.1rem 0.45rem',
@@ -461,7 +470,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
             display: 'inline-flex',
             alignItems: 'center',
             gap: '0.25rem',
-            background: 'rgba(0, 0, 0, 0.45)',
+            background: "var(--hos-subtle)",
             padding: '0.15rem 0.35rem',
             borderRadius: '6px',
             border: '1px solid rgba(139, 92, 246, 0.35)'
@@ -473,7 +482,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
               style={{
                 background: 'none',
                 border: 'none',
-                color: '#c084fc',
+                color: "var(--hos-purple)",
                 cursor: 'pointer',
                 padding: '2px 5px',
                 display: 'flex',
@@ -481,11 +490,11 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
                 gap: '2px',
                 borderRadius: '4px'
               }}
-              onMouseEnter={e => e.currentTarget.style.color = '#fff'}
+              onMouseEnter={e => e.currentTarget.style.color = 'var(--text-primary)'}
               onMouseLeave={e => e.currentTarget.style.color = '#c084fc'}
             >
               <ChevronLeft size={14} />
-              <span style={{ fontSize: '0.7rem', fontWeight: 600 }}>전날</span>
+              <span style={{ fontSize: "0.875rem", fontWeight: 600 }}>전날</span>
             </button>
 
             {/* 날짜 직접 선택 Input */}
@@ -502,9 +511,9 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
                 background: 'rgba(139, 92, 246, 0.18)',
                 border: '1px solid rgba(139, 92, 246, 0.5)',
                 borderRadius: '4px',
-                color: '#f1f5f9',
+                color: "var(--text-primary)",
                 padding: '0.12rem 0.35rem',
-                fontSize: '0.74rem',
+                fontSize: "0.875rem",
                 fontWeight: 'bold',
                 cursor: 'pointer',
                 fontFamily: 'inherit'
@@ -516,12 +525,12 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
               onClick={() => onDateSelect && onDateSelect(todayStr)}
               title="오늘 날짜로 이동"
               style={{
-                background: selectedDate === todayStr ? 'rgba(139, 92, 246, 0.35)' : 'rgba(255, 255, 255, 0.08)',
-                border: selectedDate === todayStr ? '1px solid #c084fc' : '1px solid rgba(255, 255, 255, 0.1)',
-                color: selectedDate === todayStr ? '#fff' : 'var(--text-muted)',
+                background: selectedDate === todayStr ? 'rgba(139, 92, 246, 0.35)' : "var(--hos-subtle)",
+                border: selectedDate === todayStr ? '1px solid #c084fc' : "1px solid var(--panel-border)",
+                color: selectedDate === todayStr ? "var(--text-primary)" : 'var(--text-muted)',
                 cursor: 'pointer',
                 padding: '2px 6px',
-                fontSize: '0.68rem',
+                fontSize: "0.78rem",
                 borderRadius: '4px',
                 fontWeight: 'bold'
               }}
@@ -536,7 +545,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
               style={{
                 background: 'none',
                 border: 'none',
-                color: '#c084fc',
+                color: "var(--hos-purple)",
                 cursor: 'pointer',
                 padding: '2px 5px',
                 display: 'flex',
@@ -544,10 +553,10 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
                 gap: '2px',
                 borderRadius: '4px'
               }}
-              onMouseEnter={e => e.currentTarget.style.color = '#fff'}
+              onMouseEnter={e => e.currentTarget.style.color = 'var(--text-primary)'}
               onMouseLeave={e => e.currentTarget.style.color = '#c084fc'}
             >
-              <span style={{ fontSize: '0.7rem', fontWeight: 600 }}>다음날</span>
+              <span style={{ fontSize: "0.875rem", fontWeight: 600 }}>다음날</span>
               <ChevronRight size={14} />
             </button>
           </div>
@@ -555,19 +564,19 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
 
         {/* 수면 시간 직접 기입 (취침 ~ 기상) */}
         <div style={{
-          background: 'rgba(255, 255, 255, 0.03)',
+          background: "var(--hos-subtle)",
           padding: '0.55rem 0.75rem',
           borderRadius: '8px',
-          border: '1px solid rgba(255, 255, 255, 0.06)'
+          border: "1px solid var(--panel-border)"
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', flexWrap: 'wrap', gap: '0.35rem' }}>
-            <span style={{ fontSize: '0.76rem', color: '#e2e8f0', fontWeight: 'bold' }}>
+            <span style={{ fontSize: "0.875rem", color: "var(--text-primary)", fontWeight: 'bold' }}>
               🛌 수면 시간 기록
             </span>
             {sleepDur ? (
               <span style={{
-                fontSize: '0.72rem',
-                color: '#a78bfa',
+                fontSize: "0.875rem",
+                color: "var(--hos-purple)",
                 background: 'rgba(139, 92, 246, 0.2)',
                 border: '1px solid rgba(139, 92, 246, 0.4)',
                 padding: '0.1rem 0.5rem',
@@ -577,7 +586,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
                 💤 총 {sleepDur.hours}시간 {sleepDur.mins > 0 ? `${sleepDur.mins}분 ` : ''}수면
               </span>
             ) : (
-              <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
+              <span style={{ fontSize: "0.78rem", color: 'var(--text-muted)' }}>
                 취침·기상 시각 직접 입력
               </span>
             )}
@@ -599,7 +608,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
               return (
                 <>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>취침:</span>
+                    <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>취침:</span>
                     <input
                       type="time"
                       value={dailyLog?.bedTime || ''}
@@ -614,12 +623,12 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
                         setDailyLog(updated);
                       }}
                       style={{
-                        background: 'rgba(0, 0, 0, 0.5)',
+                        background: "var(--hos-subtle)",
                         border: '1px solid rgba(139, 92, 246, 0.35)',
                         borderRadius: '5px',
-                        color: '#fff',
+                        color: "var(--text-primary)",
                         padding: '0.2rem 0.4rem',
-                        fontSize: '0.75rem'
+                        fontSize: "0.875rem"
                       }}
                     />
 
@@ -629,7 +638,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
                       borderRadius: '4px',
                       overflow: 'hidden',
                       border: '1px solid rgba(139, 92, 246, 0.4)',
-                      background: 'rgba(0, 0, 0, 0.4)'
+                      background: "var(--hos-subtle)"
                     }}>
                       <button
                         type="button"
@@ -637,10 +646,10 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
                         title="취침일: 전날 밤 취침"
                         style={{
                           background: currentBedType === 'prev' ? '#8b5cf6' : 'transparent',
-                          color: currentBedType === 'prev' ? '#fff' : 'rgba(255, 255, 255, 0.55)',
+                          color: currentBedType === 'prev' ? "var(--text-primary)" : "var(--text-secondary)",
                           border: 'none',
                           padding: '0.15rem 0.45rem',
-                          fontSize: '0.66rem',
+                          fontSize: "0.78rem",
                           fontWeight: currentBedType === 'prev' ? 'bold' : 'normal',
                           cursor: 'pointer',
                           transition: 'all 0.15s ease'
@@ -654,11 +663,11 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
                         title="취침일: 당일 새벽 취침"
                         style={{
                           background: currentBedType === 'same' ? '#8b5cf6' : 'transparent',
-                          color: currentBedType === 'same' ? '#fff' : 'rgba(255, 255, 255, 0.55)',
+                          color: currentBedType === 'same' ? "var(--text-primary)" : "var(--text-secondary)",
                           border: 'none',
                           borderLeft: '1px solid rgba(139, 92, 246, 0.35)',
                           padding: '0.15rem 0.45rem',
-                          fontSize: '0.66rem',
+                          fontSize: "0.78rem",
                           fontWeight: currentBedType === 'same' ? 'bold' : 'normal',
                           cursor: 'pointer',
                           transition: 'all 0.15s ease'
@@ -669,26 +678,26 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
                     </div>
                   </div>
 
-                  <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>~</span>
+                  <span style={{ color: 'var(--text-muted)', fontSize: "0.875rem" }}>~</span>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>기상:</span>
+                    <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>기상:</span>
                     <input
                       type="time"
                       value={dailyLog?.wakeTime || ''}
                       onChange={(e) => handleSleepTimeChange('wakeTime', e.target.value)}
                       style={{
-                        background: 'rgba(0, 0, 0, 0.5)',
+                        background: "var(--hos-subtle)",
                         border: '1px solid rgba(139, 92, 246, 0.35)',
                         borderRadius: '5px',
-                        color: '#fff',
+                        color: "var(--text-primary)",
                         padding: '0.2rem 0.4rem',
-                        fontSize: '0.75rem'
+                        fontSize: "0.875rem"
                       }}
                     />
                     <span style={{
-                      fontSize: '0.66rem',
-                      color: '#a78bfa',
+                      fontSize: "0.78rem",
+                      color: "var(--hos-purple)",
                       background: 'rgba(139, 92, 246, 0.15)',
                       border: '1px solid rgba(139, 92, 246, 0.3)',
                       borderRadius: '4px',
@@ -713,7 +722,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
                   background: 'none',
                   border: 'none',
                   color: 'var(--text-muted)',
-                  fontSize: '0.68rem',
+                  fontSize: "0.78rem",
                   cursor: 'pointer',
                   marginLeft: 'auto',
                   textDecoration: 'underline'
@@ -728,11 +737,11 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
         {/* 오늘의 성취도 (상 / 중 / 하 3단계 버튼) */}
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-            <span style={{ fontSize: '0.76rem', color: '#e2e8f0', fontWeight: 'bold' }}>
+            <span style={{ fontSize: "0.875rem", color: "var(--text-primary)", fontWeight: 'bold' }}>
               ⭐ {selectedDate === todayStr ? '오늘의 공부 성취도' : `${selectedDate} 공부 성취도`}
             </span>
-            <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>
-              생각날 때마다 수시로 평가 · 일기 기록
+            <span style={{ fontSize: "0.78rem", color: 'var(--text-muted)' }}>
+
             </span>
           </div>
 
@@ -743,21 +752,21 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
               style={{
                 padding: '0.45rem 0.3rem',
                 borderRadius: '7px',
-                border: dailyLog?.satisfaction === 'high' ? '1.5px solid #f97316' : '1px solid rgba(255, 255, 255, 0.08)',
-                background: dailyLog?.satisfaction === 'high' ? 'rgba(249, 115, 22, 0.25)' : 'rgba(255, 255, 255, 0.04)',
-                color: dailyLog?.satisfaction === 'high' ? '#fdba74' : 'var(--text-muted)',
+                border: dailyLog?.satisfaction === 'high' ? '1.5px solid #f97316' : "1px solid var(--panel-border)",
+                background: dailyLog?.satisfaction === 'high' ? 'rgba(249, 115, 22, 0.25)' : "var(--hos-subtle)",
+                color: dailyLog?.satisfaction === 'high' ? "var(--hos-orange)" : 'var(--text-muted)',
                 fontWeight: dailyLog?.satisfaction === 'high' ? 'bold' : 'normal',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 gap: '0.15rem',
-                boxShadow: dailyLog?.satisfaction === 'high' ? '0 0 10px rgba(249, 115, 22, 0.35)' : 'none',
+                boxShadow: dailyLog?.satisfaction === 'high' ? "none" : 'none',
                 transition: 'all 0.15s ease'
               }}
             >
               <span style={{ fontSize: '1rem' }}>🔥</span>
-              <span style={{ fontSize: '0.74rem' }}>상 (대만족)</span>
+              <span style={{ fontSize: "0.875rem" }}>상 (대만족)</span>
             </button>
 
             <button
@@ -766,21 +775,21 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
               style={{
                 padding: '0.45rem 0.3rem',
                 borderRadius: '7px',
-                border: dailyLog?.satisfaction === 'mid' ? '1.5px solid #10b981' : '1px solid rgba(255, 255, 255, 0.08)',
-                background: dailyLog?.satisfaction === 'mid' ? 'rgba(16, 185, 129, 0.25)' : 'rgba(255, 255, 255, 0.04)',
-                color: dailyLog?.satisfaction === 'mid' ? '#6ee7b7' : 'var(--text-muted)',
+                border: dailyLog?.satisfaction === 'mid' ? '1.5px solid #10b981' : "1px solid var(--panel-border)",
+                background: dailyLog?.satisfaction === 'mid' ? 'rgba(16, 185, 129, 0.25)' : "var(--hos-subtle)",
+                color: dailyLog?.satisfaction === 'mid' ? "var(--hos-green)" : 'var(--text-muted)',
                 fontWeight: dailyLog?.satisfaction === 'mid' ? 'bold' : 'normal',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 gap: '0.15rem',
-                boxShadow: dailyLog?.satisfaction === 'mid' ? '0 0 10px rgba(16, 185, 129, 0.35)' : 'none',
+                boxShadow: dailyLog?.satisfaction === 'mid' ? "none" : 'none',
                 transition: 'all 0.15s ease'
               }}
             >
               <span style={{ fontSize: '1rem' }}>🌿</span>
-              <span style={{ fontSize: '0.74rem' }}>중 (적당함)</span>
+              <span style={{ fontSize: "0.875rem" }}>중 (적당함)</span>
             </button>
 
             <button
@@ -789,28 +798,28 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
               style={{
                 padding: '0.45rem 0.3rem',
                 borderRadius: '7px',
-                border: dailyLog?.satisfaction === 'low' ? '1.5px solid #64748b' : '1px solid rgba(255, 255, 255, 0.08)',
-                background: dailyLog?.satisfaction === 'low' ? 'rgba(100, 116, 139, 0.3)' : 'rgba(255, 255, 255, 0.04)',
-                color: dailyLog?.satisfaction === 'low' ? '#cbd5e1' : 'var(--text-muted)',
+                border: dailyLog?.satisfaction === 'low' ? '1.5px solid #64748b' : "1px solid var(--panel-border)",
+                background: dailyLog?.satisfaction === 'low' ? 'rgba(100, 116, 139, 0.3)' : "var(--hos-subtle)",
+                color: dailyLog?.satisfaction === 'low' ? "var(--text-primary)" : 'var(--text-muted)',
                 fontWeight: dailyLog?.satisfaction === 'low' ? 'bold' : 'normal',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 gap: '0.15rem',
-                boxShadow: dailyLog?.satisfaction === 'low' ? '0 0 8px rgba(100, 116, 139, 0.35)' : 'none',
+                boxShadow: dailyLog?.satisfaction === 'low' ? "none" : 'none',
                 transition: 'all 0.15s ease'
               }}
             >
               <span style={{ fontSize: '1rem' }}>🌱</span>
-              <span style={{ fontSize: '0.74rem' }}>하 (아쉬움)</span>
+              <span style={{ fontSize: "0.875rem" }}>하 (아쉬움)</span>
             </button>
           </div>
         </div>
 
-        {/* 오늘의 수시 한줄일기 (생각나는 그때그때 누적 기록 + JSON 저장) */}
-        <div style={{
-          background: 'rgba(255, 255, 255, 0.03)',
+        {/* 오늘의 일기 (생각나는 그때그때 누적 기록 + JSON 저장) */}
+        <details open className="hos-disclosure hos-diary"><summary>일기 · 한 줄 기록 <span>{(diaryText || '').length}자</span></summary><div style={{
+          background: "var(--hos-subtle)",
           padding: '0.6rem 0.75rem',
           borderRadius: '8px',
           border: '1px solid rgba(192, 132, 252, 0.2)',
@@ -821,10 +830,10 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
           gap: '0.45rem'
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.76rem', color: '#e9d5ff', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <Edit3 size={13} color="#c084fc" /> {selectedDate === todayStr ? '오늘의 수시 한줄일기' : `${selectedDate} 수시 한줄일기`}
+            <span style={{ fontSize: "0.875rem", color: "var(--text-primary)", fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <Edit3 size={13} color="#c084fc" /> {selectedDate === todayStr ? '오늘의 일기' : `${selectedDate} 일기`}
             </span>
-            <span style={{ fontSize: '0.66rem', color: 'var(--text-muted)' }}>
+            <span style={{ fontSize: "0.78rem", color: 'var(--text-muted)' }}>
               {(diaryText || '').length}자
             </span>
           </div>
@@ -837,14 +846,14 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
                 type="text"
                 value={quickDiaryLine}
                 onChange={(e) => setQuickDiaryLine(e.target.value)}
-                placeholder="생각날 때마다 적고 Enter (현재 시각 자동 기록)..."
+                placeholder="한 줄 기록 · Enter로 추가"
                 style={{
                   width: '100%',
-                  background: 'rgba(0, 0, 0, 0.5)',
+                  background: "var(--hos-subtle)",
                   border: '1px solid rgba(192, 132, 252, 0.35)',
                   borderRadius: '6px',
-                  color: '#fff',
-                  fontSize: '0.76rem',
+                  color: "var(--text-primary)",
+                  fontSize: "0.875rem",
                   padding: '0.38rem 0.55rem 0.38rem 1.65rem',
                   outline: 'none',
                   boxSizing: 'border-box'
@@ -860,11 +869,11 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
                 gap: '0.2rem',
                 background: quickDiaryLine.trim()
                   ? 'linear-gradient(135deg, #a855f7, #7c3aed)'
-                  : 'rgba(255, 255, 255, 0.06)',
+                  : "var(--hos-subtle)",
                 border: '1px solid rgba(192, 132, 252, 0.35)',
                 borderRadius: '6px',
-                color: quickDiaryLine.trim() ? '#fff' : 'var(--text-muted)',
-                fontSize: '0.72rem',
+                color: quickDiaryLine.trim() ? "var(--text-primary)" : 'var(--text-muted)',
+                fontSize: "0.875rem",
                 fontWeight: 'bold',
                 padding: '0.36rem 0.6rem',
                 cursor: quickDiaryLine.trim() ? 'pointer' : 'not-allowed',
@@ -885,17 +894,17 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
                 handleManualSaveDiary();
               }
             }}
-            placeholder={getDiaryPlaceholder(dailyLog?.satisfaction)}
+            placeholder="오늘의 생각과 학습 회고를 기록하세요."
             style={{
               width: '100%',
               flex: 1,
               minHeight: '65px',
               resize: 'none',
-              background: 'rgba(0, 0, 0, 0.45)',
+              background: "var(--hos-subtle)",
               border: '1px solid rgba(139, 92, 246, 0.25)',
               borderRadius: '6px',
-              color: '#f8fafc',
-              fontSize: '0.78rem',
+              color: "var(--text-primary)",
+              fontSize: "0.875rem",
               lineHeight: '1.45',
               padding: '0.45rem 0.55rem',
               fontFamily: 'inherit',
@@ -917,16 +926,16 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               {quickSavedTime ? (
-                <span style={{ fontSize: '0.7rem', color: '#34d399', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                <span style={{ fontSize: "0.875rem", color: "var(--hos-green)", fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
                   <Check size={12} /> [{quickSavedTime}] 한 줄 추가 & 저장 완료
                 </span>
               ) : diarySavedStatus ? (
-                <span style={{ fontSize: '0.7rem', color: '#34d399', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                <span style={{ fontSize: "0.875rem", color: "var(--hos-green)", fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
                   <Check size={12} /> 저장 완료
                 </span>
               ) : (
-                <span style={{ fontSize: '0.64rem', color: 'var(--text-muted)' }}>
-                  수시 추가 또는 직접 수정 후 저장 (JSON 백업 포함)
+                <span style={{ fontSize: "0.78rem", color: 'var(--text-muted)' }}>
+                  수정 후 저장
                 </span>
               )}
             </div>
@@ -941,12 +950,12 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
                 background: 'linear-gradient(135deg, #8b5cf6, #7c3aed)',
                 border: '1px solid rgba(192, 132, 252, 0.4)',
                 borderRadius: '5px',
-                color: '#fff',
-                fontSize: '0.72rem',
+                color: "var(--text-primary)",
+                fontSize: "0.875rem",
                 fontWeight: 'bold',
                 padding: '0.25rem 0.65rem',
                 cursor: 'pointer',
-                boxShadow: '0 2px 6px rgba(124, 58, 237, 0.35)',
+                boxShadow: "none",
                 transition: 'all 0.15s ease'
               }}
               onMouseEnter={(e) => e.currentTarget.style.opacity = '0.9'}
@@ -955,7 +964,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
               <Save size={12} /> 저장
             </button>
           </div>
-        </div>
+        </div></details>
       </div>
     </div>
   );
