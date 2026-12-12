@@ -33,3 +33,48 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
 @media(max-width:760px){.hos6-shell .hos6-header{display:block}.hos6-shell .hos-status-row{margin-top:12px}.hos6-home-grid{grid-template-columns:1fr!important}.hos-week-day{grid-template-columns:78px minmax(0,1fr)!important}.hos-study-focus .hos-clock{width:190px}.hos-study-focus .hos-clock-face strong{font-size:48px}.hos-home-review h2{font-size:16px}}
 
 .hos-report-section{padding:14px!important}.hos-report-section>h3{margin:0 0 12px!important}.hos-insights .hos-insight-trends>.hos-report-section{order:2}.hos-report-source{font-size:12px;line-height:1.5}.hos-duration-options{width:100%;box-sizing:border-box}.hos-duration-options>div{margin:4px 0 8px!important}
+
+/* v1.2.1 tablet layout */
+.hos6-shell .hos-review .hos-review-week {
+  display:grid!important; grid-template-columns:repeat(7,minmax(128px,1fr))!important;
+  gap:6px!important; overflow-x:auto!important; overflow-y:visible!important; align-items:stretch;
+  padding:2px 2px 8px; box-sizing:border-box;
+}
+.hos6-shell .hos-review .hos-week-day {
+  display:flex!important; flex-direction:column!important; min-width:128px!important; min-height:180px!important;
+  border-radius:9px; overflow:visible; box-sizing:border-box;
+}
+.hos6-shell .hos-review .hos-week-day>div:first-child {
+  min-height:40px; padding:8px!important; border-right:0!important;
+  border-bottom:1px solid var(--panel-border)!important; flex-wrap:nowrap;
+}
+.hos6-shell .hos-review .hos-week-day>div:nth-child(2) {
+  display:flex!important; flex-direction:column!important; gap:6px!important; padding:5px!important;
+  overflow:visible!important; align-items:stretch; overflow-wrap:anywhere;
+}
+.hos6-shell .hos-review .hos-week-day [title="클릭하여 복습 성취도(상/중/하) 평가 및 완료"] {padding:6px!important;}
+.hos6-shell .hos-review .hos-week-day [title="클릭하여 복습 성취도(상/중/하) 평가 및 완료"]>div:first-child {flex-wrap:wrap; gap:4px;}
+.hos6-shell .hos-review .hos-week-day button {min-width:32px;min-height:36px;white-space:nowrap;}
+.hos121-table-scroll {max-width:100%; overflow-x:auto;}
+.hos121-table {display:flex!important;min-width:860px!important;box-sizing:border-box;background:var(--panel-bg)!important;}
+.hos121-time-label {width:64px!important;flex:0 0 64px!important;white-space:nowrap;box-sizing:border-box;font-family:inherit!important;}
+.hos121-time-label span {flex-shrink:0;white-space:nowrap;}
+.hos121-day-track {flex:1 1 0!important;min-width:0!important;box-sizing:border-box;}
+.hos121-day-date {flex-wrap:wrap;line-height:1.3!important;}
+.hos121-day-date span {white-space:nowrap;}
+.hos121-table [title] {box-sizing:border-box;}
+.hos6-shell .hos-insight-timetable {min-width:0;max-width:100%;overflow:visible;}
+@media (min-width:1051px) and (max-width:1499px) and (orientation:landscape) {
+  .hos6-shell.app-container {padding-left:180px;padding-right:14px;}
+  .hos6-sidebar {width:166px;box-sizing:border-box;padding:16px 8px;}
+  .hos6-sidebar .hos6-nav button {font-size:13px;gap:6px;padding:8px;}
+  .hos6-shell .hos-review,.hos6-shell .hos-insights {padding:12px!important;}
+  .hos6-shell .hos-insight-timetable {padding:8px!important;}
+  .hos6-shell .hos-insight-timetable .hos121-table-scroll {padding-bottom:8px;}
+}
+@media (max-width:760px) {
+  .hos6-shell .hos-review .hos-review-week {grid-template-columns:repeat(7,138px)!important;}
+  .hos6-shell .hos-review .hos-week-day {min-width:138px!important;}
+  .hos6-shell .hos-insight-timetable {padding:6px!important;}
+}
+.hos6-shell .hos-review .hos-week-day [title="클릭하여 복습 성취도(상/중/하) 평가 및 완료"]>div:first-child>div:last-child {flex-wrap:wrap;}

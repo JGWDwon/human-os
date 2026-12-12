@@ -666,13 +666,13 @@ export default function StudyTimetable({
           )}
 
           {/* Timetable Grid Container */}
-          <div style={{ overflowX: 'auto', paddingBottom: '0.5rem' }}>
-            <div style={{ display: 'inline-flex', flexDirection: 'column', minWidth: '650px', width: '100%', background: '#0a0f1d', borderRadius: '10px', padding: '0.75rem', border: "1px solid var(--panel-border)" }}>
+          <div className="hos121-table-scroll" style={{ overflowX: 'auto', paddingBottom: '0.5rem' }}>
+            <div className="hos121-table" style={{ display: 'inline-flex', flexDirection: 'column', minWidth: '650px', width: '100%', background: '#0a0f1d', borderRadius: '10px', padding: '0.75rem', border: "1px solid var(--panel-border)" }}>
               
               {/* Header Row: Days of Week (통일된 78px 높이 및 3단 레이아웃) */}
               <div style={{ display: 'flex', alignItems: 'stretch', borderBottom: "2px solid var(--panel-border)", paddingBottom: '0.45rem', marginBottom: '0.35rem' }}>
                 {/* Time Label Column Header */}
-                <div style={{ width: '48px', textAlign: 'center', fontSize: "0.875rem", color: 'var(--text-muted)', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <div className="hos121-time-label" style={{ width: '48px', textAlign: 'center', fontSize: "0.875rem", color: 'var(--text-muted)', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   시간
                 </div>
 
@@ -689,23 +689,23 @@ export default function StudyTimetable({
                         : 'var(--text-primary)';
 
                   return (
-                    <div key={day.dateStr} style={{ flex: 1, padding: '0 3px', display: 'flex', flexDirection: 'column' }}>
+                    <div key={day.dateStr} className="hos121-day-track" style={{ flex: 1, padding: '0 3px', display: 'flex', flexDirection: 'column' }}>
                       <div style={{
                         background: day.isToday ? 'rgba(16, 185, 129, 0.16)' : "var(--hos-subtle)",
                         border: day.isToday ? '1.5px solid #10b981' : "1px solid var(--panel-border)",
                         borderRadius: '7px',
                         padding: '0.35rem 0.2rem',
-                        height: '78px',
+                        minHeight: '112px', height: '100%',
                         boxSizing: 'border-box',
                         display: 'flex',
                         flexDirection: 'column',
-                        justifyContent: 'space-between',
+                        justifyContent: 'flex-start', gap: '5px',
                         alignItems: 'center',
                         textAlign: 'center',
                         boxShadow: day.isToday ? "none" : 'none'
                       }}>
                         {/* 1단: 요일 + 일자 + 오늘 뱃지 */}
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px', width: '100%', lineHeight: 1 }}>
+                        <div className="hos121-day-date" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '3px', width: '100%', lineHeight: 1 }}>
                           <span style={{ fontSize: "0.875rem", fontWeight: 'bold', color: dayColor }}>
                             {day.dayName}
                           </span>
@@ -752,9 +752,9 @@ export default function StudyTimetable({
                           {day.data.totalMinutes > 0 && (
                             <div style={{
                               fontSize: "0.78rem",
-                              display: 'flex',
+                              display: 'flex', flexDirection: 'column', alignItems: 'center',
                               justifyContent: 'center',
-                              gap: '2px',
+                              gap: '3px',
                               whiteSpace: 'nowrap',
                               lineHeight: 1
                             }}>
@@ -828,7 +828,7 @@ export default function StudyTimetable({
                       }}
                     >
                       {/* AM/PM + Hour Number (e.g. 오전 5, ..., 오후 12, ..., 오전 4) */}
-                      <div
+                      <div className="hos121-time-label"
                         style={{
                           width: '48px',
                           flexShrink: 0,
@@ -866,7 +866,7 @@ export default function StudyTimetable({
 
                       {/* 7 Days 6-block tracks */}
                       {weekDays.map(day => (
-                        <div key={day.dateStr} style={{ flex: 1, display: 'flex', gap: '2px', padding: '0 3px', height: '100%' }}>
+                        <div key={day.dateStr} className="hos121-day-track" style={{ flex: 1, display: 'flex', gap: '2px', padding: '0 3px', height: '100%' }}>
                           {[0, 1, 2, 3, 4, 5].map(b => {
                             const cell = day.data.matrix[h]?.[b] || { left: false, right: false };
                             const fallbackColor = day.isToday ? '#34d399' : 'rgba(52, 211, 153, 0.75)';
