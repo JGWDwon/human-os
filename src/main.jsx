@@ -1,8 +1,14 @@
 import { Component, StrictMode, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
-import './index.css'
+import baseStyles from './index.css?inline'
+import appStyles from './stage6.css?inline'
 import App from './App.jsx'
 import { parseBridgeConfig } from './utils/relayCodec.mjs'
+
+// Keep the WebView UI and its styles in the same versioned bundle.
+const styles = document.createElement('style');
+styles.textContent = baseStyles + '\n' + appStyles;
+document.head.appendChild(styles);
 
 const relayRequested = new URLSearchParams(location.search).get('pc-relay') === '1';
 let content = <App />;
