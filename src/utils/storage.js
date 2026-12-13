@@ -9,7 +9,6 @@ const STORAGE_KEYS = {
   VACATIONS: 'human_os_vacations_v1',
   STUDY_SESSIONS: 'human_os_study_sessions_v1',
   SUBJECTS: 'human_os_subjects_v1',
-  SUBJECT_REGISTRATIONS: 'human_os_subject_registrations_v1',
   DDAYS: 'human_os_ddays_v1',
   MEALS: 'human_os_meals_v1',
   DAILY_LOGS: 'human_os_daily_logs_v1',
@@ -688,7 +687,6 @@ export const storage = {
       diary: localStorage.getItem(STORAGE_KEYS.DIARY),
       lectures: JSON.stringify(this.getLectures()),
       scoringEnabledAt: this.getScoringEnabledAt(),
-      subjectRegistrations: this.getSubjectRegistrations(),
       vacations: JSON.stringify(normalisedVacations),
       studySessions: localStorage.getItem(STORAGE_KEYS.STUDY_SESSIONS),
       subjects: localStorage.getItem(STORAGE_KEYS.SUBJECTS),
@@ -706,7 +704,7 @@ export const storage = {
   importData(jsonData) {
     if (!jsonData || typeof jsonData !== 'object' || Array.isArray(jsonData)) return false;
     const objectFields = ['quests','pomodoro','studySessions','meals','dailyLogs','profile'];
-    const arrayFields = ['customQuests','diary','lectures','vacations','subjects','ddays','supplementarySlots','subjectRegistrations'];
+    const arrayFields = ['customQuests','diary','lectures','vacations','subjects','ddays','supplementarySlots'];
     const valid = (v, array) => {
       if (v == null) return true;
       try { const x = typeof v === 'string' ? JSON.parse(v) : v;
@@ -802,12 +800,7 @@ export const storage = {
       }
     }
     
-    if (Object.hasOwn(jsonData, 'scoringEnabledAt') || jsonData.subjects || jsonData.lectures) {
-      if (typeof jsonData.scoringEnabledAt === 'string' && Number.isFinite(Date.parse(jsonData.scoringEnabledAt))) localStorage.setItem('human_os_scoring_enabled_at', jsonData.scoringEnabledAt);
-      else localStorage.removeItem('human_os_scoring_enabled_at');
-    }
-    if (jsonData.subjectRegistrations != null) localStorage.setItem(STORAGE_KEYS.SUBJECT_REGISTRATIONS, ensureString(jsonData.subjectRegistrations));
-    else if (jsonData.subjects || jsonData.lectures || Object.hasOwn(jsonData, 'scoringEnabledAt')) localStorage.removeItem(STORAGE_KEYS.SUBJECT_REGISTRATIONS);
+    if (jsonData.scoringEnabledAt && Number.isFinite(Date.parse(jsonData.scoringEnabledAt))) localStorage.setItem('human_os_scoring_enabled_at', jsonData.scoringEnabledAt);
     this._dispatchSync();
     return true;
   },
@@ -878,23 +871,8 @@ export const storage = {
     return Array.from(existing);
   },
 
-  // Keep name history even after deletion; unknown legacy registration dates are never inferred.
-  getSubjectRegistrations() {
-    const raw = safeParse(localStorage.getItem(STORAGE_KEYS.SUBJECT_REGISTRATIONS), []);
-    return Array.isArray(raw) ? raw.filter(r => r && typeof r.name === 'string' && (r.registeredAt === null || (typeof r.registeredAt === 'string' && Number.isFinite(Date.parse(r.registeredAt))))) : [];
-  },
-  isSubjectScoringEnabled(name) {
-    const at = this.getScoringEnabledAt();
-    const entry = this.getSubjectRegistrations().find(r => r.name === name);
-    return Boolean(at && entry?.registeredAt && Date.parse(entry.registeredAt) >= Date.parse(at));
-  },
   saveSubjects(subjects) {
     if (!Array.isArray(subjects)) return;
-    const records = new Map(this.getSubjectRegistrations().map(r => [r.name, r]));
-    const oldNames = new Set([...this.getSubjects(), ...this.getLectures().map(l => l.subject)]);
-    for (const name of oldNames) if (name && !records.has(name)) records.set(name, {name, registeredAt: null});
-    for (const name of subjects) if (name && !records.has(name)) records.set(name, {name, registeredAt: new Date().toISOString()});
-    localStorage.setItem(STORAGE_KEYS.SUBJECT_REGISTRATIONS, JSON.stringify([...records.values()]));
     localStorage.setItem(STORAGE_KEYS.SUBJECTS, JSON.stringify(subjects));
     this._dispatchSync();
     window.dispatchEvent(new CustomEvent('subjects-updated'));
@@ -1951,42 +1929,24 @@ export const storage = {
   // --- Phase 2: Ebbinghaus Lectures ---
   getScoringEnabledAt() { return localStorage.getItem('human_os_scoring_enabled_at'); },
   enableScoring() {
-    if (!this.getScoringEnabledAt()) {
-      const names = new Set([...this.getSubjects(), ...this.getLectures().map(l => l.subject), ...this.getSubjectRegistrations().map(r => r.name)]);
-      localStorage.setItem(STORAGE_KEYS.SUBJECT_REGISTRATIONS, JSON.stringify([...names].filter(Boolean).map(name => ({name, registeredAt: null}))));
-      localStorage.setItem('human_os_scoring_enabled_at', new Date().toISOString()); this._dispatchSync();
-    }
+    if (!this.getScoringEnabledAt()) { localStorage.setItem('human_os_scoring_enabled_at', new Date().toISOString()); this._dispatchSync(); }
     return this.getScoringEnabledAt();
   },
   getLectures() {
     const raw = localStorage.getItem(STORAGE_KEYS.LECTURES);
     const parsed = safeParse(raw, []);
     if (!Array.isArray(parsed)) return [];
-    // Preserve historical evaluations in an archive, never treat them as active scoring.
-    const archive = (row, fields) => {
-      const copy = {...row};
-      const historical = {...(row.legacyEvaluation || {})};
-      for (const field of fields) {
-        if (copy[field] !== undefined) historical[field] = copy[field];
-        delete copy[field];
-      }
-      if (Object.keys(historical).length) copy.legacyEvaluation = historical;
-      return copy;
-    };
-    const scoreFields = ['score14','verdict14','score14CalculatedAt','score14Breakdown'];
-    return parsed.map(lec => {
-      const enabled = lec.scoringEnabled === true && this.isSubjectScoringEnabled(lec.subject);
-      return {
-        ...(enabled ? lec : archive(lec, scoreFields)),
-        scoringEnabled: enabled,
-        reviews: Array.isArray(lec.reviews) ? lec.reviews.map(rev => ({
-          ...(enabled ? rev : archive(rev, [...scoreFields, 'achievement', 'difficulty'])),
-          isSkipped: Boolean(rev.isSkipped),
-          skippedAt: rev.skippedAt || null,
-          markedOnly: Boolean(rev.markedOnly)
-        })) : []
-      };
-    });
+    return parsed.map(lec => ({
+      ...lec,
+      ...(lec.scoringEnabled === true ? {} : {score14: undefined, verdict14: undefined, score14CalculatedAt: undefined, score14Breakdown: undefined}),
+      reviews: Array.isArray(lec.reviews) ? lec.reviews.map(rev => ({
+        ...rev,
+        ...(lec.scoringEnabled === true ? {} : {score14: undefined, verdict14: undefined, score14CalculatedAt: undefined, score14Breakdown: undefined}),
+        isSkipped: Boolean(rev.isSkipped),
+        skippedAt: rev.skippedAt || null,
+        markedOnly: Boolean(rev.markedOnly)
+      })) : []
+    }));
   },
 
   isVacationDate(dateStr) {
@@ -2071,7 +2031,7 @@ export const storage = {
       id: `lec_${Date.now()}`,
       dateAdded: dateStr,
       registeredAt: new Date().toISOString(),
-      scoringEnabled: this.isSubjectScoringEnabled(subject),
+      scoringEnabled: !!this.getScoringEnabledAt(),
       subject: subject || '기타',
       title: title,
       reviews: reviews
@@ -2152,10 +2112,9 @@ export const storage = {
               rev.delayedDays = 0;
             }
 
-            if (lec.scoringEnabled === true) {
-              rev.achievement = normAch;
-              rev.difficulty = normAch === 'high' ? 'easy' : (normAch === 'low' ? 'hard' : 'normal');
-            }
+            rev.achievement = normAch; // "high" | "mid" | "low"
+            // 하위 호환 difficulty 필드 동기화
+            rev.difficulty = normAch === 'high' ? 'easy' : (normAch === 'low' ? 'hard' : 'normal');
             found = true;
           }
         });
@@ -2193,7 +2152,7 @@ export const storage = {
     const normAch = normalizeAchievement(achievement);
 
     lectures.forEach(lec => {
-      if (lec.id === lectureId && lec.scoringEnabled === true) {
+      if (lec.id === lectureId) {
         lec.reviews.forEach(rev => {
           if (rev.id === reviewId) {
             rev.achievement = normAch;
@@ -3337,7 +3296,7 @@ export const storage = {
         id: `lec_${Date.now()}_${unitIdx}_${Math.random().toString(36).substring(2, 6)}`,
         dateAdded: displayDateStr,
         registeredAt: new Date().toISOString(),
-        scoringEnabled: this.isSubjectScoringEnabled(subject),
+        scoringEnabled: !!this.getScoringEnabledAt(),
         subject: subject,
         title: unit.title,
         reviews: unitReviews
