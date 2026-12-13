@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -9,7 +9,13 @@
     <title>Human OS</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main style="font:16px/1.6 system-ui;max-width:28rem;margin:15vh auto;padding:24px">
+        <strong>Human OS를 불러오는 중입니다.</strong>
+        <p>화면이 열리지 않으면 인터넷 연결을 확인한 뒤 다시 시도하세요. 사이트 데이터를 삭제하면 학습 기록이 사라질 수 있습니다.</p>
+        <button onclick="const url=new URL(location.href);url.searchParams.set('retry',Date.now());location.replace(url)">최신 버전 다시 불러오기</button>
+      </main>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

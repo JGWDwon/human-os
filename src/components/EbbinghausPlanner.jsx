@@ -534,6 +534,7 @@ export default function EbbinghausPlanner({ onClose }) {
             lectureId: lec.id,
             subject: lec.subject,
             title: lec.title,
+            scoringEnabled: lec.scoringEnabled === true,
             score14: lec.score14,
             verdict14: lec.verdict14,
             hasReReviewRegistered: lec.hasReReviewRegistered,
@@ -574,6 +575,7 @@ export default function EbbinghausPlanner({ onClose }) {
             lectureId: lec.id,
             subject: lec.subject,
             title: lec.title,
+            scoringEnabled: lec.scoringEnabled === true,
             score14: lec.score14,
             verdict14: lec.verdict14,
             hasReReviewRegistered: lec.hasReReviewRegistered,
@@ -649,7 +651,7 @@ export default function EbbinghausPlanner({ onClose }) {
             <Settings size={15} /> 복습 설정
           </button>
 
-          {scoringAt ? <span className="hos-score-status">객관식 점수화 활성</span> : <button className="btn btn-secondary" onClick={()=>{if(window.confirm('앞으로 등록하는 복습에만 14일차 점수화를 적용합니다. 활성화할까요?')) setScoringAt(storage.enableScoring());}}>점수화 활성화</button>}
+          {scoringAt ? <span className="hos-score-status">신규 과목 점수화 활성</span> : <button className="btn btn-secondary" onClick={()=>{if(window.confirm('활성화 이후 새로 등록하는 과목의 복습에만 성취도 평가와 14일차 점수화를 적용합니다. 활성화할까요?')) setScoringAt(storage.enableScoring());}}>점수화 활성화</button>}
           {onClose && (
             <button 
               onClick={onClose}
@@ -776,8 +778,8 @@ export default function EbbinghausPlanner({ onClose }) {
                       >
                         <div 
                           style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem', minWidth: 0, width: '100%', cursor: 'pointer' }}
-                          onClick={() => setAchievementModalTarget(rev)}
-                          title="클릭하여 복습 성취도(상/중/하) 평가 및 완료"
+                          onClick={() => rev.scoringEnabled ? setAchievementModalTarget(rev) : (rev.isSkipped ? handleUnskipReview(null, rev.lectureId, rev.id) : handleToggleReview(rev.lectureId, rev.id, rev.isCompleted))}
+                          title={rev.scoringEnabled ? "복습 성취도 평가 및 완료" : "복습 완료 또는 완료 취소"}
                         >
                           <div 
                             style={{
@@ -946,7 +948,7 @@ export default function EbbinghausPlanner({ onClose }) {
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.35rem', width: '100%', paddingTop: '0.38rem', borderTop: "1px solid var(--panel-border)", flexWrap: 'wrap' }}>
                           {rev.isCompleted ? (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }} onClick={(e) => e.stopPropagation()}>
-                              {(() => {
+                              {rev.scoringEnabled && (() => {
                                 const curAch = rev.achievement || (rev.difficulty === 'easy' ? 'high' : (rev.difficulty === 'normal' ? 'mid' : (rev.difficulty === 'hard' ? 'low' : null)));
                                 return (
                                   <>
@@ -1069,6 +1071,7 @@ export default function EbbinghausPlanner({ onClose }) {
                           ) : (
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }} onClick={(e) => e.stopPropagation()}>
                               {/* 원클릭 성취도 완료 버튼 그룹 [상] [중] [하] */}
+                              {rev.scoringEnabled ? (
                               <div style={{
                                 display: 'flex',
                                 alignItems: 'center',
@@ -1133,6 +1136,7 @@ export default function EbbinghausPlanner({ onClose }) {
                                   하
                                 </button>
                               </div>
+                              ) : <button type="button" className="btn btn-secondary" onClick={() => handleToggleReview(rev.lectureId, rev.id, false)}>완료</button>}
 
                               {/* 2원칙(4·7·14·30일차) 전용 X(스킵) 버튼 - 1일차(dayOffset === 1)에는 미표시 */}
                               {!isPrinciple1 && (
@@ -1536,8 +1540,8 @@ export default function EbbinghausPlanner({ onClose }) {
                           transition: 'all 0.2s ease',
                           opacity: (day.dateStr < todayStr && !rev.isCompleted && !rev.isSkipped) || rev.isSkipped ? 0.72 : 1
                         }}
-                        onClick={() => setAchievementModalTarget(rev)}
-                        title="클릭하여 복습 성취도(상/중/하) 평가 및 완료"
+                        onClick={() => rev.scoringEnabled ? setAchievementModalTarget(rev) : (rev.isSkipped ? handleUnskipReview(null, rev.lectureId, rev.id) : handleToggleReview(rev.lectureId, rev.id, rev.isCompleted))}
+                        title={rev.scoringEnabled ? "복습 성취도 평가 및 완료" : "복습 완료 또는 완료 취소"}
                       >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.15rem' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '3px', flexWrap: 'wrap' }}>
@@ -2552,6 +2556,7 @@ export default function EbbinghausPlanner({ onClose }) {
         const isCompleted = currentRev ? Boolean(currentRev.isCompleted) : Boolean(target.isCompleted);
         const dayNum = Number(target.dayOffset);
         const scoringEnabled = currentLec?.scoringEnabled === true;
+        if (!scoringEnabled) return null;
         const scoreInfo = scoringEnabled ? EBBINGHAUS_14_SCORES[dayNum] : null;
         const badge = getDayOffsetBadgeStyle(target.dayOffset);
         const subColor = getSubjectColor(target.subject, registeredSubjects);

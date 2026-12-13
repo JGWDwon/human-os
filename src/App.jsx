@@ -110,10 +110,7 @@ function App() {
           }
           await reg.update();
         }
-        if ('caches' in window) {
-          const cacheKeys = await caches.keys();
-          await Promise.all(cacheKeys.map(k => caches.delete(k)));
-        }
+        // Workbox retires old assets after the replacement cache is ready.
       } catch (e) {
         console.error('Update apply error:', e);
       }

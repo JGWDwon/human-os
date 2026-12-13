@@ -1,4 +1,4 @@
-import { StrictMode, lazy, Suspense } from 'react'
+import { Component, StrictMode, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
@@ -15,7 +15,19 @@ if (relayRequested) {
   const PCRelay = lazy(() => import('./components/PCRelay.jsx'));
   content = error || !config ? <main className="app-container"><h1>PC 연결 불가</h1><p>{error || 'Desktop에서 연결을 다시 시작하세요.'}</p></main> : <Suspense fallback={<p>PC 연결 준비 중…</p>}><PCRelay config={config} /></Suspense>;
 }
-createRoot(document.getElementById('root')).render(<StrictMode>{content}</StrictMode>);
+class StartupBoundary extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <main className="app-container" role="alert">
+      <h1>화면을 열 수 없습니다</h1>
+      <p>학습 기록을 보호하려면 사이트 데이터를 삭제하지 마세요.</p>
+      <button className="btn btn-secondary" onClick={() => location.replace(location.pathname + '?retry=' + Date.now())}>첫 화면 다시 열기</button>
+    </main>;
+  }
+}
+createRoot(document.getElementById('root')).render(<StrictMode><StartupBoundary>{content}</StartupBoundary></StrictMode>);
 
 // Register Service Worker for mobile push notifications & auto-update
 if (!relayRequested && 'serviceWorker' in navigator) {
