@@ -2,12 +2,16 @@ import { Component, StrictMode, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import baseStyles from './index.css?inline'
 import appStyles from './stage6.css?inline'
+import financeStyles from './finance-review.css?inline'
 import App from './App.jsx'
+import { seedFinanceDemo } from './utils/financeDemo'
+
+seedFinanceDemo();
 import { parseBridgeConfig } from './utils/relayCodec.mjs'
 
 // Keep the WebView UI and its styles in the same versioned bundle.
 const styles = document.createElement('style');
-styles.textContent = baseStyles + '\n' + appStyles;
+styles.textContent = baseStyles + '\n' + appStyles + '\n' + financeStyles;
 document.head.appendChild(styles);
 
 const relayRequested = new URLSearchParams(location.search).get('pc-relay') === '1';

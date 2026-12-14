@@ -1,4 +1,14 @@
+import { FINANCE_KEY, financeBackup, isFinance, readFinance, validFinanceBackup } from './financeReview.mjs';
 import { inferBedDateType } from './time-model.mjs';
+function financeCompletion(round, review, localDate) {
+  if (!round?.completedAt) return {};
+  const completedDate = localDate(new Date(round.completedAt));
+  const scheduledDate = review.scheduledDate || review.targetDate;
+  const delayedDays = scheduledDate ? Math.max(0, Math.round((Date.parse(completedDate) - Date.parse(scheduledDate)) / 86400000)) : 0;
+  return {isCompleted:true, isSkipped:false, skippedAt:null, markedOnly:false,
+    completedAt:round.completedAt, completedDate, scheduledDate, isDelayed:delayedDays > 0, delayedDays};
+}
+
 const STORAGE_KEYS = {
   QUESTS: 'human_os_quests_v1',
   DIARY: 'human_os_diary_v1',
@@ -687,6 +697,7 @@ export const storage = {
       pomodoro: localStorage.getItem(STORAGE_KEYS.POMODORO),
       diary: localStorage.getItem(STORAGE_KEYS.DIARY),
       lectures: JSON.stringify(this.getLectures()),
+      ...(localStorage.getItem(FINANCE_KEY) === null ? {} : {financeReviews: financeBackup()}),
       scoringEnabledAt: this.getScoringEnabledAt(),
       subjectRegistrations: this.getSubjectRegistrations(),
       vacations: JSON.stringify(normalisedVacations),
@@ -705,6 +716,7 @@ export const storage = {
 
   importData(jsonData) {
     if (!jsonData || typeof jsonData !== 'object' || Array.isArray(jsonData)) return false;
+    if (Object.hasOwn(jsonData, 'financeReviews') && !validFinanceBackup(jsonData.financeReviews)) return false;
     const objectFields = ['quests','pomodoro','studySessions','meals','dailyLogs','profile'];
     const arrayFields = ['customQuests','diary','lectures','vacations','subjects','ddays','supplementarySlots','subjectRegistrations'];
     const valid = (v, array) => {
@@ -714,7 +726,7 @@ export const storage = {
       } catch { return false; }
     };
     if (!objectFields.every(k => valid(jsonData[k], false)) || !arrayFields.every(k => valid(jsonData[k], true))) return false;
-    const keys = [...Object.values(STORAGE_KEYS), 'human-os-custom-quests', 'human_os_selected_subject_v1', 'dairy_theme', 'human_os_scoring_enabled_at'];
+    const keys = [FINANCE_KEY, ...Object.values(STORAGE_KEYS), 'human-os-custom-quests', 'human_os_selected_subject_v1', 'dairy_theme', 'human_os_scoring_enabled_at'];
     const before = keys.map(k => [k, localStorage.getItem(k)]);
     try {
       return this._importDataUnchecked({ ...jsonData });
@@ -739,6 +751,7 @@ export const storage = {
       return val;
     };
 
+    if (Object.hasOwn(jsonData, 'financeReviews')) localStorage.setItem(FINANCE_KEY, JSON.stringify(jsonData.financeReviews));
     if (jsonData.quests) localStorage.setItem(STORAGE_KEYS.QUESTS, ensureString(jsonData.quests));
     if (jsonData.customQuests) localStorage.setItem('human-os-custom-quests', ensureString(jsonData.customQuests));
     if (jsonData.pomodoro) localStorage.setItem(STORAGE_KEYS.POMODORO, ensureString(jsonData.pomodoro));
@@ -1973,8 +1986,10 @@ export const storage = {
       if (Object.keys(historical).length) copy.legacyEvaluation = historical;
       return copy;
     };
+    const finance = new Map(readFinance().map(record => [record.id, record.rounds]));
     const scoreFields = ['score14','verdict14','score14CalculatedAt','score14Breakdown'];
     return parsed.filter(lec => lec && typeof lec === "object").map(lec => {
+      const financeRounds = isFinance(lec.subject) ? finance.get(lec.id) : null;
       const enabled = lec.scoringEnabled === true && this.isSubjectScoringEnabled(lec.subject);
       return {
         ...(enabled ? lec : archive(lec, scoreFields)),
@@ -1983,7 +1998,8 @@ export const storage = {
           ...(enabled ? rev : archive(rev, [...scoreFields, 'achievement', 'difficulty'])),
           isSkipped: Boolean(rev.isSkipped),
           skippedAt: rev.skippedAt || null,
-          markedOnly: Boolean(rev.markedOnly)
+          markedOnly: Boolean(rev.markedOnly),
+          ...financeCompletion(financeRounds?.[rev.id], rev, this._dateToStr)
         })) : []
       };
     });
@@ -2032,7 +2048,12 @@ export const storage = {
   },
 
   // Get target review date: 1일차 is same day (당일 시작), 4/7/14/30 are spaced by non-vacation days
-  getTargetDateForReview(baseDateStr, offset) {
+  getTargetDateForReview(baseDateStr, offset, subject) {
+    if (isFinance(subject)) {
+      const date = new Date(baseDateStr + 'T12:00:00');
+      date.setDate(date.getDate() + offset - 1);
+      return this._dateToStr(date);
+    }
     if (offset === 1) {
       // 1일차 복습: 공부한 당일 시작
       return this.getAdjustedTargetDate(baseDateStr);
@@ -2051,12 +2072,13 @@ export const storage = {
     // Ebbinghaus intervals: 1(당일), 4, 7, 14, 30 days (vacation days are invisible/skipped)
     const intervals = [1, 4, 7, 14, 30];
     
+    const financeId = isFinance(subject) ? crypto.randomUUID() : null;
     const reviews = intervals.map(offset => {
       // 1일차는 공부한 당일(0일 뒤), 이후 4, 7, 14, 30은 해당 일수 뒤
-      const targetDateStr = this.getTargetDateForReview(dateStr, offset);
+      const targetDateStr = this.getTargetDateForReview(dateStr, offset, subject);
 
       return {
-        id: `rev_${Date.now()}_${offset}`,
+        id: financeId ? `rev_${financeId}_${offset}` : `rev_${Date.now()}_${offset}`,
         dayOffset: offset,
         targetDate: targetDateStr,
         isCompleted: false,
@@ -2068,10 +2090,10 @@ export const storage = {
     });
 
     const newLecture = {
-      id: `lec_${Date.now()}`,
+      id: financeId ? `lec_${financeId}` : `lec_${Date.now()}`,
       dateAdded: dateStr,
       registeredAt: new Date().toISOString(),
-      scoringEnabled: this.isSubjectScoringEnabled(subject),
+      scoringEnabled: !isFinance(subject) && this.isSubjectScoringEnabled(subject),
       subject: subject || '기타',
       title: title,
       reviews: reviews
@@ -2596,7 +2618,7 @@ export const storage = {
       const firstUncompleted = uncompleted[0];
 
       // Calculate ideal vacation-aware date for first uncompleted review
-      let idealFirstDate = this.getTargetDateForReview(lec.dateAdded, firstUncompleted.dayOffset);
+      let idealFirstDate = this.getTargetDateForReview(lec.dateAdded, firstUncompleted.dayOffset, lec.subject);
       let anchorDate = idealFirstDate < todayStr ? this.getAdjustedTargetDate(todayStr) : idealFirstDate;
 
       const effFirst = firstUncompleted.dayOffset === 1 ? 0 : firstUncompleted.dayOffset;
@@ -2731,7 +2753,7 @@ export const storage = {
         if (!intervals.includes(offset)) return;
 
         // Calculate exact target date: 1일차 is 당일, 4/7/14/30 are non-vacation days from start date
-        const pureTargetDate = this.getTargetDateForReview(lec.dateAdded, offset);
+        const pureTargetDate = this.getTargetDateForReview(lec.dateAdded, offset, lec.subject);
 
         if (rev.targetDate !== pureTargetDate) {
           rev.targetDate = pureTargetDate;
@@ -3171,7 +3193,8 @@ export const storage = {
     const intervals = [1, 4, 7, 14, 30];
     const dateCounts = {};
 
-    lectures.forEach(lec => {
+    const generalLectures = lectures.filter(lec => !isFinance(lec.subject));
+    generalLectures.forEach(lec => {
       let startDateStr = todayStr;
 
       while (true) {
@@ -3208,7 +3231,7 @@ export const storage = {
 
     localStorage.setItem(STORAGE_KEYS.LECTURES, JSON.stringify(lectures));
     this._dispatchSync();
-    return lectures.length;
+    return generalLectures.length;
   },
 
   getNonVacationDayBefore(dateStr, days = 1) {

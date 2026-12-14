@@ -1,0 +1,197 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {writeFileSync} from 'node:fs';
+import {storage} from '../src/utils/storage.js';
+import {
+  advanceTimer, baseMs, changeFinanceTimer, eligibility, FINANCE_KEY, MARKS, newPattern,
+  newRound, newTimer, readFinance, remaining, setTimerAction, startFinanceFocus, updateFinance, writeFocusState, readFocus,
+} from '../src/utils/financeReview.mjs';
+
+const mem = new Map();
+globalThis.localStorage={getItem:key=>mem.get(key) ?? null,setItem:(k,v)=>mem.set(k,String(v)),removeItem:k=>mem.delete(k)};
+globalThis.window={dispatchEvent(){}};
+const focus = endTime => ({isRunning:true,endTime});
+const at = '2026-12-15';
+function fixture() {
+  mem.clear();
+  storage.addSubject('재무');
+  const lecture=storage.addLecture('재무','재무 2-3',at);
+  const a=newPattern('Ch.02','09','재평가모형');
+  const b=newPattern('Ch.06','25','전환사채');
+  updateFinance(lecture,r=>{r.patterns.push(a,b);return r;});
+  return {lecture,a,b};
+}
+
+test('only finance uses guidance calendar offsets and no subject scoring',()=>{
+  mem.clear();
+  storage.enableScoring();
+  storage.addSubject('재무'); storage.addSubject('테스트');
+  const finance=storage.addLecture('재무','재무 2-3',at);
+  const ordinary=storage.addLecture('테스트','기존 과목 예시',at);
+  assert.deepEqual(finance.reviews.map(r=>r.targetDate),['2026-12-15','2026-12-18','2026-12-21','2026-12-28','2027-01-13']);
+  assert.equal(ordinary.reviews[1].targetDate,'2026-12-19');
+  assert.equal(finance.scoringEnabled,false); assert.equal(ordinary.scoringEnabled,true);
+  assert.notEqual(storage.addLecture('재무','재무 3-1',at).id,finance.id);
+});
+
+test('D1 and D4 remain intact during D7 hold, recovery and soft deletion',()=>{
+  const {lecture,a,b}=fixture();
+  const [d1,d4,d7]=lecture.reviews;
+  updateFinance(lecture,item=>{
+    for(const review of [d1,d4,d7]){
+      const r=item.rounds[review.id]=newRound(review.dayOffset);
+      r.marks[a.id]=review===d7?['△','○']:['○','○']; r.marks[b.id]=['○','○'];
+      if(review!==d7)r.completedAt='2026-12-20T01:00:00Z';
+    }
+    return item;
+  });
+  updateFinance(lecture,item=>{
+    Object.assign(item.patterns[0],{held:true,objective:'진행 중',objectivePassed:true});
+    return item;
+  });
+  let [item]=readFinance();
+  assert.equal(eligibility(item,item.rounds[d7.id],item.patterns[0]).objective,false);
+  assert.equal(eligibility(item,item.rounds[d7.id],item.patterns[1]).objective,true);
+  updateFinance(lecture,item=>{item.patterns[0].held=false;return item;});
+  [item]=readFinance();
+  assert.equal(eligibility(item,item.rounds[d7.id],item.patterns[0]).objective,true);
+  assert.equal(item.patterns[0].objective,'진행 중');
+  updateFinance(lecture,item=>{item.patterns[0].archived=true;return item;});
+  [item]=readFinance();
+  assert.deepEqual(item.rounds[d4.id].marks[a.id],['○','○']);
+  assert.deepEqual(item.rounds[d7.id].marks[a.id],['△','○']);
+  assert.equal(storage.getLectures()[0].reviews[1].isCompleted,true);
+  storage.resetAllLectures14714FromToday();
+  assert.equal(storage.getLectures().find(x=>x.id===lecture.id).reviews[1].id,d4.id);
+});
+
+test('2차 first entry requires current and previous consecutive ○, objective done and corrections',()=>{
+  const {lecture,a}=fixture();
+  const [, ,d7,d14,d30]=lecture.reviews;
+  const previous=newRound(7);
+  previous.completedAt='2026-12-21T00:00:00Z';
+  const current=newRound(14);
+  current.marks[a.id]=['○','○'];
+  const record={rounds:{[d7.id]:previous}};
+  const pattern={...a,objective:'완료',corrections:true};
+  previous.marks[a.id]=['○','△'];
+  assert.equal(eligibility(record,current,pattern).advanced,false);
+  previous.marks[a.id]=['○','○'];
+  assert.equal(eligibility(record,current,{...pattern,corrections:false}).advanced,false);
+  assert.equal(eligibility(record,current,pattern).advanced,true);
+  const later=newRound(d30.dayOffset); later.marks[a.id]=['○','○'];
+  assert.equal(eligibility(record,later,pattern).advanced,false);
+});
+
+test('Day 7 two 30-minute linked sessions use identical epochs and never charge rest or Day 14',()=>{
+  const {lecture}=fixture();
+  const [, ,d7,d14]=lecture.reviews;
+  const start=1000, half=30*60000;
+  const timer=()=>readFinance()[0].rounds[d7.id].timer;
+  const first=startFinanceFocus(lecture,d7,half,start).state;
+  assert.equal(timer().since,first.financeSession.startedAt);
+  assert.equal(timer().until,first.endTime);
+  assert.equal(timer().left,2*half);
+  assert.deepEqual(readFocus(),first);
+  assert.equal(remaining(timer(),start+4000),2*half-4000);
+  assert.ok(startFinanceFocus(lecture,d14,half,start+1).error);
+  writeFocusState({isRunning:false},start+half);
+  assert.equal(timer().status,'manual'); assert.equal(timer().left,half);
+  assert.equal(timer().spent,half);
+  assert.equal(readFinance()[0].rounds[d14.id],undefined);
+  writeFocusState(focus(start+half+100000),start+half+5000);
+  assert.equal(timer().left,half);
+  writeFocusState({isRunning:false},start+half+10000);
+  const second=startFinanceFocus(lecture,d7,half,start+half+10000).state;
+  assert.equal(second.endTime-second.financeSession.startedAt,half);
+  assert.equal(second.endTime,timer().since+timer().left);
+  writeFocusState({isRunning:false},second.endTime+10000);
+  assert.equal(timer().status,'expired'); assert.equal(timer().left,0); assert.equal(timer().spent,2*half);
+  assert.ok(startFinanceFocus(lecture,d7,half,second.endTime+11000).error);
+});
+
+test('shorter review remainder caps the main timer and finish cannot be re-armed',()=>{
+  const {lecture}=fixture();
+  const review=lecture.reviews[4];
+  const start=1000;
+  updateFinance(lecture,record=>{
+    record.rounds[review.id]=newRound(30);
+    record.rounds[review.id].timer.left=500;
+    return record;
+  });
+  const {state}=startFinanceFocus(lecture,review,30*60000,start);
+  assert.equal(state.endTime,start+500);
+  assert.equal(readFinance()[0].rounds[review.id].timer.until,state.endTime);
+  changeFinanceTimer(lecture,review,'finish',start+250);
+  writeFocusState({isRunning:false},start+250);
+  let timer=readFinance()[0].rounds[review.id].timer;
+  assert.equal(timer.status,'finished'); assert.equal(timer.spent,250);
+  assert.equal(advanceTimer(timer,focus(5000),3000),timer);
+  assert.ok(startFinanceFocus(lecture,review,1000,3001).error);
+  changeFinanceTimer(lecture,review,'reset',3001);
+  timer=readFinance()[0].rounds[review.id].timer;
+  assert.equal(timer.left,baseMs(30)); assert.equal(timer.spent,250);
+});
+
+test('older armed backups stop without attaching themselves to another focus',()=>{
+  const idle={...newTimer(7),status:'armed'};
+  const stopped=advanceTimer(idle,focus(5000),1000);
+  assert.equal(stopped.left,baseMs(7)); assert.equal(stopped.status,'manual');
+  assert.equal(advanceTimer(stopped,focus(6000),2000),stopped);
+});
+
+test('reload keeps the timer and JSON carries progress, history, focus time and legacy fields',()=>{
+  const {lecture,a}=fixture();
+  const review=lecture.reviews[0];
+  const now=Date.now();
+  storage.addCustomPomodoroWithMinutes(at,'10:30',30,'10:00','재무','review');
+  startFinanceFocus(lecture,review,60000,now-2000);
+  assert.equal(remaining(readFinance()[0].rounds[review.id].timer, now),baseMs(1)-2000);
+  changeFinanceTimer(lecture,review,'pause',now);
+  updateFinance(lecture,r=>{
+    const round=r.rounds[review.id];
+    round.marks[a.id]=[MARKS[0],MARKS[3]];
+    round.completedAt='2026-12-15T02:00:00Z';
+    round.binder=true;
+    return r;
+  });
+  const backup=storage.getAllData();
+  const serialized=JSON.stringify(backup);
+  const legacy={...backup}; delete legacy.financeReviews;
+  assert.equal(JSON.parse(backup.lectures)[0].reviews[0].isCompleted,true);
+  assert.equal(JSON.parse(backup.pomodoro)[at].totalMinutes,30);
+  const before=mem.get(FINANCE_KEY);
+  assert.equal(storage.importData({...legacy,financeReviews:[{id:'incomplete'}]}),false);
+  assert.equal(mem.get(FINANCE_KEY),before);
+  assert.equal(storage.importData(legacy),true);
+  assert.equal(mem.get(FINANCE_KEY),before);
+  mem.clear();
+  assert.equal(storage.importData(JSON.parse(serialized)),true);
+  const restored=readFinance()[0].rounds[review.id];
+  assert.equal(restored.timer.spent,2000);
+  assert.deepEqual(restored.marks[a.id],['○','—']);
+  assert.equal(restored.binder,true);
+  if(process.env.FINANCE_FIXTURE_PATH) writeFileSync(process.env.FINANCE_FIXTURE_PATH,serialized);
+});
+test('a failed shared start leaves both timers and saved finance marks intact',()=>{
+  const {lecture,a}=fixture();
+  const review=lecture.reviews[2];
+  updateFinance(lecture,r=>{
+    const round = r.rounds[review.id] = newRound(7);
+    round.marks[a.id]=['△','○'];
+    return r;
+  });
+  const previous=mem.get(FINANCE_KEY);
+  const writes=localStorage.setItem;
+  localStorage.setItem=(key,value)=>{
+    if(key==='human_os_timer_state_v1') throw Error('Simulated storage error');
+    writes(key,value);
+  };
+  try {
+    assert.throws(()=>startFinanceFocus(lecture,review,1800000,1000), /Simulated storage error/);
+    assert.equal(readFocus(),null);
+    assert.equal(mem.get(FINANCE_KEY),previous);
+  } finally {
+    localStorage.setItem=writes;
+  }
+});

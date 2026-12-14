@@ -1,6 +1,4 @@
 // Automated Verification Script for Anti-Escape System
-const fs = require('fs');
-const path = require('path');
 
 // Mock localStorage and window
 const store = {};
@@ -18,21 +16,12 @@ global.window = {
 };
 global.CustomEvent = function(name, detail) { this.name = name; this.detail = detail; };
 
-// Load storage.js
-const storageCode = fs.readFileSync(path.resolve(__dirname, '../src/utils/storage.js'), 'utf8');
-
-// Replace ES module exports with CommonJS export for Node testing
-let cjsCode = storageCode
-  .replace("import { inferBedDateType } from './time-model.mjs';", "const { inferBedDateType } = require('../src/utils/time-model.mjs');")
-  .replace(/export\s+const\s+(\w+)\s*=/g, 'const $1 =')
-  .replace(/export\s+function\s+(\w+)/g, 'function $1');
-
-cjsCode += '\nmodule.exports = { storage, STORAGE_KEYS, calculateSleepDuration };';
-
-const m = { exports: {} };
-const fn = new Function('module', 'exports', 'require', cjsCode);
-fn(m, m.exports, require);
-const { storage, STORAGE_KEYS } = m.exports;
+const { storage } = require('../src/utils/storage.js');
+const STORAGE_KEYS = {
+  LECTURES: 'human_os_lectures_v1',
+  VACATIONS: 'human_os_vacations_v1',
+  SUPPLEMENTARY_SLOTS: 'human_os_supplementary_slots_v1'
+};
 
 let passed = 0;
 let failed = 0;

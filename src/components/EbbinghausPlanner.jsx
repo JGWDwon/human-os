@@ -1,3 +1,4 @@
+import { isFinance } from '../utils/financeReview.mjs';
 import { useState, useEffect, useMemo } from 'react';
 import { BookOpen, Plus, Check, ChevronLeft, ChevronRight, Trash2, Calendar, BrainCircuit, RotateCcw, Palmtree, ArrowRight, Wand2, Settings, CheckCircle2, ChevronDown, ChevronUp, ArrowLeft, X, Sparkles, Flame, Layers, Edit2 } from 'lucide-react';
 import { storage, getSubjectColor, EBBINGHAUS_14_SCORES } from '../utils/storage';
@@ -93,8 +94,9 @@ const getReviewActionGuide = (subject, dayOffset) => {
   return null;
 };
 
-export default function EbbinghausPlanner({ onClose }) {
+export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry }) {
   const [currentWeekStart, setCurrentWeekStart] = useState(() => {
+    if (weeklyEntry?.weekStart) return new Date(weeklyEntry.weekStart);
     const now = new Date();
     const dayOfWeek = now.getDay(); // 0=Sun, 1=Mon, ..., 6=Sat
     const sunday = new Date(now);
@@ -130,6 +132,7 @@ export default function EbbinghausPlanner({ onClose }) {
   const [scoringAt,setScoringAt]=useState(()=>storage.getScoringEnabledAt());
 
   // 복습 카드 클릭 시 상/중/하 성취도 선택 알림박스 모달 상태
+
   const [achievementModalTarget, setAchievementModalTarget] = useState(null);
 
   // 2원칙(4·7·14·30일차) X(스킵) 확인 모달 상태
@@ -137,8 +140,20 @@ export default function EbbinghausPlanner({ onClose }) {
   const [skipMarkedOnly, setSkipMarkedOnly] = useState(false);
 
   // 복습 플래너 보기 방식 (과목별 모아보기 vs 일차별 순) 및 과목 필터링
-  const [reviewViewMode, setReviewViewMode] = useState('subject'); // 'subject' (과목별 모아보기) | 'cycle' (일차별 순)
-  const [subjectFilter, setSubjectFilter] = useState('all'); // 'all' | 과목명
+  const [reviewViewMode, setReviewViewMode] = useState(weeklyEntry?.viewMode || 'subject'); // 'subject' (과목별 모아보기) | 'cycle' (일차별 순)
+  const [subjectFilter, setSubjectFilter] = useState(weeklyEntry?.subject || 'all');
+  const [weeklyHeading, setWeeklyHeading] = useState(null);
+  useEffect(() => {
+    if (!weeklyEntry || !weeklyHeading) return;
+    weeklyHeading.focus({preventScroll:true});
+    weeklyHeading.scrollIntoView({block:'start'});
+  }, [weeklyEntry,weeklyHeading]);
+
+  const openFinance = (lectureId,reviewId) => onOpenFinance(lectureId,reviewId,{
+    weekStart: currentWeekStart.getTime(),
+    subject: subjectFilter,
+    viewMode: reviewViewMode,
+  });
 
   // 강의 트랙 관리 필터 & 정렬 & 인라인 수정 상태
   const [trackSubjectFilter, setTrackSubjectFilter] = useState('all');
@@ -148,7 +163,8 @@ export default function EbbinghausPlanner({ onClose }) {
   const [editTrackTitle, setEditTrackTitle] = useState('');
 
   const refreshData = () => {
-    setLectures(storage.getLectures());
+    setLectures(storage.getLectures().map(item => isFinance(item.subject)
+      ? {...item, scoringEnabled:false, score14:undefined, verdict14:undefined} : item));
     setVacations(storage.getVacations());
   };
 
@@ -197,6 +213,7 @@ export default function EbbinghausPlanner({ onClose }) {
   };
 
   const handleToggleReview = (lectureId, reviewId, isCompleted, achievement = 'mid', markedOnly = false) => {
+    if (isFinance(lectures.find(item => item.id === lectureId)?.subject)) { openFinance(lectureId, reviewId); return; }
     if (isCompleted) {
       storage.undoReview(lectureId, reviewId);
       window.dispatchEvent(new CustomEvent('xp-updated'));
@@ -778,8 +795,8 @@ export default function EbbinghausPlanner({ onClose }) {
                       >
                         <div 
                           style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem', minWidth: 0, width: '100%', cursor: 'pointer' }}
-                          onClick={() => rev.scoringEnabled ? setAchievementModalTarget(rev) : (rev.isSkipped ? handleUnskipReview(null, rev.lectureId, rev.id) : handleToggleReview(rev.lectureId, rev.id, rev.isCompleted))}
-                          title={rev.scoringEnabled ? "복습 성취도 평가 및 완료" : "복습 완료 또는 완료 취소"}
+                          onClick={() => isFinance(rev.subject) ? openFinance(rev.lectureId, rev.id) : rev.scoringEnabled ? setAchievementModalTarget(rev) : (rev.isSkipped ? handleUnskipReview(null, rev.lectureId, rev.id) : handleToggleReview(rev.lectureId, rev.id, rev.isCompleted))}
+                          title={isFinance(rev.subject) ? "재무 복습 열기" : rev.scoringEnabled ? "복습 성취도 평가 및 완료" : "복습 완료 또는 완료 취소"}
                         >
                           <div 
                             style={{
@@ -1136,7 +1153,7 @@ export default function EbbinghausPlanner({ onClose }) {
                                   하
                                 </button>
                               </div>
-                              ) : <button type="button" className="btn btn-secondary" onClick={() => handleToggleReview(rev.lectureId, rev.id, false)}>완료</button>}
+                              ) : <button type="button" className="btn btn-secondary" onClick={() => handleToggleReview(rev.lectureId, rev.id, false)}>{isFinance(rev.subject) ? '재무 복습 열기' : '완료'}</button>}
 
                               {/* 2원칙(4·7·14·30일차) 전용 X(스킵) 버튼 - 1일차(dayOffset === 1)에는 미표시 */}
                               {!isPrinciple1 && (
@@ -1282,10 +1299,10 @@ export default function EbbinghausPlanner({ onClose }) {
         </div>
       )}
 
-      <details open className="hos-disclosure hos-week-disclosure"><summary>주간 복습 일정 · 전체 보기</summary><section className="hos-review-schedule"><div className="hos-section-title"><h2>주간 일정</h2><span>날짜별 복습</span></div>
+      <details open className="hos-disclosure hos-week-disclosure" style={weeklyEntry ? {order:-1} : undefined}><summary>주간 복습 일정 · 전체 보기</summary><section className="hos-review-schedule"><div className="hos-section-title"><h2 ref={setWeeklyHeading} tabIndex={-1} className="hos-week-heading">주간 일정</h2><span>날짜별 복습</span></div>
       {/* Weekly Navigation */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', background: "var(--hos-subtle)", padding: '0.4rem 0.75rem', borderRadius: '8px' }}>
-        <button onClick={handlePrevWeek} className="btn btn-secondary" style={{ padding: '0.35rem' }}>
+        <button aria-label="이전 주" onClick={handlePrevWeek} className="btn btn-secondary" style={{ padding: '0.35rem' }}>
           <ChevronLeft size={18} />
         </button>
         <div style={{ fontSize: '0.95rem', fontWeight: 'bold', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
@@ -1297,7 +1314,7 @@ export default function EbbinghausPlanner({ onClose }) {
             return ` ${end.getMonth() + 1}월 ${end.getDate()}일`;
           })()}
         </div>
-        <button onClick={handleNextWeek} className="btn btn-secondary" style={{ padding: '0.35rem' }}>
+        <button aria-label="다음 주" onClick={handleNextWeek} className="btn btn-secondary" style={{ padding: '0.35rem' }}>
           <ChevronRight size={18} />
         </button>
       </div>
@@ -1399,6 +1416,7 @@ export default function EbbinghausPlanner({ onClose }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
               <button
                 type="button"
+                aria-pressed={subjectFilter === 'all'}
                 onClick={() => setSubjectFilter('all')}
                 style={{
                   fontSize: "0.78rem",
@@ -1420,6 +1438,7 @@ export default function EbbinghausPlanner({ onClose }) {
                   <button
                     key={s}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => setSubjectFilter(isSelected ? 'all' : s)}
                     style={{
                       fontSize: "0.78rem",
@@ -1540,8 +1559,8 @@ export default function EbbinghausPlanner({ onClose }) {
                           transition: 'all 0.2s ease',
                           opacity: (day.dateStr < todayStr && !rev.isCompleted && !rev.isSkipped) || rev.isSkipped ? 0.72 : 1
                         }}
-                        onClick={() => rev.scoringEnabled ? setAchievementModalTarget(rev) : (rev.isSkipped ? handleUnskipReview(null, rev.lectureId, rev.id) : handleToggleReview(rev.lectureId, rev.id, rev.isCompleted))}
-                        title={rev.scoringEnabled ? "복습 성취도 평가 및 완료" : "복습 완료 또는 완료 취소"}
+                        onClick={() => isFinance(rev.subject) ? openFinance(rev.lectureId, rev.id) : rev.scoringEnabled ? setAchievementModalTarget(rev) : (rev.isSkipped ? handleUnskipReview(null, rev.lectureId, rev.id) : handleToggleReview(rev.lectureId, rev.id, rev.isCompleted))}
+                        title={isFinance(rev.subject) ? "재무 복습 열기" : rev.scoringEnabled ? "복습 성취도 평가 및 완료" : "복습 완료 또는 완료 취소"}
                       >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.15rem' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '3px', flexWrap: 'wrap' }}>

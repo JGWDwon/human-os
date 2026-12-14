@@ -1,0 +1,183 @@
+export const FINANCE_DAYS = [1, 4, 7, 14, 30];
+export const MARKS = ['○', '△', '×', '—'];
+export const PROGRESS = ['미진입', '진행 중', '완료'];
+export const FINANCE_KEY = 'human_os_finance_reviews_v1';
+export const FOCUS_KEY = 'human_os_timer_state_v1';
+export const FINANCE_EVENT = 'finance-reviews-updated';
+const minutes = {1: 90, 4: 90, 7: 60, 14: 45, 30: 30};
+export const isFinance = subject => subject === '재무';
+export const baseMs = day => minutes[day] * 60000;
+export const newTimer = day => ({status:'idle', left:baseMs(day), spent:0, since:null, until:null});
+const newProgress = () => ({objective:'미진입', advanced:'미진입'});
+export const newFinance = lecture => ({id:lecture.id, title:lecture.title, patterns:[], rounds:{}, progress:newProgress()});
+export const newPattern = (chapter, number, name) => ({
+  id:crypto.randomUUID(), chapter, number, name, archived:false,
+  held:false, objectivePassed:false, advancedPassed:false, corrections:false, ...newProgress()
+});
+export const newRound = day => ({day, marks:{}, binder:false, completedAt:null, timer:newTimer(day)});
+export const blankMarks = () => [null, null];
+const clean = values => values?.length === 2 && values.every(mark => mark === '○');
+
+// A mark records the outcome of that attempt. A hold records current mastery.
+export function eligibility(record, round, pattern) {
+  const current = round.marks[pattern.id];
+  const previousDay = FINANCE_DAYS[FINANCE_DAYS.indexOf(round.day) - 1];
+  const previous = Object.values(record.rounds)
+    .filter(item => item.day === previousDay && item.completedAt)
+    .sort((a,b) => b.completedAt.localeCompare(a.completedAt))[0];
+  const currentVerified = current?.length === 2 && current.every(mark => mark === '○' || mark === '△');
+  const objective = round.day >= 4 && (pattern.objectivePassed || currentVerified);
+  const advanced = round.day >= 14 && (
+    pattern.advancedPassed || (clean(current) && clean(previous?.marks[pattern.id]) &&
+      pattern.objective === '완료' && pattern.corrections)
+  );
+  return {objective: !pattern.held && objective, advanced: !pattern.held && advanced};
+}
+
+export function readFinance() {
+  try {
+    const records = JSON.parse(localStorage.getItem(FINANCE_KEY) || '[]');
+    return Array.isArray(records) ? records : [];
+  } catch { return []; }
+}
+export function writeFinance(records) {
+  if (records.length) localStorage.setItem(FINANCE_KEY, JSON.stringify(records));
+  else localStorage.removeItem(FINANCE_KEY);
+  window.dispatchEvent(new Event(FINANCE_EVENT));
+}
+export function updateFinance(lecture, change) {
+  const records = readFinance();
+  const index = records.findIndex(item => item.id === lecture.id);
+  const next = change(index < 0 ? newFinance(lecture) : records[index]);
+  if (index < 0) records.push(next);
+  else records[index] = next;
+  writeFinance(records);
+  return next;
+}
+export function readFocus() {
+  try { return JSON.parse(localStorage.getItem(FOCUS_KEY) || 'null'); }
+  catch { return null; }
+}
+export const focusEnd = (focus, now) =>
+  focus?.isRunning && focus.mode !== 'break' && focus.endTime > now ? focus.endTime : null;
+
+export const isLinkedFocus = (focus, lectureId, reviewId) =>
+  focus?.financeSession?.lectureId === lectureId && focus.financeSession.reviewId === reviewId;
+
+export function advanceTimer(timer, focus, now) {
+  if (timer.status !== 'armed') return timer;
+  const {left, spent, since, until} = timer;
+  if (since !== null && focusEnd(focus,now) === until && now - since < left) return timer;
+  const elapsed = since === null ? 0 : Math.max(0, Math.min(left, Math.min(now,until) - since));
+  return {status:left > elapsed ? 'manual' : 'expired', left:left-elapsed,
+    spent:spent+elapsed, since:null, until:null};
+}
+
+export function remaining(timer, now) {
+  return Math.max(0, timer.left - (timer.since === null ? 0 : Math.max(0, Math.min(now, timer.until) - timer.since)));
+}
+
+export function setTimerAction(timer, action, day, focus, now) {
+  const next = advanceTimer(timer, focus, now);
+  const left = remaining(next, now);
+  const stopped = {...next, left, spent:next.spent + next.left - left, since:null, until:null};
+  if (action === 'reset') return {...newTimer(day), spent:stopped.spent};
+  if (action === 'finish') return {...stopped, status:next.status === 'expired' ? 'expired' : 'finished'};
+  if (action === 'pause' && next.status !== 'expired' && next.status !== 'finished') return {...stopped, status:'manual'};
+  return next;
+}
+
+export function reconcileFinanceTimers(focus = readFocus(), now = Date.now()) {
+  const records = readFinance();
+  let changed = false;
+  for (const record of records) {
+    for (const [reviewId, round] of Object.entries(record.rounds)) {
+      const matching = !focus?.financeSession || isLinkedFocus(focus, record.id, reviewId);
+      const timer = advanceTimer(round.timer, matching ? focus : null, now);
+      if (timer !== round.timer) { round.timer = timer; changed = true; }
+    }
+  }
+  if (changed) writeFinance(records);
+}
+
+export function writeFocusState(state, now = Date.now()) {
+  localStorage.setItem(FOCUS_KEY, JSON.stringify(state));
+  try { reconcileFinanceTimers(state, now); } catch (error) { console.error('Finance timer sync failed', error); }
+  window.dispatchEvent(new Event(FINANCE_EVENT));
+}
+
+export function startFinanceFocus(lecture, review, focusDurationMs, now = Date.now()) {
+  const previous = readFocus();
+  if (focusEnd(previous,now)) return {error:'진행 중인 뽀모도로를 먼저 종료해 주세요.'};
+  const records = readFinance();
+  let record = records.find(item => item.id === lecture.id);
+  if (!record) { record = newFinance(lecture); records.push(record); }
+  const round = record.rounds[review.id] ??= newRound(review.dayOffset);
+  if (round.completedAt || review.isCompleted) return {error:'이미 완료한 복습입니다.'};
+  for (const item of records) for (const saved of Object.values(item.rounds)) {
+    saved.timer = advanceTimer(saved.timer, null, now);
+  }
+  const durationMs = Math.min(round.timer.left,focusDurationMs);
+  if (!Number.isFinite(durationMs) || durationMs <= 0 || ['finished','expired'].includes(round.timer.status)) {
+    return {error:'종료된 타이머는 초기화해야 다시 시작할 수 있습니다.'};
+  }
+  const duration = Math.ceil(durationMs / 1000);
+  const endTime = now + durationMs;
+  const state = {isRunning:true, isPaused:false, endTime, duration, timeLeft:duration,
+    currentSubject:lecture.subject, currentActivityType:'review', isCircuitBreaker:false,
+    financeSession:{lectureId:lecture.id, reviewId:review.id, startedAt:now}};
+  round.timer = {...round.timer, status:'armed', since:now, until:endTime};
+  const previousFinance = localStorage.getItem(FINANCE_KEY);
+  localStorage.setItem(FINANCE_KEY,JSON.stringify(records));
+  try {
+    localStorage.setItem(FOCUS_KEY,JSON.stringify(state));
+  } catch (error) {
+    if (previousFinance === null) localStorage.removeItem(FINANCE_KEY);
+    else localStorage.setItem(FINANCE_KEY,previousFinance);
+    throw error;
+  }
+  window.dispatchEvent(new Event(FINANCE_EVENT));
+  return {state};
+}
+
+export function changeFinanceTimer(lecture, review, action, now = Date.now()) {
+  updateFinance(lecture,item => {
+    const round = item.rounds[review.id] ??= newRound(review.dayOffset);
+    if (!round.completedAt) round.timer = setTimerAction(round.timer,action,round.day,readFocus(),now);
+    return item;
+  });
+}
+
+const object = value => value && typeof value === 'object' && !Array.isArray(value);
+const text = value => typeof value === 'string';
+const time = value => Number.isFinite(value) && value >= 0;
+const date = value => value === null || (text(value) && Number.isFinite(Date.parse(value)));
+const flag = value => typeof value === 'boolean';
+const validProgress = value => PROGRESS.includes(value.objective) && PROGRESS.includes(value.advanced);
+export function validFinanceBackup(records) {
+  return Array.isArray(records) && new Set(records.map(r => r?.id)).size === records.length &&
+    records.every(record => object(record) && text(record.id) && text(record.title) &&
+      object(record.progress) && validProgress(record.progress) && Array.isArray(record.patterns) &&
+      new Set(record.patterns.map(p => p?.id)).size === record.patterns.length &&
+      record.patterns.every(p => object(p) && ['id','chapter','number','name'].every(k => text(p[k])) &&
+        ['archived','held','objectivePassed','advancedPassed','corrections'].every(k => flag(p[k])) && validProgress(p)) &&
+      object(record.rounds) && Object.values(record.rounds).every(round => object(round) &&
+        FINANCE_DAYS.includes(round.day) && flag(round.binder) && date(round.completedAt) &&
+        object(round.marks) && Object.entries(round.marks).every(([id, marks]) => record.patterns.some(p => p.id === id) &&
+          Array.isArray(marks) && marks.length === 2 && marks.every(m => m === null || MARKS.includes(m))) &&
+        object(round.timer) && ['idle','armed','manual','finished','expired'].includes(round.timer.status) &&
+        time(round.timer.left) && time(round.timer.spent) && [round.timer.since,round.timer.until].every(t => t === null || time(t))
+      ));
+}
+
+export function financeBackup() {
+  const now = Date.now();
+  const focus = readFocus();
+  return readFinance().map(record => {
+    for (const round of Object.values(record.rounds)) {
+      const timer = advanceTimer(round.timer, focus, now);
+      round.timer = timer.status === 'armed' ? setTimerAction(timer,'pause',round.day,focus,now) : timer;
+    }
+    return record;
+  });
+}

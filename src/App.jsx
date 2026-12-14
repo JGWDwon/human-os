@@ -2,9 +2,11 @@ import { Sun, Moon } from 'lucide-react';
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Settings, BarChart2, Zap, Trophy, Download, Upload, X, Sparkles, BookOpen, Target, RotateCw, Bookmark } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { demoTarget } from './utils/financeDemo';
 import PomodoroTracker from './components/PomodoroTracker';
 import ForestPixelMap from './components/ForestPixelMap';
 import InsightsDashboard from './components/InsightsDashboard';
+import FinanceReview from './components/FinanceReview';
 import EbbinghausPlanner from './components/EbbinghausPlanner';
 import DDayModal from './components/DDayModal';
 import SubjectModal from './components/SubjectModal';
@@ -20,7 +22,33 @@ const relayEnabled = import.meta.env.VITE_HUMANOS_RELAY_ENABLED === '1';
 function App() {
   const [theme, setTheme] = useState(() => { try { return localStorage.getItem('humanos_ui_theme_v12') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } });
   useEffect(() => { document.documentElement.dataset.hosTheme = theme; try { localStorage.setItem('humanos_ui_theme_v12', theme); } catch {} }, [theme]);
-  const [activeView, setActiveView] = useState('main'); // 'main' | 'ebbinghaus' | 'insights' | 'settings'
+  const [activeView, setActiveView] = useState(() => demoTarget() ? 'finance-review' : 'main'); // 'main' | 'ebbinghaus' | 'insights' | 'settings'
+  const [financeTarget,setFinanceTarget] = useState(demoTarget);
+  const financeControls = useRef(null);
+  const [reviewEntry,setReviewEntry] = useState(null);
+  const showWeeklyFinance = () => {
+    setReviewEntry({subject:'재무'});
+    setActiveView('ebbinghaus');
+  };
+  const showReviewPlanner = () => {
+    setReviewEntry(null);
+    setActiveView('ebbinghaus');
+    window.scrollTo(0,0);
+  };
+  const returnToWeeklyReview = () => {
+    setReviewEntry(previous => previous || {subject:'재무'});
+    setActiveView('ebbinghaus');
+  };
+  const openFinanceReview = (lectureId,reviewId,entry) => {
+    setReviewEntry(entry);
+    setFinanceTarget({lectureId,reviewId});
+    setActiveView('finance-review');
+    window.scrollTo(0,0);
+  };
+  const financeLecture = activeView === 'finance-review'
+    ? storage.getLectures().find(item => item.id === financeTarget?.lectureId)
+    : null;
+
   const [goalHost, setGoalHost] = useState(null);
   const [dailyHost, setDailyHost] = useState(null);
   const [coachJump, setCoachJump] = useState(0);
@@ -197,7 +225,7 @@ function App() {
           <button className="hos6-brand" onClick={() => setActiveView('main')}><span className="hos6-brand-mark">H</span><span>human.os<small>나의 학습 공간</small></span></button>
           <nav className="hos6-nav">
             <button aria-label="나의 공부방" title="나의 공부방" aria-current={activeView === 'main' ? 'page' : undefined} onClick={() => setActiveView('main')}><Target size={20}/><span>나의 공부방</span></button>
-            <button aria-label="에빙하우스 복습" title="에빙하우스 복습" aria-current={activeView === 'ebbinghaus' ? 'page' : undefined} onClick={() => setActiveView('ebbinghaus')}><BookOpen size={20}/><span>에빙하우스 복습</span></button>
+            <button aria-label="에빙하우스 복습" title="에빙하우스 복습" aria-current={['ebbinghaus','finance-review'].includes(activeView) ? 'page' : undefined} onClick={showReviewPlanner}><BookOpen size={20}/><span>에빙하우스 복습</span></button>
             <button aria-label="보충 슬롯" title="보충 슬롯" onClick={() => setShowSupplementaryModal(true)}><Bookmark size={20}/><span>보충 슬롯</span>{pendingSlotsCount > 0 && <strong className="hos6-count">{pendingSlotsCount}</strong>}</button>
             <button aria-label="성장 리포트" title="성장 리포트" aria-current={activeView === 'insights' ? 'page' : undefined} onClick={() => setActiveView('insights')}><BarChart2 size={20}/><span>성장 리포트</span></button>
             {relayEnabled && <button aria-label="AI 코칭 · PC 연결" title="AI 코칭 · PC 연결" aria-current={activeView === 'coach' ? 'page' : undefined} onClick={() => {setActiveView('coach'); setCoachJump(v => v + 1);}}><Sparkles size={20}/><span>AI 코칭 · PC 연결</span></button>}
@@ -206,7 +234,7 @@ function App() {
           <div className="hos6-sidebar-foot">개인 학습 공간<br/>학습기록용 · HUMAN-OS</div>
         </aside>
         <header className="hos6-header" data-home={activeView === 'main' ? 'yes' : 'no'}>
-          <div className="hos6-header-top"><div><p className="hos6-eyebrow">MY LEARNING SPACE</p><h1>{({main:'나의 공부방',ebbinghaus:'에빙하우스 복습',insights:'성장 리포트',settings:'환경 설정',coach:'AI 코칭 · PC 연결'})[activeView]}</h1><p className="hos6-date">{todayFormatted}</p></div>{activeView === 'main' && <div className="hos-goal-host" ref={setGoalHost} />}<div className="hos-toolbar"><button type="button" className="hos-theme" onClick={() => setTheme(v => v === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? '일반 모드로 전환' : '다크 모드로 전환'}>{theme === 'dark' ? <Sun size={19}/> : <Moon size={19}/>}<span>{theme === 'dark' ? '일반 모드' : '다크 모드'}</span></button><button onClick={handleApplyUpdate} className="btn btn-secondary hos6-refresh"><RotateCw size={18}/>{updateAvailable ? '업데이트 준비' : '새로고침'}</button></div></div>
+          <div className="hos6-header-top"><div><p className="hos6-eyebrow">MY LEARNING SPACE</p><h1>{({main:'나의 공부방',ebbinghaus:'에빙하우스 복습','finance-review':'재무 복습',insights:'성장 리포트',settings:'환경 설정',coach:'AI 코칭 · PC 연결'})[activeView]}</h1><p className="hos6-date">{todayFormatted}</p></div>{activeView === 'main' && <div className="hos-goal-host" ref={setGoalHost} />}<div className="hos-toolbar"><button type="button" className="hos-theme" onClick={() => setTheme(v => v === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? '일반 모드로 전환' : '다크 모드로 전환'}>{theme === 'dark' ? <Sun size={19}/> : <Moon size={19}/>}<span>{theme === 'dark' ? '일반 모드' : '다크 모드'}</span></button><button onClick={handleApplyUpdate} className="btn btn-secondary hos6-refresh"><RotateCw size={18}/>{updateAvailable ? '업데이트 준비' : '새로고침'}</button></div></div>
           <div className="hos-status-row">
 
             <button type="button" className="hos-exam-card" onClick={() => setShowDDayModal(true)}><Target size={22}/>{dDays.map((d,idx)=><div key={d.id || idx}><span className="hos-label">{d.label}</span><strong>{calcDDay(d.targetDate) || '-'}</strong></div>)}</button>
@@ -218,7 +246,13 @@ function App() {
         {activeView === 'insights' ? (
           <InsightsDashboard onClose={() => setActiveView('main')} />
         ) : activeView === 'ebbinghaus' ? (
-          <EbbinghausPlanner onClose={() => setActiveView('main')} />
+          <EbbinghausPlanner key={reviewEntry ? 'weekly' : 'planner'} onClose={() => setActiveView('main')} onOpenFinance={openFinanceReview} weeklyEntry={reviewEntry} />
+        ) : activeView === 'finance-review' ? (
+          financeLecture ? <FinanceReview key={financeTarget.lectureId + ':' + financeTarget.reviewId}
+            lecture={financeLecture} initialReviewId={financeTarget.reviewId} onClose={returnToWeeklyReview}
+            onStart={(lecture,review) => financeControls.current?.start(lecture,review)}
+            onStop={(lectureId,reviewId,now) => financeControls.current?.stop(lectureId,reviewId,now)} />
+          : <EbbinghausPlanner key={reviewEntry ? 'weekly' : 'planner'} onClose={() => setActiveView('main')} onOpenFinance={openFinanceReview} weeklyEntry={reviewEntry} />
         ) : activeView === 'settings' ? (
           <div className="glass-panel animate-fade-in hos-settings" style={{ marginBottom: '1rem', background: "var(--hos-subtle)", border: '1px solid var(--accent-secondary)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
@@ -367,17 +401,20 @@ function App() {
               </div>
             </div>
           </div>
-        ) : (
-          /* ========================================================================= */
+        ) : null}
+
+        { /* ========================================================================= */
           /* MAIN VIEW: 1:1 SIDE-BY-SIDE (타이머 & 캘린더 한눈에 보기) */
           /* ========================================================================= */
           <>
-            <div hidden={activeView === 'coach'}><div className="hos6-home-grid">
+            <div hidden={activeView !== 'main'}><div className="hos6-home-grid">
               {/* Left Column: Pomodoro Timer */}
               <div className="hos-focus-column">
                 <PomodoroTracker 
                   selectedDate={selectedDate}
                   goalHost={goalHost}
+                  financeControls={financeControls}
+                  onChooseFinance={showWeeklyFinance}
                   onUpdate={triggerRefresh} 
                   onOpenSupplementary={() => setShowSupplementaryModal(true)} 
                 />
@@ -394,7 +431,7 @@ function App() {
             </div></div>
             {relayEnabled && <div hidden={activeView !== 'coach'}><section className="hos6-coach" aria-label="AI 코칭 및 PC 연결"><Suspense fallback={<p>PC 연결 준비 중…</p>}><RelayPanel openRequest={coachJump} /></Suspense></section></div>}
           </>
-        )}
+        }
 
         {/* Global D-Day, Subject, & Supplementary Modals */}
         <DDayModal isOpen={showDDayModal} onClose={() => setShowDDayModal(false)} />
