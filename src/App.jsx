@@ -251,6 +251,7 @@ function App() {
           financeLecture ? <FinanceReview key={financeTarget.lectureId + ':' + financeTarget.reviewId}
             lecture={financeLecture} initialReviewId={financeTarget.reviewId} onClose={returnToWeeklyReview}
             onStart={(lecture,review) => financeControls.current?.start(lecture,review)}
+            onReset={(...args) => financeControls.current?.reset(...args)}
             onStop={(lectureId,reviewId,now) => financeControls.current?.stop(lectureId,reviewId,now)} />
           : <EbbinghausPlanner key={reviewEntry ? 'weekly' : 'planner'} onClose={() => setActiveView('main')} onOpenFinance={openFinanceReview} weeklyEntry={reviewEntry} />
         ) : activeView === 'settings' ? (
@@ -365,6 +366,10 @@ function App() {
                       if (rawData) {
                         const data = JSON.parse(rawData);
                         if (data[selectedDate]) {
+                          data[selectedDate].timestamps?.slice().reverse().forEach((ts,index) => {
+                            const i = data[selectedDate].timestamps.length - 1 - index;
+                            if (ts?.financeSession) storage.deletePomodoroTimestamp(selectedDate,i);
+                          });
                           delete data[selectedDate];
                           localStorage.setItem('human_os_pomodoro_v1', JSON.stringify(data));
                           window.dispatchEvent(new CustomEvent('cloud-sync-needed'));

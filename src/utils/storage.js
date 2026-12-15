@@ -1,4 +1,4 @@
-import { FINANCE_KEY, financeBackup, isFinance, readFinance, validFinanceBackup } from './financeReview.mjs';
+import { undoFinanceFocus, FINANCE_KEY, financeBackup, isFinance, readFinance, validFinanceBackup } from './financeReview.mjs';
 import { inferBedDateType } from './time-model.mjs';
 function financeCompletion(round, review, localDate) {
   if (!round?.completedAt) return {};
@@ -414,6 +414,7 @@ export const storage = {
     if (!data[dateStr] || !data[dateStr].timestamps || data[dateStr].timestamps.length <= timestampIndex) return false;
     
     const target = data[dateStr].timestamps[timestampIndex];
+    if (target?.financeSession) return this.deletePomodoroTimestamp(dateStr, timestampIndex);
     const minutes = typeof target === 'string' ? 25 : (target.minutes || 25);
     let countToRemove = 0;
     if (minutes >= 15) {
@@ -433,7 +434,7 @@ export const storage = {
     return data[dateStr];
   },
 
-  addCustomPomodoro(dateStr, timeStr, minutes = 25, startTimeStr = null, subject = null, activityType = 'review', endReason = null) {
+  addCustomPomodoro(dateStr, timeStr, minutes = 25, startTimeStr = null, subject = null, activityType = 'review', endReason = null, financeSession = null) {
     const rawData = localStorage.getItem(STORAGE_KEYS.POMODORO);
     const data = safeParse(rawData, {});
     
@@ -450,6 +451,7 @@ export const storage = {
     const isDuplicate = data[dateStr].timestamps.some(ts => {
       const tsTime = typeof ts === 'string' ? ts : (ts.time || '');
       const tsMins = typeof ts === 'object' && ts.minutes ? ts.minutes : 25;
+      if (financeSession?.sessionId || ts?.financeSession?.sessionId) return !!financeSession?.sessionId && ts?.financeSession?.sessionId === financeSession.sessionId;
       return tsTime === fullTimeStr && tsMins === minutes;
     });
 
@@ -480,6 +482,7 @@ export const storage = {
     data[dateStr].count += countToAdd;
     data[dateStr].totalMinutes += minutes;
     data[dateStr].timestamps.push({
+      ...(financeSession?.cycle ? {financeSession} : {}),
       time: fullTimeStr,
       minutes: minutes,
       startTime: calculatedStart,
@@ -504,8 +507,8 @@ export const storage = {
     return data[dateStr];
   },
 
-  addCustomPomodoroWithMinutes(dateStr, timeStr, minutes, startTimeStr = null, subject = null, activityType = 'review', endReason = null) {
-    return this.addCustomPomodoro(dateStr, timeStr, minutes, startTimeStr, subject, activityType, endReason);
+  addCustomPomodoroWithMinutes(dateStr, timeStr, minutes, startTimeStr = null, subject = null, activityType = 'review', endReason = null, financeSession = null) {
+    return this.addCustomPomodoro(dateStr, timeStr, minutes, startTimeStr, subject, activityType, endReason, financeSession);
   },
 
   getActivityStats(dateStr) {
@@ -530,6 +533,26 @@ export const storage = {
     };
   },
 
+  financeCycleEntries(lectureId, reviewId, cycle) {
+    if (!cycle) return [];
+    const entries = [];
+    const data = safeParse(localStorage.getItem(STORAGE_KEYS.POMODORO), {});
+    for (const [date, day] of Object.entries(data)) {
+      for (let i = (day.timestamps?.length || 0) - 1; i >= 0; i--) {
+        const link = day.timestamps[i]?.financeSession;
+        if (link?.cycle === cycle && link.lectureId === lectureId && link.reviewId === reviewId)
+          entries.push({date,index:i});
+      }
+    }
+    return entries;
+  },
+
+  deleteFinanceCycle(lectureId, reviewId, cycle) {
+    // Descending indices keep earlier timestamps valid after each splice.
+    for (const {date,index} of this.financeCycleEntries(lectureId,reviewId,cycle))
+      this.deletePomodoroTimestamp(date,index);
+  },
+
   deletePomodoroTimestamp(dateStr, index) {
     const rawData = localStorage.getItem(STORAGE_KEYS.POMODORO);
     const data = safeParse(rawData, {});
@@ -551,6 +574,7 @@ export const storage = {
 
     localStorage.setItem(STORAGE_KEYS.POMODORO, JSON.stringify(data));
 
+    undoFinanceFocus(removedItem.financeSession);
     // Revert XP
     this.addXP(-minutesToRemove);
 
@@ -561,7 +585,10 @@ export const storage = {
       const timeStr = typeof removedItem === 'string' ? removedItem : (removedItem.time || '');
       const timeOnly = timeStr.includes('T') ? timeStr.split('T')[1].substring(0, 5) : timeStr.substring(0, 5);
       
-      const sIdx = studySessions[dateStr].findIndex(s => s.startTime === timeOnly || s.endTime === timeOnly);
+      const id = removedItem.financeSession?.sessionId;
+      const sIdx = studySessions[dateStr].findIndex(s => id
+        ? s.financeSessionId === id
+        : !s.financeSessionId && (s.startTime === timeOnly || s.endTime === timeOnly));
       if (sIdx !== -1) {
         studySessions[dateStr].splice(sIdx, 1);
         localStorage.setItem(STORAGE_KEYS.STUDY_SESSIONS, JSON.stringify(studySessions));

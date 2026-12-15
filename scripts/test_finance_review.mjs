@@ -130,7 +130,7 @@ test('shorter review remainder caps the main timer and finish cannot be re-armed
   assert.ok(startFinanceFocus(lecture,review,1000,3001).error);
   changeFinanceTimer(lecture,review,'reset',3001);
   timer=readFinance()[0].rounds[review.id].timer;
-  assert.equal(timer.left,baseMs(30)); assert.equal(timer.spent,250);
+  assert.equal(timer.left,baseMs(30)); assert.equal(timer.spent,0);
 });
 
 test('older armed backups stop without attaching themselves to another focus',()=>{
@@ -194,4 +194,62 @@ test('a failed shared start leaves both timers and saved finance marks intact',(
   } finally {
     localStorage.setItem=writes;
   }
+});
+
+function logFocus(lecture,review,start,elapsedMs) {
+  const {state} = startFinanceFocus(lecture,review,1800000,start);
+  changeFinanceTimer(lecture,review,'pause',start+elapsedMs);
+  writeFocusState({isRunning:false},start+elapsedMs);
+  const link = {...state.financeSession,elapsedMs};
+  const mins=Math.floor(elapsedMs/60000);
+  storage.logStudySession(at,'focus','10:00','10:15',mins,'재무','review','completed',false,{financeSessionId:link.sessionId});
+  storage.addCustomPomodoroWithMinutes(at,'10:15',mins,'10:00','재무','review','completed',link);
+  return link;
+}
+test('deleting one linked entry after JSON restore returns precise time only to its round',()=>{
+  const {lecture}=fixture();
+  const [,,d7,d14]=lecture.reviews;
+  const first=logFocus(lecture,d7,1000,901234);
+  logFocus(lecture,d7,1000000,900000);
+  logFocus(lecture,d14,2000000,900000);
+  const json=JSON.stringify(storage.getAllData());
+  mem.clear();
+  assert.ok(storage.importData(JSON.parse(json)));
+  const index=storage.getPomodoroByDate(at).timestamps.findIndex(t=>t.financeSession.sessionId===first.sessionId);
+  storage.deletePomodoroTimestamp(at,index);
+  const {rounds}=readFinance()[0];
+  assert.equal(rounds[d7.id].timer.spent,900000);
+  assert.equal(rounds[d7.id].timer.left,2700000);
+  assert.equal(rounds[d14.id].timer.spent,900000);
+  assert.equal(storage.getDailySessions(at).length,2);
+  assert.equal(storage.getPomodoroByDate(at).totalMinutes,30);
+});
+test('reset can keep old sessions and deleting those cannot affect new sessions',()=>{
+  const {lecture}=fixture();
+  const review=lecture.reviews[2];
+  logFocus(lecture,review,1000,900000);
+  changeFinanceTimer(lecture,review,'reset',1000000);
+  const timer=()=>readFinance()[0].rounds[review.id].timer;
+  assert.equal(timer().spent,0);
+  logFocus(lecture,review,1100000,900000);
+  storage.deletePomodoroTimestamp(at,0);
+  assert.equal(timer().spent,900000);
+  assert.equal(timer().left,2700000);
+});
+test('combined reset leaves manual entries, marks and other rounds alone',()=>{
+  const {lecture,a}=fixture();
+  const [,,d7,d14]=lecture.reviews;
+  storage.addCustomPomodoro(at,'09:00',15,'08:45','재무');
+  const link=logFocus(lecture,d7,1000,900000);
+  logFocus(lecture,d14,1000000,900000);
+  logFocus(lecture,d7,2000000,900000);
+  updateFinance(lecture,r=>{r.rounds[d7.id].marks[a.id]=['○','△'];return r;});
+  changeFinanceTimer(lecture,d7,'reset',3000000);
+  storage.deleteFinanceCycle(lecture.id,d7.id,link.cycle);
+  const {rounds}=readFinance()[0];
+  assert.deepEqual(rounds[d7.id].timer,newTimer(7));
+  assert.deepEqual(rounds[d7.id].marks[a.id],['○','△']);
+  assert.equal(rounds[d14.id].timer.spent,900000);
+  assert.equal(storage.getPomodoroByDate(at).totalMinutes,30);
+  assert.equal(storage.getDailySessions(at).length,1);
 });

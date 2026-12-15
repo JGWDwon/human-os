@@ -62,6 +62,11 @@ const ensurePopupChannel = async () => {
   }
 };
 
+function financeLog(focus, end) {
+  const link = focus.financeSession;
+  return link?.cycle ? {...link, elapsedMs:Math.max(0, Math.min(end,focus.endTime)-link.startedAt)} : null;
+}
+
 export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSupplementary, goalHost, financeControls, onChooseFinance }) {
   // Timer Mode: 'lecture' (🎧 강의 수강) | 'review' (📖 복습·자습) | 'meal' (🍱 식사 시간)
   const [activeTimerMode, setActiveTimerMode] = useState(() => {
@@ -503,7 +508,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       const subjectToLog = timerState.currentSubject || selectedSubjectRef.current || localStorage.getItem('human_os_selected_subject_v1') || (storage.getSubjects()[0] || null);
       const activityTypeToLog = timerState.currentActivityType || (activeTimerMode === 'lecture' ? 'lecture' : 'review');
 
-      if (mins > 0) storage.addCustomPomodoroWithMinutes(actualToday, endTimeStr, mins, startTimeStr, subjectToLog, activityTypeToLog);
+      if (mins > 0) storage.addCustomPomodoroWithMinutes(actualToday, endTimeStr, mins, startTimeStr, subjectToLog, activityTypeToLog, 'completed', financeLog(timerState,targetEndTimeMs));
       sessionStartTsRef.current = null;
       refreshData();
       window.dispatchEvent(new CustomEvent('xp-updated'));
@@ -847,12 +852,12 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       const focusSecs = Math.round((targetEndTimeMs - sessionStartTsRef.current) / 1000);
       const focusMins = Math.max(1, Math.round(focusSecs / 60));
       const sStartStr = new Date(sessionStartTsRef.current).toTimeString().split(' ')[0].substring(0, 5);
-      storage.logStudySession(actualToday, 'focus', sStartStr, endTimeStr, focusMins, subjectToLog, activityTypeToLog, 'completed', isCircuitBreakerSession);
+      storage.logStudySession(actualToday, 'focus', sStartStr, endTimeStr, focusMins, subjectToLog, activityTypeToLog, 'completed', isCircuitBreakerSession, timerState.financeSession ? {financeSessionId:timerState.financeSession.sessionId} : null);
       sessionStartTsRef.current = null;
     }
 
     sessionStartTsRef.current = null;
-    if (minutesCompleted > 0) storage.addCustomPomodoroWithMinutes(actualToday, endTimeStr, minutesCompleted, startTimeStr, subjectToLog, activityTypeToLog, 'completed');
+    if (minutesCompleted > 0) storage.addCustomPomodoroWithMinutes(actualToday, endTimeStr, minutesCompleted, startTimeStr, subjectToLog, activityTypeToLog, 'completed', financeLog(timerState,targetEndTimeMs));
     refreshData();
     window.dispatchEvent(new CustomEvent('xp-updated'));
     if (onUpdate) onUpdate();
@@ -1321,6 +1326,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   },[restTimerState.isRunning,restTimerState.restEndTimestamp]);
 
   const handleOpenPauseModal = () => {
+    if (timerState.financeSession) return stopFinanceSession(timerState.financeSession.lectureId,timerState.financeSession.reviewId,Date.now());
     setPauseModalStep('select');
     setShowPauseReasonModal(true);
   };
@@ -1405,6 +1411,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
 
   const executeEarlyComplete = async (endReason = 'completed_early') => {
     setShowEarlyCompleteModal(false);
+    if (timerState.financeSession) return stopFinanceSession(timerState.financeSession.lectureId,timerState.financeSession.reviewId,Date.now(),false,endReason);
     if (isCompletingRef.current) return;
     if (timerState.isRunning && timerState.endTime - Date.now() <= 1000) return; // Scheduled completion owns this boundary.
     
@@ -1465,6 +1472,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   };
 
   const resetTimer = () => {
+    if (timerState.financeSession) return stopFinanceSession(timerState.financeSession.lectureId,timerState.financeSession.reviewId,Date.now());
     isCompletingRef.current = false;
     playSound('click');
     cancelNativeAlarm();
@@ -1484,7 +1492,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     writeFocusState(nextState);
   };
 
-  const stopFinanceSession = (lectureId, reviewId, stoppedAt) => {
+  const stopFinanceSession = (lectureId, reviewId, stoppedAt, discard = false, reason = 'completed_early') => {
     const focus = readFocus();
     if (!isLinkedFocus(focus,lectureId,reviewId)) return;
     if (focus.isRunning && focus.endTime <= stoppedAt) return; // Let natural completion own the log.
@@ -1494,14 +1502,14 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     setTimerState(nextState);
     cancelNativeAlarm();
     sessionStartTsRef.current = null;
-    if (!focus.isRunning) return;
+    if (!focus.isRunning || discard) return;
     const started = focus.financeSession.startedAt;
     const minutes = Math.floor((stoppedAt-started)/60000);
     if (minutes <= 0) return;
     const clock = stamp => new Date(stamp).toTimeString().slice(0,5);
     const day = storage._dateToStr(new Date(stoppedAt));
-    storage.logStudySession(day,'focus',clock(started),clock(stoppedAt),minutes,focus.currentSubject,'review','completed_early',false);
-    storage.addCustomPomodoroWithMinutes(day,clock(stoppedAt),minutes,clock(started),focus.currentSubject,'review','completed_early');
+    storage.logStudySession(day,'focus',clock(started),clock(stoppedAt),minutes,focus.currentSubject,'review',reason,false,{financeSessionId:focus.financeSession.sessionId});
+    storage.addCustomPomodoroWithMinutes(day,clock(stoppedAt),minutes,clock(started),focus.currentSubject,'review',reason,financeLog(focus,stoppedAt));
     refreshData();
     if (onUpdate) onUpdate();
   };
@@ -1509,6 +1517,12 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   useImperativeHandle(financeControls, () => ({
     start: (lecture,review) => executeStartTimer(lecture.subject,{lecture,review}),
     stop: stopFinanceSession,
+    reset: (lectureId,reviewId,now,cycle) => {
+      stopFinanceSession(lectureId,reviewId,now,true);
+      storage.deleteFinanceCycle(lectureId,reviewId,cycle);
+      refreshData();
+      onUpdate?.();
+    },
   }));
 
   const applyDuration = (mins) => {
@@ -1574,7 +1588,9 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   };
 
   const handleDeleteTimestamp = (index) => {
-    if (window.confirm("이 기록을 삭제하시겠습니까?")) {
+    const link = todayData.timestamps?.[index]?.financeSession;
+    const linked = link?.cycle;
+    if (window.confirm(linked ? "이 기록을 삭제할까요? 재무 복습 타이머가 초기화되지 않았다면 이 시간만큼 실제 집중도 줄어들어요." : "이 기록을 삭제하시겠습니까?")) {
       storage.deletePomodoroTimestamp(selectedDate, index);
       refreshData();
       window.dispatchEvent(new CustomEvent('xp-updated'));

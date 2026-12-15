@@ -69,7 +69,7 @@ export function advanceTimer(timer, focus, now) {
   const {left, spent, since, until} = timer;
   if (since !== null && focusEnd(focus,now) === until && now - since < left) return timer;
   const elapsed = since === null ? 0 : Math.max(0, Math.min(left, Math.min(now,until) - since));
-  return {status:left > elapsed ? 'manual' : 'expired', left:left-elapsed,
+  return {...timer, status:left > elapsed ? 'manual' : 'expired', left:left-elapsed,
     spent:spent+elapsed, since:null, until:null};
 }
 
@@ -81,7 +81,7 @@ export function setTimerAction(timer, action, day, focus, now) {
   const next = advanceTimer(timer, focus, now);
   const left = remaining(next, now);
   const stopped = {...next, left, spent:next.spent + next.left - left, since:null, until:null};
-  if (action === 'reset') return {...newTimer(day), spent:stopped.spent};
+  if (action === 'reset') return newTimer(day);
   if (action === 'finish') return {...stopped, status:next.status === 'expired' ? 'expired' : 'finished'};
   if (action === 'pause' && next.status !== 'expired' && next.status !== 'finished') return {...stopped, status:'manual'};
   return next;
@@ -123,9 +123,10 @@ export function startFinanceFocus(lecture, review, focusDurationMs, now = Date.n
   }
   const duration = Math.ceil(durationMs / 1000);
   const endTime = now + durationMs;
+  round.timer.cycle ??= crypto.randomUUID();
   const state = {isRunning:true, isPaused:false, endTime, duration, timeLeft:duration,
     currentSubject:lecture.subject, currentActivityType:'review', isCircuitBreaker:false,
-    financeSession:{lectureId:lecture.id, reviewId:review.id, startedAt:now}};
+    financeSession:{cycle:round.timer.cycle, sessionId:crypto.randomUUID(), lectureId:lecture.id, reviewId:review.id, startedAt:now}};
   round.timer = {...round.timer, status:'armed', since:now, until:endTime};
   const previousFinance = localStorage.getItem(FINANCE_KEY);
   localStorage.setItem(FINANCE_KEY,JSON.stringify(records));
@@ -138,6 +139,19 @@ export function startFinanceFocus(lecture, review, focusDurationMs, now = Date.n
   }
   window.dispatchEvent(new Event(FINANCE_EVENT));
   return {state};
+}
+
+export function undoFinanceFocus(link) {
+  if (!link?.cycle || !Number.isFinite(link.elapsedMs) || link.elapsedMs <= 0) return;
+  const records = readFinance();
+  const round = records.find(r => r.id === link.lectureId)?.rounds[link.reviewId];
+  if (round?.timer?.cycle !== link.cycle) return;
+  const timer = round.timer;
+  const delta = Math.min(timer.spent, link.elapsedMs);
+  timer.spent -= delta;
+  timer.left = Math.min(baseMs(round.day), timer.left + delta);
+  if (!round.completedAt && timer.status === 'expired' && timer.left > 0) timer.status = 'manual';
+  writeFinance(records);
 }
 
 export function changeFinanceTimer(lecture, review, action, now = Date.now()) {
@@ -166,7 +180,7 @@ export function validFinanceBackup(records) {
         object(round.marks) && Object.entries(round.marks).every(([id, marks]) => record.patterns.some(p => p.id === id) &&
           Array.isArray(marks) && marks.length === 2 && marks.every(m => m === null || MARKS.includes(m))) &&
         object(round.timer) && ['idle','armed','manual','finished','expired'].includes(round.timer.status) &&
-        time(round.timer.left) && time(round.timer.spent) && [round.timer.since,round.timer.until].every(t => t === null || time(t))
+        (round.timer.cycle === undefined || text(round.timer.cycle)) && time(round.timer.left) && time(round.timer.spent) && [round.timer.since,round.timer.until].every(t => t === null || time(t))
       ));
 }
 

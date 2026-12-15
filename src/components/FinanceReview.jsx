@@ -5,6 +5,8 @@ import {
   newFinance, newPattern, newRound, PROGRESS, readFinance, readFocus, reconcileFinanceTimers,
   remaining, setTimerAction, updateFinance,
 } from '../utils/financeReview.mjs';
+import { storage } from '../utils/storage';
+import { catalog } from '../utils/financeCatalog.mjs';
 import FinanceGuide from './FinanceGuide';
 
 const lessons = {
@@ -15,21 +17,22 @@ const lessons = {
   30:'Day 14처럼 패턴을 확인해요. 아직 혼자 못 푸는 패턴기출은 다음 복습에 남겨요.',
 };
 const labels = {idle:'시작 전', armed:'집중 대기', manual:'일시정지 · 남은 시간부터 재개', finished:'타이머 완료', expired:'시간 종료'};
-const fmt = ms => {
-  const sec = Math.ceil(ms / 1000);
+const fmt = (ms, elapsed=false) => {
+  const sec = elapsed ? Math.floor(ms / 1000) : Math.ceil(ms / 1000);
   return String(Math.floor(sec / 60)).padStart(2,'0') + ':' + String(sec % 60).padStart(2,'0');
 };
 const emptyPattern = {chapter:'', number:'', name:''};
 const btn = 'btn btn-secondary';
 const savedProgress = {'미진입':'아직 시작 안 함', '진행 중':'풀던 부분이 있음', '완료':'끝까지 풀었음'};
 
-export default function FinanceReview({lecture, initialReviewId, onClose, onStart, onStop}) {
+export default function FinanceReview({lecture, initialReviewId, onClose, onStart, onStop, onReset}) {
   const [reviewId,setReviewId] = useState(initialReviewId);
   const [now,setNow] = useState(Date.now);
   const [,setRevision] = useState(0);
   const [guide,setGuide] = useState(null);
   const guideHeading = useRef(null);
   const [form,setForm] = useState(emptyPattern);
+  const [resetId,setResetId] = useState(null);
   const [notice,setNotice] = useState('');
   const review = lecture.reviews.find(item => item.id === reviewId);
   const record = readFinance().find(item => item.id === lecture.id) || newFinance(lecture);
@@ -83,11 +86,23 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onStar
   });
   const add = event => {
     event.preventDefault();
-    const {chapter, number, name} = Object.fromEntries(Object.entries(form).map(([key,value]) => [key,value.trim()]));
-    if (!number || !name) { setNotice('패턴 번호와 이름을 입력해 주세요.'); return; }
-    apply(item => item.patterns.push(newPattern(chapter, number, name)));
-    setForm(emptyPattern);
+    if (!form.name) return;
+    const existing = record.patterns.find(p => Number(p.number) === Number(form.number) &&
+      (p.chapter.endsWith(form.chapter) || p.name === form.name));
+    if (existing && !existing.archived) {
+      document.getElementById('pattern-'+existing.id)?.scrollIntoView({block:'center'});
+      return;
+    }
+    const pattern = existing || newPattern(form.chapter,form.number,form.name);
+    if (!apply(item => {
+      if (existing) item.patterns.find(p => p.id === existing.id).archived = false;
+      else item.patterns.push(pattern);
+    })) return;
+    setForm({...emptyPattern,chapter:form.chapter});
+    requestAnimationFrame(() => document.getElementById('pattern-'+pattern.id)?.scrollIntoView({block:'center'}));
   };
+  const linkedCount = resetId === reviewId ? storage.financeCycleEntries(lecture.id,reviewId,round.timer.cycle).length : 0;
+  const archived = record.patterns.filter(p => p.archived);
   const submit = () => {
     if (done || !canSubmit) return;
     const finishedAt = Date.now();
@@ -104,15 +119,18 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onStar
     patchPattern(pattern.id, {[key]:value, ...(key === 'objective' && value !== '완료' ? {corrections:false} : {}),
       ...(value !== '미진입' ? {[key + 'Passed']:true} : {})});
   };
-  const timerAction = async action => {
+  const timerAction = async (action,removeLogs=false) => {
     try {
+      setResetId(null);
       if (action === 'start') {
         setNotice(await onStart(lecture,review) || '');
         return;
       }
       const now = Date.now();
       changeFinanceTimer(lecture, review, action, now);
-      onStop(lecture.id,reviewId,now);
+      if (action === 'reset') onReset(lecture.id,reviewId,now,removeLogs ? round.timer.cycle : null);
+      else onStop(lecture.id,reviewId,now);
+      setResetId(null);
       setNotice('');
     } catch { setNotice('타이머 상태를 저장하지 못했습니다.'); }
   };
@@ -137,7 +155,7 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onStar
       <nav className="finance-days" aria-label="재무 복습일">
         {lecture.reviews.filter(item => FINANCE_DAYS.includes(item.dayOffset)).map(item =>
           <button key={item.id} type="button" className={btn} aria-current={item.id === reviewId ? 'step' : undefined}
-            onClick={() => {setReviewId(item.id);setNotice('');}}>Day {item.dayOffset}
+            onClick={() => {setResetId(null);setReviewId(item.id);setNotice('');}}>Day {item.dayOffset}
             {record.rounds[item.id]?.completedAt ? ' ✓' : ''}</button>
         )}
       </nav>
@@ -146,14 +164,25 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onStar
         <section className="finance-tile" aria-label="재무 복습 타이머">
           <div className="finance-clock"><div><h3>재무 복습 타이머</h3><output aria-label="재무 남은 시간" data-started-at={linked ? round.timer.since : undefined}>{fmt(remainingMs)}</output></div>
             <div><div>{done ? '복습 기록 완료' : round.timer.since !== null && remainingMs > 0 ? '집중 시간 차감 중' : labels[round.timer.status]}</div>
-              <small>뽀모도로 {linked ? '집중 중' : '집중 중 아님'} · 실제 집중 {fmt(round.timer.spent + round.timer.left - remainingMs)}</small>
+              <small>뽀모도로 {linked ? '집중 중' : '집중 중 아님'} · 실제 집중 {fmt(round.timer.spent + round.timer.left - remainingMs,true)}</small>
               {linked && <output className="finance-focus-time" aria-label="뽀모도로 남은 시간" data-started-at={focus.financeSession.startedAt}>{fmt(focusLeft)}</output>}</div></div>
           <div className="finance-actions">
             <button className="btn btn-primary" type="button" disabled={done || ['armed','finished','expired'].includes(round.timer.status)} onClick={() => timerAction('start')}>시작</button>
             <button className={btn} type="button" disabled={done || round.timer.status !== 'armed'} onClick={() => timerAction('pause')}>일시정지</button>
             <button className={btn} type="button" disabled={done || ['finished','expired'].includes(round.timer.status)} onClick={() => timerAction('finish')}>타이머 완료</button>
-            <details><summary>더보기</summary><button className={btn} type="button" disabled={done} onClick={() => timerAction('reset')}>타이머 초기화</button></details>
+            <button className={btn} type="button" disabled={done} onClick={() => setResetId(reviewId)}>타이머 초기화</button>
           </div>
+          {resetId === reviewId && !done && <div className="finance-reset">
+            <strong>Day {round.day} 타이머를 처음으로 돌릴까요?</strong>
+            <p>실제 집중은 0이 되고 지금 진행 중인 시간은 저장하지 않아요. 풀이 결과와 교재 진도는 그대로예요.</p>
+            <div className="finance-actions">
+              <button className={btn} onClick={() => timerAction('reset')}>타이머만 초기화</button>
+              {linkedCount > 0 &&
+                <button className={btn} onClick={() => timerAction('reset',true)}>뽀모도로 {linkedCount}건도 함께 삭제</button>}
+              <button className={btn} onClick={() => setResetId(null)}>취소</button>
+            </div>
+            <small>함께 삭제할 수 있는 건 지난 초기화 이후 이 회차에 연결된 기록뿐이에요. 예전 버전의 기록은 공부방에서 직접 삭제해 주세요.</small>
+          </div>}
         </section>
         <section className="finance-tile" aria-label="교재 전체 진행 상태">
           <h3>교재 전체 진행 상태</h3>
@@ -163,7 +192,7 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onStar
                 {PROGRESS.map(p => <option key={p}>{p}</option>)}</select></label>
             )}
           </div>
-          <small>여기는 이 강의 범위의 전체 진도예요. 아래에서는 패턴마다 객관식과 2차 연습서를 계속할지 정해요.</small>
+          <small>강의 전체 진도예요. 패턴별 진도는 아래에서 정해요.</small>
         </section>
       </div>
 
@@ -172,25 +201,33 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onStar
         <p className="finance-guide-note">패턴은 문제를 푸는 순서예요. 패턴기출은 패턴 회계학 교재에서 그 패턴에 딸린 기출 두 문제예요.</p>
         <ul className="finance-mark-key" aria-label="기호 뜻">
           <li><strong>○</strong> 처음부터 혼자 풀었어요</li>
-          <li><strong>△</strong> 처음엔 막혔지만 오늘 혼자 다시 풀었어요</li>
+          <li><strong>△</strong> 막혔다가 오늘 혼자 풀었어요</li>
           <li><strong>×</strong> 풀어 봤지만 끝내 못 풀었어요</li>
           <li><strong>—</strong> 오늘은 안 풀었어요</li>
         </ul>
         <form className="finance-fields finance-form" onSubmit={add}>
-          {[['chapter','단원'],['number','패턴 번호'],['name','패턴 이름']].map(([key,label]) => <label key={key}>{label}
-            <input value={form[key]} maxLength={key === 'number' ? 20 : 100} required={key !== 'chapter'}
-              onChange={e => setForm({...form,[key]:e.target.value})} /></label>)}
-          <button type="submit" className="btn btn-primary">패턴 추가</button>
+          <label>단원<select aria-label="단원" value={form.chapter} onChange={e => setForm({...emptyPattern,chapter:e.target.value})}>
+            <option value="">단원 선택</option>
+            {Object.keys(catalog).map((chapter,i) => <option key={chapter} value={chapter}>{String(i+1).padStart(2,'0')} · {chapter}</option>)}
+          </select></label>
+          <label>패턴 번호<select aria-label="패턴 번호" disabled={!form.chapter} value={form.number} onChange={e => {
+            const number = e.target.value;
+            setForm({...form,number,name:catalog[form.chapter][number] || ''});
+          }}>
+            <option value="">번호 선택</option>
+            {Object.keys(catalog[form.chapter] || {}).sort().map(n => <option key={n} value={n}>패턴 {n}</option>)}
+          </select></label>
+          <label>패턴 이름<output aria-live="polite">{form.name || '번호를 고르면 표시돼요'}</output></label>
+          <button type="submit" className="btn btn-primary" disabled={!form.name}>패턴 추가</button>
         </form>
-        {!record.patterns.length && <p>복습에 사용할 패턴을 등록해 주세요.</p>}
-        {record.patterns.map(pattern => {
-          const name = [pattern.chapter, '패턴 ' + pattern.number, pattern.name].filter(Boolean).join(' · ');
+        {!activePatterns.length && <p>복습에 사용할 패턴을 등록해 주세요.</p>}
+        {activePatterns.map(pattern => {
           const allowed = eligibility(record, round, pattern);
           const currentMarks = round.marks[pattern.id] || blankMarks();
-          return <article className="finance-pattern" key={pattern.id} aria-label={pattern.name}>
+          return <article id={'pattern-'+pattern.id} className="finance-pattern" key={pattern.id} aria-label={pattern.name}>
             <div className="finance-heading">
-              <h4>{name} {pattern.archived && <small>삭제됨 · 이력 보존</small>}</h4>
-              {!pattern.archived && <button type="button" className={btn} aria-label={pattern.name + ' 패턴 삭제'} onClick={() => patchPattern(pattern.id, {archived:true})}>패턴 삭제</button>}
+              <h4><span>{pattern.chapter}</span><b>패턴 {pattern.number}</b>{pattern.name}</h4>
+              <button type="button" className={btn} aria-label={pattern.name + ' 목록에서 빼기'} onClick={() => patchPattern(pattern.id, {archived:true})}>목록에서 빼기</button>
             </div>
             <div className="finance-table" tabIndex="0" aria-label={pattern.name + ' 패턴기출 풀이 기록'}>
               <table><thead><tr><th scope="col">문제</th><th scope="col">이번 풀이 결과 (Day {round.day})</th>{FINANCE_DAYS.map(day => <th scope="col" key={day}>Day {day}</th>)}</tr></thead>
@@ -244,6 +281,13 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onStar
             </div>}
           </article>;
         })}
+        {!!archived.length && <details>
+          <summary>목록에서 뺀 패턴 {archived.length}개</summary>
+          {archived.map(p => <div className="finance-heading" key={p.id}>
+            <span>{p.chapter} · 패턴 {p.number} · {p.name}</span>
+            <button className={btn} onClick={() => apply(item => {item.patterns.find(q => q.id === p.id).archived=false;})}>기록과 함께 복원</button>
+          </div>)}
+        </details>}
       </section>
       <footer className="finance-tile finance-heading">
         <div className="finance-check-help">
