@@ -275,7 +275,7 @@ export const storage = {
       
       const pomo = pomoData[dateStr] || { totalMinutes: 0 };
       const totalMins = pomo.totalMinutes || 0;
-      const isVac = this.isVacationDate(dateStr);
+      const isVac = this.isLegacyRestDay(dateStr);
       
       let status = 'none';
       if (totalMins >= 480) {
@@ -308,7 +308,7 @@ export const storage = {
       
       const pomo = pomoData[dateStr] || { count: 0, totalMinutes: 0, timestamps: [] };
       const totalMins = pomo.totalMinutes || 0;
-      const isVac = this.isVacationDate(dateStr);
+      const isVac = this.isLegacyRestDay(dateStr);
       
       let status = 'none';
       if (totalMins >= 480) {
@@ -1154,7 +1154,7 @@ export const storage = {
       dateStr = new Date(d.getTime() - (d.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
     }
 
-    const isVac = this.isVacationDate(dateStr);
+    const isVac = this.isLegacyRestDay(dateStr);
     const lectures = this.getLectures();
     const todayReviews = [];
     lectures.forEach(lec => {
@@ -1407,7 +1407,7 @@ export const storage = {
       d.setDate(sunday.getDate() + i);
       const ds = new Date(d.getTime() - (d.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
       const dayMins = pomoData[ds]?.totalMinutes || 0;
-      const isVac = this.isVacationDate(ds);
+      const isVac = this.isLegacyRestDay(ds);
 
       weeklyMinutes += dayMins;
       if (isVac) vacationDaysCount++;
@@ -2030,6 +2030,12 @@ export const storage = {
         })) : []
       };
     });
+  },
+
+  isLegacyRestDay(dateStr) {
+    if (!dateStr) return false;
+    return this.getVacations().some(vac =>
+      !vac.reviewOnly && dateStr >= vac.startDate && dateStr <= vac.endDate);
   },
 
   isVacationDate(dateStr) {
@@ -2991,6 +2997,72 @@ export const storage = {
   },
 
   // 휴가 등록 시 startDate 이상 미완료 복습을 days만큼 뒤로 이동하는 공통 헬퍼
+  getCancellableVacationToday(date) {
+    return this.getVacations().find(entry =>
+      entry.reviewOnly && entry.startDate === date && Array.isArray(entry.reviewMoves));
+  },
+
+  _saveVacationChange(vacations, lectures, changedReviews) {
+    const previous = localStorage.getItem(STORAGE_KEYS.VACATIONS);
+    localStorage.setItem(STORAGE_KEYS.VACATIONS, JSON.stringify(vacations));
+    try {
+      if (changedReviews) localStorage.setItem(STORAGE_KEYS.LECTURES, JSON.stringify(lectures));
+    } catch (error) {
+      if (previous === null) localStorage.removeItem(STORAGE_KEYS.VACATIONS);
+      else localStorage.setItem(STORAGE_KEYS.VACATIONS, previous);
+      throw error;
+    }
+    this._dispatchSync();
+  },
+
+  useVacationToday(now = new Date()) {
+    const date = this._dateToStr(now);
+    if (this.isVacationDate(date)) return { success: false, reason: '오늘은 이미 휴가일이에요.' };
+    if (this.getMonthlyVacationQuota(date.slice(0, 7)).remaining === 0) {
+      return { success: false, reason: '이번 달 휴가 4회를 모두 사용했어요.' };
+    }
+
+    const vacations = this.getVacations();
+    const lectures = this.getLectures();
+    const reviewMoves = [];
+    for (const lecture of lectures) {
+      for (const review of lecture.reviews) {
+        if (review.isCompleted || review.isSkipped || !review.targetDate || review.targetDate < date) continue;
+        const from = review.targetDate;
+        const next = new Date(from + 'T00:00:00');
+        next.setDate(next.getDate() + 1);
+        const to = this.getAdjustedTargetDate(this._dateToStr(next));
+        reviewMoves.push({lectureId:lecture.id, reviewId:review.id, from, to});
+        review.targetDate = to;
+      }
+    }
+    const reservedAt = now.toISOString();
+    const entry = {
+      id: 'vac_today_' + date, date, startDate: date, endDate: date,
+      days: 1, reservedAt, appliedAt: reservedAt, countsTowardQuota: true, reviewOnly: true, reviewMoves,
+    };
+    this._saveVacationChange([entry, ...vacations], lectures, reviewMoves.length);
+    return { success: true, date, count: reviewMoves.length };
+  },
+
+  cancelVacationToday(now = new Date()) {
+    const date = this._dateToStr(now);
+    const entry = this.getCancellableVacationToday(date);
+    if (!entry) return { success: false, reason: '취소할 오늘 휴가가 없어요.' };
+
+    const lectures = this.getLectures();
+    const byId = new Map(lectures.map(lecture => [lecture.id, lecture]));
+    let count = 0;
+    for (const move of entry.reviewMoves) {
+      const review = byId.get(move.lectureId)?.reviews.find(item => item.id === move.reviewId);
+      if (!review || review.isCompleted || review.isSkipped || review.targetDate !== move.to) continue;
+      review.targetDate = move.from;
+      count++;
+    }
+    this._saveVacationChange(this.getVacations().filter(item => item.id !== entry.id), lectures, count);
+    return { success: true, count };
+  },
+
   _shiftUncompletedReviewsForVacation(startDate, days) {
     const lectures = this.getLectures();
     let count = 0;

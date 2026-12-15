@@ -184,7 +184,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   // New day check on mount: prompt sleep input if not recorded and not on vacation
   useEffect(() => {
     const actualToday = getTodayStr();
-    const isVac = storage.isVacationDate(actualToday);
+    const isVac = storage.isLegacyRestDay(actualToday);
     const todayLog = storage.getDailyLogByDate(actualToday);
     const hasSleep = !!(todayLog && todayLog.bedTime && todayLog.wakeTime);
     if (!isVac && !hasSleep) {
@@ -895,7 +895,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     } else {
       // Check if today's sleep is recorded (required unless today is vacation)
       const actualToday = getTodayStr();
-      const isVac = storage.isVacationDate(actualToday);
+      const isVac = storage.isLegacyRestDay(actualToday);
       const todayLog = storage.getDailyLogByDate(actualToday);
       const hasSleep = !!(todayLog && todayLog.bedTime && todayLog.wakeTime);
 
@@ -3345,7 +3345,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
             </form>
 
             <div style={{ marginTop: '0.85rem', fontSize: "0.875rem", color: 'var(--text-muted)' }}>
-              🌴 휴가 기간에는 수면 기록 없이도 뽀모도로를 바로 시작할 수 있습니다.
+              기존에 등록한 휴가일에는 수면 기록 없이 집중을 시작할 수 있어요.
             </div>
           </div>
         </div>

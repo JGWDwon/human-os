@@ -1,6 +1,6 @@
 import { isFinance } from '../utils/financeReview.mjs';
 import { useState, useEffect, useMemo } from 'react';
-import { BookOpen, Plus, Check, ChevronLeft, ChevronRight, Trash2, Calendar, BrainCircuit, RotateCcw, Palmtree, ArrowRight, Wand2, Settings, CheckCircle2, ChevronDown, ChevronUp, ArrowLeft, X, Sparkles, Flame, Layers, Edit2 } from 'lucide-react';
+import { BookOpen, Plus, Check, ChevronLeft, ChevronRight, Trash2, Calendar, BrainCircuit, RotateCcw, ArrowRight, Wand2, Settings, CheckCircle2, ChevronDown, ChevronUp, ArrowLeft, X, Sparkles, Flame, Layers, Edit2 } from 'lucide-react';
 import { storage, getSubjectColor, EBBINGHAUS_14_SCORES } from '../utils/storage';
 import confetti from 'canvas-confetti';
 import SubjectModal from './SubjectModal';
@@ -115,18 +115,14 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
   const [registeredSubjects, setRegisteredSubjects] = useState(() => storage.getSubjects());
 
   const todayStr = new Date(new Date().getTime() - (new Date().getTimezoneOffset() * 60000)).toISOString().split('T')[0];
+  const vacationQuota = storage.getMonthlyVacationQuota(todayStr.slice(0, 7));
+  const vacationToday = storage.isVacationDate(todayStr);
+  const cancellableVacation = storage.getCancellableVacationToday(todayStr);
   const [selectedDateForAdd, setSelectedDateForAdd] = useState(todayStr);
 
   // Vacation & Overdue Modal states
-  const [showVacationModal, setShowVacationModal] = useState(false);
+  const [vacationMessage, setVacationMessage] = useState('');
   const [showOverdueModal, setShowOverdueModal] = useState(false);
-  const earliestVacDate = storage.getEarliestVacationDate();
-  const [vacStartDate, setVacStartDate] = useState(earliestVacDate);
-  const [vacEndDate, setVacEndDate] = useState(earliestVacDate);
-  const [vacReason, setVacReason] = useState('');
-  const [emergencyVacReason, setEmergencyVacReason] = useState('');
-  const [vacations, setVacations] = useState([]);
-
   // 14일차 100점 만점 자동 채점 결과 모달 상태
   const [score14ModalTarget, setScore14ModalTarget] = useState(null);
   const [scoringAt,setScoringAt]=useState(()=>storage.getScoringEnabledAt());
@@ -165,7 +161,6 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
   const refreshData = () => {
     setLectures(storage.getLectures().map(item => isFinance(item.subject)
       ? {...item, scoringEnabled:false, score14:undefined, verdict14:undefined} : item));
-    setVacations(storage.getVacations());
   };
 
   useEffect(() => {
@@ -423,92 +418,24 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
     }
   };
 
-  const handleApplyVacation = (e) => {
-    e.preventDefault();
-    if (!vacStartDate || !vacEndDate) {
-      alert("시작일과 종료일을 모두 입력해주세요.");
-      return;
-    }
-    if (vacEndDate < vacStartDate) {
-      alert("종료일은 시작일보다 빠를 수 없습니다.");
-      return;
-    }
+  const changeTodayVacation = (cancel = false) => {
+    const prompt = cancel
+      ? '오늘 휴가를 취소할까요? 이번 달 사용 횟수 1회와 되돌릴 수 있는 복습 일정이 복구돼요.'
+      : '오늘 하루 휴가를 쓸까요? 오늘부터 예정된 미완료 복습이 하루씩 밀려요.';
+    if (!window.confirm(prompt)) return;
 
-    const check = storage.canRegisterVacation(vacStartDate, vacEndDate);
-    if (!check.allowed) {
-      alert(`⚠️ 휴가 등록 불가:\n${check.reason}`);
-      return;
-    }
-
-    const result = storage.addVacation(vacStartDate, vacEndDate, vacReason);
-    if (!result.success) {
-      alert(`⚠️ 휴가 등록 실패:\n${result.reason}`);
-      return;
-    }
-
-    const reasonMsg = vacReason.trim() ? `\n사유: ${vacReason.trim()}` : '';
-    alert(`🌴 휴가 모드 적용 완료!\n${vacStartDate} ~ ${vacEndDate} (총 ${result.days}일간)${reasonMsg}\n\n휴가 기간 및 이후 미완료 복습 ${result.count}개가 정확히 ${result.days}일 뒤로 연기되었습니다! 🎉`);
-    setVacReason('');
-    setShowVacationModal(false);
-    refreshData();
-  };
-
-  const handleApplyEmergencyVacation = (e) => {
-    e.preventDefault();
-    const check = storage.canRegisterEmergencyVacation();
-    if (!check.allowed) {
-      alert(`⚠️ 당일 긴급휴가 사용 불가:\n${check.reason}`);
-      return;
-    }
-
-    if (!window.confirm(
-      `⚡ 오늘(${check.date}) 당일 긴급휴가(1일)를 사용하시겠습니까?\n\n` +
-      `• 이번 달 당일 긴급휴가(월 2회 중 1회)가 사용 처리되며, 월 총 휴가 쿼터(4일)에서 1일이 차감됩니다.\n` +
-      `• 오늘 및 이후 미완료 복습 일정이 정확히 1일 뒤로 자동 연기됩니다.`
-    )) {
-      return;
-    }
-
-    const result = storage.addEmergencyVacation(emergencyVacReason);
-    if (!result.success) {
-      alert(`⚠️ 당일 긴급휴가 등록 실패:\n${result.reason}`);
-      return;
-    }
-
-    const reasonMsg = emergencyVacReason.trim() ? `\n사유: ${emergencyVacReason.trim()}` : '';
-    alert(`⚡ 당일 긴급휴가(1일) 적용 완료!\n${result.date} 하루만 휴가 처리되었습니다.${reasonMsg}\n\n미완료 복습 ${result.count}개가 1일 뒤로 연기되었습니다.`);
-    setEmergencyVacReason('');
-    setShowVacationModal(false);
-    refreshData();
-  };
-
-  const handleApplyNoQuotaVacation = () => {
-    if (storage.isVacationDate(todayStr)) {
-      alert('⚠️ 오늘은 이미 휴가로 등록되어 있습니다.');
-      return;
-    }
-    if (!window.confirm(
-      `🩺 오늘(${todayStr}) 하루만 무차감 휴가 처리하시겠습니까?\n\n` +
-      `• 월간 휴가 잔여(4일) 및 긴급휴가 횟수(2회)는 차감되지 않습니다.\n` +
-      `• 오늘 및 이후 미완료 복습 일정이 1일 뒤로 자동 연기됩니다.`
-    )) {
-      return;
-    }
-    const result = storage.addNoQuotaVacation('컨디션 회복 (잔여 차감 없음)');
-    if (!result.success) {
-      alert(`⚠️ 휴가 등록 실패:\n${result.reason}`);
-      return;
-    }
-    alert(`🩺 ${result.date} 무차감 1일 휴가 적용 완료!\n미완료 복습 ${result.count}개가 1일 뒤로 자동 연기되었습니다.`);
-    setShowVacationModal(false);
-    refreshData();
-  };
-
-  const handleRevertVacation = (vacationId) => {
-    if (window.confirm("이 휴가 일정을 취소하시겠습니까?\n휴가 일정이 삭제되고, 연기되었던 미완료 복습 일정이 원래대로 앞당겨집니다.")) {
-      const result = storage.revertVacation(vacationId);
-      alert(`↩️ 휴가 취소 완료!\n${result.count}개의 미완료 복습 일정이 ${result.days}일 앞으로 원상복구되었습니다.`);
+    try {
+      const result = cancel ? storage.cancelVacationToday() : storage.useVacationToday();
+      if (!result.success) {
+        setVacationMessage(result.reason);
+        return;
+      }
+      setVacationMessage(cancel
+        ? `오늘 휴가 취소 · 복습 ${result.count}건 복구`
+        : `오늘 휴가 사용 · 복습 ${result.count}건 이동`);
       refreshData();
+    } catch {
+      setVacationMessage('변경사항을 저장하지 못했어요. 다시 시도해 주세요.');
     }
   };
 
@@ -2135,32 +2062,22 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
                 </button>
               </div>
 
-              {/* Option 2: 휴가 모드 */}
-              {(() => {
-                const vacQuota = storage.getMonthlyVacationQuota();
-                return (
-                  <div style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)', borderRadius: '10px', padding: '1rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
-                      <div style={{ fontWeight: 'bold', color: "var(--hos-green)", fontSize: '0.92rem' }}>
-                        🌴 여행/휴가 모드 관리
-                      </div>
-                      <span style={{ fontSize: "0.875rem", background: 'rgba(16, 185, 129, 0.25)', color: "var(--hos-green)", padding: '0.1rem 0.45rem', borderRadius: '10px', fontWeight: 'bold' }}>
-                        잔여: {vacQuota.remaining} / {vacQuota.max}일
-                      </span>
-                    </div>
-                    <p style={{ fontSize: "0.875rem", color: 'var(--text-muted)', margin: '0 0 0.75rem 0', lineHeight: 1.4 }}>
-                      사전 예약(전날 22:00 전)을 통해 휴가를 등록하고 복습을 자동 연기합니다. (월 {vacQuota.max}일 공용 한도)
-                    </p>
-                    <button
-                      onClick={() => { setShowManageModal(false); setShowVacationModal(true); }}
-                      className="btn btn-secondary"
-                      style={{ width: '100%', background: 'rgba(16, 185, 129, 0.2)', border: '1px solid #10b981', color: "var(--hos-green)", padding: '0.5rem', fontSize: '0.85rem', fontWeight: 'bold' }}
-                    >
-                      <Palmtree size={15} /> 여행/휴가 기간 설정 열기 (이번 달 잔여: {vacQuota.remaining} / {vacQuota.max}일)
-                    </button>
-                  </div>
-                );
-              })()}
+              <section className="glass-panel" aria-labelledby="today-vacation-heading" style={{ padding: '1rem' }}>
+                <h4 id="today-vacation-heading" style={{ margin: 0 }}>여행·휴가</h4>
+                <p>이번 달 <strong>{vacationQuota.remaining}회 남음</strong> / 총 4회</p>
+                <p>오늘 하루만 적용돼요. 오늘부터 예정된 미완료 복습이 하루씩 밀려요.</p>
+                <button type="button" className="btn btn-primary" onClick={() => changeTodayVacation()}
+                  disabled={vacationToday || vacationQuota.remaining === 0}>
+                  {vacationToday ? '오늘 휴가 사용 완료'
+                    : vacationQuota.remaining === 0 ? '이번 달 휴가 사용 완료'
+                    : '오늘 휴가 쓰기'}
+                </button>
+                {cancellableVacation && <button type="button" className="btn btn-secondary"
+                  style={{ marginLeft: '.5rem' }} onClick={() => changeTodayVacation(true)}>
+                  오늘 휴가 취소
+                </button>}
+                {vacationMessage && <p role="status">{vacationMessage}</p>}
+              </section>
 
               {/* Option 3: 밀린 복습 스마트 재배치 */}
               <div style={{ background: 'rgba(139, 92, 246, 0.1)', border: '1px solid rgba(139, 92, 246, 0.3)', borderRadius: '10px', padding: '1rem' }}>
@@ -2178,293 +2095,6 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
                   <Wand2 size={15} /> 밀린 복습 분배 마법사 열기
                 </button>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Vacation Mode Modal */}
-      {showVacationModal && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(10,16,25,.68)', backdropFilter: 'blur(4px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1001, padding: '1rem'
-        }}>
-          <div className="glass-panel animate-fade-in" style={{
-            maxWidth: '480px', width: '100%', background: "var(--hos-subtle)", border: '1px solid #10b981',
-            borderRadius: '16px', padding: '1.5rem', boxShadow: "none",
-            maxHeight: '90vh', overflowY: 'auto'
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-              <h3 style={{ margin: 0, fontSize: '1.15rem', color: "var(--hos-green)", display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Palmtree size={20} /> 여행/휴가 모드 설정
-              </h3>
-              <button onClick={() => setShowVacationModal(false)} className="btn btn-secondary" style={{ padding: '0.25rem 0.5rem' }}>
-                <X size={16} />
-              </button>
-            </div>
-
-            {/* Vacation Quota & Anti-Escape Rule Banner */}
-            {(() => {
-              const vacQuota = storage.getMonthlyVacationQuota();
-              const emergencyCheck = storage.canRegisterEmergencyVacation();
-              const emergencyUsedCount = storage.getMonthlyEmergencyVacationCount();
-              return (
-                <>
-                  <div style={{
-                    background: 'rgba(16, 185, 129, 0.12)',
-                    border: '1px solid rgba(16, 185, 129, 0.35)',
-                    borderRadius: '8px',
-                    padding: '0.65rem 0.85rem',
-                    marginBottom: '1rem',
-                    fontSize: "0.875rem"
-                  }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 'bold', color: "var(--hos-green)", marginBottom: '0.25rem' }}>
-                      <span>🎯 이번 달 잔여 휴가: {vacQuota.remaining} / {vacQuota.max}일</span>
-                      <span style={{ fontSize: "0.875rem", color: "var(--hos-green)" }}>월 {vacQuota.max}일 공용 한도</span>
-                    </div>
-                    <div style={{ color: "var(--text-primary)", fontSize: "0.875rem", lineHeight: 1.45 }}>
-                      • <strong>일반 휴가 사전 예약제</strong>: 전날 밤 22:00 이전까지만 예약 가능 (최단 예약 가능일: {earliestVacDate})<br />
-                      • <strong>당일 긴급휴가</strong>: 월 2회, 오늘 하루(1일)만 즉시 사용 가능 (월 {vacQuota.max}일 쿼터 포함)<br />
-                      • 일반·긴급휴가는 월 {vacQuota.max}일 공용 한도에서 차감하며 무차감 휴가는 제외합니다.
-                    </div>
-                  </div>
-
-                  <form onSubmit={handleApplyVacation} style={{ background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)', padding: '1rem', borderRadius: '10px', marginBottom: '1.25rem' }}>
-                    <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
-                      <div style={{ flex: 1, minWidth: '120px' }}>
-                        <label style={{ fontSize: "0.875rem", color: 'var(--text-muted)', display: 'block', marginBottom: '0.2rem' }}>시작일 (당일 불가)</label>
-                        <input 
-                          type="date" 
-                          min={earliestVacDate}
-                          value={vacStartDate} 
-                          onChange={(e) => setVacStartDate(e.target.value)} 
-                          required 
-                          style={{ width: '100%', padding: '0.45rem', background: "var(--hos-subtle)", color: "var(--text-primary)", border: "1px solid var(--panel-border)", borderRadius: '6px', fontSize: "0.875rem" }}
-                        />
-                      </div>
-                      <div style={{ flex: 1, minWidth: '120px' }}>
-                        <label style={{ fontSize: "0.875rem", color: 'var(--text-muted)', display: 'block', marginBottom: '0.2rem' }}>종료일</label>
-                        <input 
-                          type="date" 
-                          min={vacStartDate || earliestVacDate}
-                          value={vacEndDate} 
-                          onChange={(e) => setVacEndDate(e.target.value)} 
-                          required 
-                          style={{ width: '100%', padding: '0.45rem', background: "var(--hos-subtle)", color: "var(--text-primary)", border: "1px solid var(--panel-border)", borderRadius: '6px', fontSize: "0.875rem" }}
-                        />
-                      </div>
-                    </div>
-                    <div style={{ marginBottom: '0.75rem' }}>
-                      <label style={{ fontSize: "0.875rem", color: 'var(--text-muted)', display: 'block', marginBottom: '0.2rem' }}>
-                        휴가 사유 (사유 불문 쿼터 차감)
-                      </label>
-                      <input 
-                        type="text" 
-                        placeholder="예: 허리 통증 병원, 가족 행사, 정기 휴식 등" 
-                        value={vacReason} 
-                        onChange={(e) => setVacReason(e.target.value)} 
-                        style={{ width: '100%', padding: '0.45rem', background: "var(--hos-subtle)", color: "var(--text-primary)", border: "1px solid var(--panel-border)", borderRadius: '6px', fontSize: "0.875rem" }}
-                      />
-                    </div>
-                    <button 
-                      type="submit" 
-                      disabled={vacQuota.remaining <= 0}
-                      className="btn btn-primary" 
-                      style={{
-                        width: '100%',
-                        padding: '0.55rem',
-                        background: vacQuota.remaining > 0 ? '#10b981' : '#475569',
-                        border: 'none',
-                        color: vacQuota.remaining > 0 ? '#000' : "var(--text-muted)",
-                        fontWeight: 'bold',
-                        fontSize: '0.85rem',
-                        cursor: vacQuota.remaining > 0 ? 'pointer' : 'not-allowed'
-                      }}
-                    >
-                      {vacQuota.remaining > 0 ? '🌴 휴가 사전 예약 등록 및 자동 연기' : `⛔ 이번 달 휴가 쿼터 소진 (0 / ${vacQuota.max}일)`}
-                    </button>
-                  </form>
-
-                  {/* Same-Day Emergency Vacation (1 day only, max 2/month) */}
-                  <form onSubmit={handleApplyEmergencyVacation} style={{
-                    background: 'rgba(245, 158, 11, 0.08)',
-                    border: '1px solid rgba(245, 158, 11, 0.35)',
-                    padding: '0.9rem 1rem',
-                    borderRadius: '10px',
-                    marginBottom: '1.25rem'
-                  }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
-                      <span style={{ fontSize: "0.875rem", fontWeight: 'bold', color: "var(--hos-gold)" }}>
-                        ⚡ 당일 긴급휴가 (오늘 하루만)
-                      </span>
-                      <span style={{
-                        fontSize: "0.875rem",
-                        color: emergencyUsedCount >= 2 ? "var(--hos-red)" : "var(--hos-gold)",
-                        background: 'rgba(245, 158, 11, 0.15)',
-                        padding: '0.15rem 0.45rem',
-                        borderRadius: '4px',
-                        fontWeight: 'bold'
-                      }}>
-                        이번 달 {emergencyUsedCount} / 2회 사용
-                      </span>
-                    </div>
-                    <p style={{ margin: '0 0 0.65rem 0', fontSize: "0.875rem", color: "var(--text-primary)", lineHeight: 1.4 }}>
-                      갑작스러운 컨디션 난조 등 긴급 상황 시 오늘({todayStr}) <strong>1일만</strong> 즉시 휴가 처리합니다. (월 총 휴가 {vacQuota.max}일 쿼터에서 1일 차감)
-                    </p>
-                    <div style={{ marginBottom: '0.65rem' }}>
-                      <input
-                        type="text"
-                        placeholder="긴급휴가 사유 (선택 · 예: 고열, 급체, 컨디션 난조)"
-                        value={emergencyVacReason}
-                        onChange={(e) => setEmergencyVacReason(e.target.value)}
-                        disabled={!emergencyCheck.allowed}
-                        style={{
-                          width: '100%',
-                          padding: '0.45rem',
-                          background: "var(--hos-subtle)",
-                          color: "var(--text-primary)",
-                          border: "1px solid var(--panel-border)",
-                          borderRadius: '6px',
-                          fontSize: "0.875rem",
-                          opacity: emergencyCheck.allowed ? 1 : 0.6
-                        }}
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={!emergencyCheck.allowed}
-                      className="btn"
-                      style={{
-                        width: '100%',
-                        padding: '0.52rem',
-                        background: emergencyCheck.allowed ? '#f59e0b' : '#475569',
-                        border: 'none',
-                        color: emergencyCheck.allowed ? '#000' : "var(--text-muted)",
-                        fontWeight: 'bold',
-                        fontSize: "0.875rem",
-                        cursor: emergencyCheck.allowed ? 'pointer' : 'not-allowed',
-                        borderRadius: '6px'
-                      }}
-                    >
-                      {emergencyCheck.allowed
-                        ? `⚡ 오늘(${todayStr}) 당일 긴급휴가 1일 사용`
-                        : `⛔ ${emergencyCheck.reason}`}
-                    </button>
-                  </form>
-
-                  {/* No-Quota 1-Day Recovery Vacation */}
-                  <div style={{
-                    background: 'rgba(56, 189, 248, 0.08)',
-                    border: '1px solid rgba(56, 189, 248, 0.35)',
-                    padding: '0.85rem 1rem',
-                    borderRadius: '10px',
-                    marginBottom: '1.25rem'
-                  }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-                      <span style={{ fontSize: "0.875rem", fontWeight: 'bold', color: "var(--hos-blue)" }}>
-                        🩺 당일 무차감 휴가 (오늘 하루만)
-                      </span>
-                      <span style={{
-                        fontSize: "0.875rem",
-                        color: '#bae6fd',
-                        background: 'rgba(56, 189, 248, 0.15)',
-                        padding: '0.15rem 0.45rem',
-                        borderRadius: '4px',
-                        fontWeight: 'bold'
-                      }}>
-                        잔여 차감 없음
-                      </span>
-                    </div>
-                    <p style={{ margin: '0 0 0.65rem 0', fontSize: "0.875rem", color: "var(--text-primary)", lineHeight: 1.4 }}>
-                      질병·회복 등으로 오늘({todayStr}) 1일만 쉬어야 할 때 잔여 휴가 차감 없이 휴가 처리하고 이후 복습을 1일씩 밉니다.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={handleApplyNoQuotaVacation}
-                      disabled={storage.isVacationDate(todayStr)}
-                      className="btn"
-                      style={{
-                        width: '100%',
-                        padding: '0.52rem',
-                        background: storage.isVacationDate(todayStr) ? '#475569' : '#0284c7',
-                        border: 'none',
-                        color: storage.isVacationDate(todayStr) ? "var(--text-muted)" : "var(--text-primary)",
-                        fontWeight: 'bold',
-                        fontSize: "0.875rem",
-                        cursor: storage.isVacationDate(todayStr) ? 'not-allowed' : 'pointer',
-                        borderRadius: '6px'
-                      }}
-                    >
-                      {storage.isVacationDate(todayStr)
-                        ? `✅ 오늘(${todayStr})은 이미 휴가로 등록됨`
-                        : `🩺 오늘(${todayStr}) 무차감 1일 휴가 적용`}
-                    </button>
-                  </div>
-                </>
-              );
-            })()}
-
-            {/* Existing Vacations */}
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                <h4 style={{ fontSize: '0.88rem', color: "var(--text-primary)", margin: 0 }}>등록된 휴가 내역</h4>
-                {vacations.some(v => v.endDate < todayStr) && (
-                  <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>
-                    (지난 휴가 {vacations.filter(v => v.endDate < todayStr).length}건 숨김)
-                  </span>
-                )}
-              </div>
-              {(() => {
-                const activeVacations = vacations.filter(v => v.endDate >= todayStr);
-                if (activeVacations.length === 0) {
-                  return (
-                    <p style={{ color: 'var(--text-muted)', fontSize: "0.875rem", margin: 0, padding: '0.5rem 0' }}>
-                      현재 진행 중이거나 예정된 휴가가 없습니다.
-                    </p>
-                  );
-                }
-                return (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                    {activeVacations.map(v => (
-                      <div key={v.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: "var(--hos-subtle)", padding: '0.5rem 0.75rem', borderRadius: '6px' }}>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                          <span style={{ fontSize: "0.875rem", color: "var(--hos-green)", fontWeight: 'bold' }}>
-                            {v.startDate} ~ {v.endDate} ({v.days}일간)
-                            {v.isEmergency && (
-                              <span style={{ fontSize: "0.78rem", background: 'rgba(245, 158, 11, 0.22)', color: "var(--hos-gold)", padding: '0.1rem 0.35rem', borderRadius: '4px', marginLeft: '0.4rem' }}>
-                                ⚡ 긴급
-                              </span>
-                            )}
-                            {v.countsTowardQuota === false && (
-                              <span style={{ fontSize: "0.78rem", background: 'rgba(56, 189, 248, 0.22)', color: "var(--hos-blue)", padding: '0.1rem 0.35rem', borderRadius: '4px', marginLeft: '0.4rem' }}>
-                                🩺 무차감
-                              </span>
-                            )}
-                            {v.startDate <= todayStr && v.endDate >= todayStr && (
-                              <span style={{ fontSize: "0.78rem", background: 'rgba(16, 185, 129, 0.2)', padding: '0.1rem 0.35rem', borderRadius: '4px', marginLeft: '0.4rem' }}>
-                                진행 중 🌴
-                              </span>
-                            )}
-                          </span>
-                          {v.reason && (
-                            <span style={{ fontSize: "0.875rem", color: "var(--text-muted)" }}>
-                              📝 {v.reason}
-                            </span>
-                          )}
-                        </div>
-                        <button 
-                          onClick={() => handleRevertVacation(v.id)}
-                          className="btn btn-secondary"
-                          style={{ padding: '0.25rem 0.5rem', fontSize: "0.875rem", color: "var(--hos-red)" }}
-                        >
-                          취소(원복)
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                );
-              })()}
             </div>
           </div>
         </div>
