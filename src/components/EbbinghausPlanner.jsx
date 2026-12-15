@@ -409,15 +409,6 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
     refreshData();
   };
 
-  const handleFullResetAll14714 = () => {
-    if (window.confirm("모든 강의의 복습 기록(완료 항목 포함)을 초기화하고, 오늘부터 하루 최대 3개씩 14714(5회) 복습 스케줄로 다시 새출발하시겠습니까?\n\n• 완료/미완료된 모든 복습이 초기화됩니다.\n• 1, 4, 7, 14, 30일 간격으로 5회 복습이 재설정됩니다.\n• 하루에 복습이 최대 3개를 넘지 않도록 예쁘게 분배됩니다.")) {
-      const count = storage.resetAllLectures14714FromToday(3);
-      alert(`🎉 복습 전면 초기화 완료!\n총 ${count}개 강의의 복습 일정이 오늘부터 하루 최대 3개씩 14714 주기로 다시 설정되었습니다! 🔥`);
-      setShowManageModal(false);
-      refreshData();
-    }
-  };
-
   const changeTodayVacation = (cancel = false) => {
     const prompt = cancel
       ? '오늘 휴가를 취소할까요? 이번 달 사용 횟수 1회와 되돌릴 수 있는 복습 일정이 복구돼요.'
@@ -590,12 +581,12 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
             onClick={() => setShowManageModal(true)}
             className="btn btn-secondary"
             style={{ fontSize: "0.875rem", padding: '0.4rem 0.75rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
-            title="복습 초기화, 휴가 모드, 재배치 관리"
+            title="휴가 및 복습 일정 관리"
           >
             <Settings size={15} /> 복습 설정
           </button>
 
-          {scoringAt ? <span className="hos-score-status">신규 과목 점수화 활성</span> : <button className="btn btn-secondary" onClick={()=>{if(window.confirm('활성화 이후 새로 등록하는 과목의 복습에만 성취도 평가와 14일차 점수화를 적용합니다. 활성화할까요?')) setScoringAt(storage.enableScoring());}}>점수화 활성화</button>}
+          {!scoringAt && <button className="btn btn-secondary" onClick={()=>{if(window.confirm('활성화 이후 새로 등록하는 과목의 복습에만 성취도 평가와 14일차 점수화를 적용합니다. 활성화할까요?')) setScoringAt(storage.enableScoring());}}>점수화 활성화</button>}
           {onClose && (
             <button 
               onClick={onClose}
@@ -2045,41 +2036,26 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
 
 
-              {/* Option 1: 14714 새출발 */}
-              <div style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '10px', padding: '1rem' }}>
-                <div style={{ fontWeight: 'bold', color: "var(--hos-red)", fontSize: '0.92rem', marginBottom: '0.25rem' }}>
-                  🔥 복습 전면 초기화 & 14714 새출발
-                </div>
-                <p style={{ fontSize: "0.875rem", color: 'var(--text-muted)', margin: '0 0 0.75rem 0', lineHeight: 1.4 }}>
-                  완료된 복습까지 모두 초기화하고, 오늘부터 하루 최대 3개씩 14714(5회) 주기로 쾌적하게 다시 시작합니다.
-                </p>
-                <button
-                  onClick={handleFullResetAll14714}
-                  className="btn btn-primary"
-                  style={{ width: '100%', background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)', border: 'none', padding: '0.5rem', fontSize: '0.85rem', fontWeight: 'bold' }}
-                >
-                  <RotateCcw size={15} /> 지금 초기화하고 14714 새출발
-                </button>
-              </div>
-
               <section className="glass-panel" aria-labelledby="today-vacation-heading" style={{ padding: '1rem' }}>
                 <h4 id="today-vacation-heading" style={{ margin: 0 }}>여행·휴가</h4>
                 <p>이번 달 <strong>{vacationQuota.remaining}회 남음</strong> / 총 4회</p>
                 <p>오늘 하루만 적용돼요. 오늘부터 예정된 미완료 복습이 하루씩 밀려요.</p>
-                <button type="button" className="btn btn-primary" onClick={() => changeTodayVacation()}
-                  disabled={vacationToday || vacationQuota.remaining === 0}>
-                  {vacationToday ? '오늘 휴가 사용 완료'
-                    : vacationQuota.remaining === 0 ? '이번 달 휴가 사용 완료'
-                    : '오늘 휴가 쓰기'}
-                </button>
-                {cancellableVacation && <button type="button" className="btn btn-secondary"
-                  style={{ marginLeft: '.5rem' }} onClick={() => changeTodayVacation(true)}>
-                  오늘 휴가 취소
-                </button>}
+                <div className="hos-vacation-actions">
+                  <button type="button" className="btn btn-primary" onClick={() => changeTodayVacation()}
+                    disabled={vacationToday || vacationQuota.remaining === 0}>
+                    {vacationToday ? '오늘 휴가 사용 완료'
+                      : vacationQuota.remaining === 0 ? '이번 달 휴가 사용 완료'
+                      : '오늘 휴가 쓰기'}
+                  </button>
+                  {cancellableVacation && <button type="button" className="btn btn-secondary"
+                    onClick={() => changeTodayVacation(true)}>
+                    오늘 휴가 취소
+                  </button>}
+                </div>
                 {vacationMessage && <p role="status">{vacationMessage}</p>}
               </section>
 
-              {/* Option 3: 밀린 복습 스마트 재배치 */}
+              {/* 밀린 복습 재배치 */}
               <div style={{ background: 'rgba(139, 92, 246, 0.1)', border: '1px solid rgba(139, 92, 246, 0.3)', borderRadius: '10px', padding: '1rem' }}>
                 <div style={{ fontWeight: 'bold', color: "var(--hos-purple)", fontSize: '0.92rem', marginBottom: '0.25rem' }}>
                   ⚡ 밀린 복습 스마트 분배

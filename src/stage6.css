@@ -155,7 +155,7 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
 .hos6-shell .hos-review .hos-week-day[data-today=yes]{border-color:var(--hos-blue)!important}.hos6-shell .hos-review .hos-week-day[data-vacation=yes]{border-color:var(--hos-green)!important}
 .hos6-shell .hos-review .hos-week-day [title="클릭하여 복습 성취도(상/중/하) 평가 및 완료"]{grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"badge subject actions" "range range range";grid-template-rows:auto auto;min-height:0!important;gap:3px;padding:4px!important}
 .hos6-shell .hos-review .hos-week-day [title="클릭하여 복습 성취도(상/중/하) 평가 및 완료"]>div:first-child>div:last-child{gap:2px!important;flex-wrap:wrap!important;justify-content:end}
-.hos-review-menu{position:relative}.hos-review-menu>summary{list-style:none;cursor:pointer;min-width:28px;min-height:32px;display:grid;place-items:center;font-size:20px;line-height:1}.hos-review-menu>summary::-webkit-details-marker{display:none}.hos-review-menu-actions{display:flex;flex-direction:column;gap:3px;min-width:40px}.hos-review-menu[open]{grid-column:1/-1}.hos-review-menu-actions button{width:100%}.hos-score-status{font-size:13px;color:var(--hos-green)}
+.hos-review-menu{position:relative}.hos-review-menu>summary{list-style:none;cursor:pointer;min-width:28px;min-height:32px;display:grid;place-items:center;font-size:20px;line-height:1}.hos-review-menu>summary::-webkit-details-marker{display:none}.hos-review-menu-actions{display:flex;flex-direction:column;gap:3px;min-width:40px}.hos-review-menu[open]{grid-column:1/-1}.hos-review-menu-actions button{width:100%}
 
 /* RC2: tablet-first week lanes and independent diary timeline. */
 .hos6-shell .hos-review .hos-review-week{grid-template-columns:repeat(7,minmax(0,1fr))!important;gap:5px!important;align-items:stretch!important;overflow-x:visible!important;min-width:0}
@@ -277,4 +277,19 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
 .hos6-shell .hos6-home-grid :is(.hos-study,.hos-forest){flex:1 1 auto!important}
 .hos6-shell .hos6-home-grid :is(.hos-study-focus,.hos-calendar){flex:1 1 auto!important}
 .hos6-shell .hos-daily-meta{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+}
+
+
+.hos-vacation-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: .5rem;
+  margin-top: .65rem;
+}
+.hos-vacation-actions > .btn {
+  min-width: 0;
+  min-height: 44px;
+  justify-content: center;
+  text-align: center;
+  word-break: keep-all;
 }

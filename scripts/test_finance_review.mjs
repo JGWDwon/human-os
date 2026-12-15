@@ -61,7 +61,6 @@ test('D1 and D4 remain intact during D7 hold, recovery and soft deletion',()=>{
   assert.deepEqual(item.rounds[d4.id].marks[a.id],['○','○']);
   assert.deepEqual(item.rounds[d7.id].marks[a.id],['△','○']);
   assert.equal(storage.getLectures()[0].reviews[1].isCompleted,true);
-  storage.resetAllLectures14714FromToday();
   assert.equal(storage.getLectures().find(x=>x.id===lecture.id).reviews[1].id,d4.id);
 });
 
