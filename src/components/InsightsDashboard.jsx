@@ -3,7 +3,7 @@ import { BarChart2, Trophy, Timer, Zap, Calendar, ArrowLeft, Flame, CheckCircle2
 import { storage, getSubjectColor, SUBJECT_COLORS, calculateSleepDuration } from '../utils/storage';
 import StudyTimetable from './StudyTimetable';
 import SubjectModal from './SubjectModal';
-import { recordedMinutes, readPomodoroRecords, summarizeSources } from '../utils/recordCoverage';
+import { recordedMinutes, readPomodoroRecords } from '../utils/recordCoverage';
 
 export default function InsightsDashboard({ onClose }) {
   const [stats, setStats] = useState(() => storage.getAllTimeStats());
@@ -142,7 +142,7 @@ export default function InsightsDashboard({ onClose }) {
 
   const currentStats = stats || { activeDays: 0, totalFocusMins: 0 };
   const recordedDays = weeklyTrend.filter(d => d.hasRecord && !d.recordLabel).length;
-  const sourceCoverage = summarizeSources(readPomodoroRecords(localStorage), weeklyTrend.map(d => d.dateStr), todayStr, d => storage.getDailySessions(d), d => storage.isVacationDate(d));
+  const elapsedDays = weeklyTrend.filter(day => day.dateStr <= todayStr).length;
   const dailyAvgMins = recordedDays ? Math.round(totalWeeklyMinutes / recordedDays) : null;
   const bestDay = weeklyTrend.reduce((best, cur) => (cur.minutes > (best?.minutes || 0) ? cur : best), null);
   
@@ -291,7 +291,7 @@ export default function InsightsDashboard({ onClose }) {
               <Timer size={14} color="#c084fc" /> 선택 주 기록 집중 (일~토)
             </div>
             <div style={{ fontSize: '1.35rem', fontWeight: 'bold', color: "var(--hos-purple)", marginTop: '0.15rem' }}>
-              {recordedDays ? formatTime(totalWeeklyMinutes) : sourceCoverage.elapsedDays ? '미기록' : '미도래'}
+              {recordedDays ? formatTime(totalWeeklyMinutes) : elapsedDays ? '미기록' : '미도래'}
             </div>
           </div>
         </div>
@@ -348,7 +348,7 @@ export default function InsightsDashboard({ onClose }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', padding: '0.35rem 0.75rem', borderRadius: '8px' }}>
             <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>주간 기록 공부:</span>
             <span style={{ fontSize: '0.92rem', fontWeight: 'bold', color: "var(--hos-green)" }}>
-              {recordedDays ? formatTime(totalWeeklyMinutes) : sourceCoverage.elapsedDays ? '미기록' : '미도래'}
+              {recordedDays ? formatTime(totalWeeklyMinutes) : elapsedDays ? '미기록' : '미도래'}
             </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', background: 'rgba(99, 102, 241, 0.12)', border: '1px solid rgba(129, 140, 248, 0.3)', padding: '0.35rem 0.6rem', borderRadius: '8px' }}>
@@ -445,8 +445,8 @@ export default function InsightsDashboard({ onClose }) {
           <div style={{ background: 'rgba(99, 102, 241, 0.08)', border: '1px solid rgba(129, 140, 248, 0.25)', borderRadius: '8px', padding: '0.65rem 0.85rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
             <div>
               <div style={{ fontSize: "0.875rem", color: "var(--hos-blue)", display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>인풋 vs 아웃풋 밸런스 (주간)</span>
-                <span style={{ fontSize: "0.78rem", color: 'var(--text-muted)' }}>강의:복습 (상세 기록 기준)</span>
+                <span>강의·복습 비율 (주간)</span>
+                <span style={{ fontSize: "0.78rem", color: 'var(--text-muted)' }}>강의 : 복습</span>
               </div>
               <div style={{ fontSize: '0.9rem', fontWeight: 'bold', color: "var(--text-primary)", marginTop: '0.15rem', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
                 <span style={{ color: "var(--hos-blue)" }}>🎧 {weeklyDetailMinutes > 0 ? Math.round((weeklyLectureMins / weeklyDetailMinutes) * 100) : 0}%</span>
@@ -506,9 +506,6 @@ export default function InsightsDashboard({ onClose }) {
                 (일평균 {Math.round(weeklyMealTotalMins / 7)}분)
               </span>
             </div>
-            <div style={{ fontSize: "0.78rem", color: 'var(--text-muted)', marginTop: '0.15rem' }}>
-              식사 루틴 규칙성 유지
-            </div>
           </div>
 
           {/* Weekly Sleep Card */}
@@ -524,9 +521,6 @@ export default function InsightsDashboard({ onClose }) {
                 </span>
               )}
             </div>
-            <div style={{ fontSize: "0.78rem", color: 'var(--text-muted)', marginTop: '0.15rem' }}>
-              {weeklySleepRecordedDays > 0 ? `기록 ${weeklySleepRecordedDays}일 반영` : '취침·기상 시각 직접 입력'}
-            </div>
           </div>
         </div></section>
 
@@ -538,14 +532,6 @@ export default function InsightsDashboard({ onClose }) {
               <h3 style={{ fontSize: '0.98rem', margin: 0, color: 'var(--text-primary)', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                 <Calendar size={16} color="#8b5cf6" /> 일별 집중 시간
               </h3>
-              <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>
-                기록 {weeklyTrend.filter(d => d.hasRecord && d.dateStr <= todayStr).length}/{weeklyTrend.filter(d => d.dateStr <= todayStr).length}일. 미기록 ≠ 0분.
-              </span>
-              <div className="hos-help hos-report-source"><strong>기록 범위 및 집계 근거</strong><p>타이머 일별 합계 기준. 과목·강의·복습 분류와 타임테이블은 상세 기록 기준(기존 추정 포함)이라 합계가 다를 수 있습니다.</p><div style={{ fontSize: "0.875rem", color: 'var(--text-muted)', marginTop: '0.35rem', lineHeight: 1.5 }}>
-                기록 범위: {sourceCoverage.first ? `${sourceCoverage.first} ~ ${sourceCoverage.last}` : '확인된 타이머 없음'} · 휴가 등록 {sourceCoverage.vacationDays}일(실제 휴식 여부 미확인).<br />
-                일별 총계: {recordedDays ? formatTime(sourceCoverage.timerMinutes) : '미기록'} · 분 명시 상세 합: {sourceCoverage.explicitDetailCount ? formatTime(sourceCoverage.explicitDetailMinutes) : '미기록'} · 기존 분류 보완: 25분 × {sourceCoverage.fallbackCount}건 · 상세 이상값 {sourceCoverage.invalidDetailCount}건.<br />
-                별도 집중 세션 기록 합: {sourceCoverage.focusCount ? formatTime(sourceCoverage.focusMinutes) : '미기록'} (이상값 {sourceCoverage.invalidFocusCount}건). 시간 겹침 가능성이 있어 타이머 합에 더하지 않습니다.
-              </div></div>
             </div>
 
             {/* Goal Guideline Legend */}
@@ -731,9 +717,6 @@ export default function InsightsDashboard({ onClose }) {
             <h3 style={{ fontSize: '0.98rem', margin: 0, color: 'var(--text-primary)', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
               <PieChart size={17} color="#38bdf8" /> 과목별 공부시간
             </h3>
-            <span style={{ fontSize: "0.875rem", color: 'var(--text-muted)' }}>
-
-            </span>
           </div>
 
           <button
@@ -782,7 +765,7 @@ export default function InsightsDashboard({ onClose }) {
               })
             ) : (
               <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: "0.875rem", color: 'var(--text-muted)' }}>
-                이번 주 기록된 과목별 집중 시간이 없습니다. 타이머 시작 시 과목을 선택해주세요.
+                이번 주 과목별 기록 없음
               </div>
             )}
           </div>
@@ -823,9 +806,6 @@ export default function InsightsDashboard({ onClose }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.35rem' }}>
               <span style={{ fontSize: "0.875rem", fontWeight: 'bold', color: "var(--hos-green)" }}>
                 📅 {activeDayForDetail.dayName}요일 ({activeDayForDetail.dateShort}){activeDayForDetail.isToday ? ' · 오늘' : ''} 밸런스 ({daySubjectTotalMins > 0 ? formatTime(daySubjectTotalMins) : '0분'})
-              </span>
-              <span style={{ fontSize: "0.78rem", color: 'var(--text-muted)' }}>
-                상단 그래프에서 다른 요일 클릭 시 즉시 전환
               </span>
             </div>
 

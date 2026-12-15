@@ -32,7 +32,7 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
 @media(min-width:1051px){.hos6-shell.app-container{padding-left:204px;padding-right:22px}.hos6-sidebar{width:184px;padding:18px 10px}.hos6-nav button{font-size:14px;gap:8px;padding:10px}.hos6-sidebar .hos6-brand{padding-left:4px}.hos6-home-grid{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}}
 @media(max-width:760px){.hos6-shell .hos6-header{display:block}.hos6-shell .hos-status-row{margin-top:12px}.hos6-home-grid{grid-template-columns:1fr!important}.hos-week-day{grid-template-columns:78px minmax(0,1fr)!important}.hos-study-focus .hos-clock{width:190px}.hos-study-focus .hos-clock-face strong{font-size:48px}.hos-home-review h2{font-size:16px}}
 
-.hos-report-section{padding:14px!important}.hos-report-section>h3{margin:0 0 12px!important}.hos-insights .hos-insight-trends>.hos-report-section{order:2}.hos-report-source{font-size:12px;line-height:1.5}.hos-duration-options{width:100%;box-sizing:border-box}.hos-duration-options>div{margin:4px 0 8px!important}
+.hos-report-section{padding:14px!important}.hos-report-section>h3{margin:0 0 12px!important}.hos-insights .hos-insight-trends>.hos-report-section{order:2}.hos-duration-options{width:100%;box-sizing:border-box}.hos-duration-options>div{margin:4px 0 8px!important}
 
 /* v1.2.1 tablet layout */
 .hos6-shell .hos-review .hos-review-week {

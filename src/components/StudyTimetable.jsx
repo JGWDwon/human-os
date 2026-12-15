@@ -566,7 +566,6 @@ export default function StudyTimetable({
         </div>
       )}
 
-      <p style={{fontSize:12,color:'var(--text-muted)',margin:0}}>시간표 합계는 상세 시각 기록만 오전 5시~익일 5시로 집계합니다. 기존 달력 기준 총계와 다를 수 있으며, 상세가 없는 기록은 추정하지 않습니다. 중첩 기록은 원본을 유지합니다.</p>
       {/* Main Weekly Timetable Container */}
       <div style={{ background: "var(--hos-subtle)", padding: '1.25rem', borderRadius: '14px', border: "1px solid var(--panel-border)" }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
