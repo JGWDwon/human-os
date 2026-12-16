@@ -223,6 +223,7 @@ function App() {
         
         <aside className="hos6-sidebar" aria-label="주 메뉴">
           <button className="hos6-brand" onClick={() => setActiveView('main')}><span className="hos6-brand-mark">H</span><span>human.os<small>나의 학습 공간</small></span></button>
+          <div className="hos6-sidebar-caption">개인 학습 공간<br/>학습기록용 · HUMAN-OS</div>
           <nav className="hos6-nav">
             <button aria-label="나의 공부방" title="나의 공부방" aria-current={activeView === 'main' ? 'page' : undefined} onClick={() => setActiveView('main')}><Target size={20}/><span>나의 공부방</span></button>
             <button aria-label="에빙하우스 복습" title="에빙하우스 복습" aria-current={['ebbinghaus','finance-review'].includes(activeView) ? 'page' : undefined} onClick={showReviewPlanner}><BookOpen size={20}/><span>에빙하우스 복습</span></button>
@@ -231,10 +232,31 @@ function App() {
             {relayEnabled && <button aria-label="AI 코칭 · PC 연결" title="AI 코칭 · PC 연결" aria-current={activeView === 'coach' ? 'page' : undefined} onClick={() => {setActiveView('coach'); setCoachJump(v => v + 1);}}><Sparkles size={20}/><span>AI 코칭 · PC 연결</span></button>}
             <button aria-label="환경 설정" title="환경 설정" aria-current={activeView === 'settings' ? 'page' : undefined} onClick={() => setActiveView('settings')}><Settings size={20}/><span>환경 설정</span></button>
           </nav>
-          <div className="hos6-sidebar-foot">개인 학습 공간<br/>학습기록용 · HUMAN-OS</div>
+          <div className="hos6-sidebar-foot">
+            <div className="hos6-sidebar-tools" role="group" aria-label="화면 도구">
+              <button type="button" onClick={() => setTheme(v => v === 'dark' ? 'light' : 'dark')}
+                aria-label={theme === 'dark' ? '일반 모드로 전환' : '다크 모드로 전환'}
+                title={theme === 'dark' ? '일반 모드로 전환' : '다크 모드로 전환'}>
+                {theme === 'dark' ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}
+              </button>
+              <button type="button" onClick={handleApplyUpdate}
+                aria-label={updateAvailable ? '업데이트 적용' : '새로고침'}
+                title={updateAvailable ? '업데이트 적용' : '새로고침'}>
+                <RotateCw size={18} aria-hidden="true" />
+                {updateAvailable && <span className="hos6-update-dot" aria-hidden="true" />}
+              </button>
+            </div>
+          </div>
         </aside>
         <header className="hos6-header" data-home={activeView === 'main' ? 'yes' : 'no'}>
-          <div className="hos6-header-top"><div><p className="hos6-eyebrow">MY LEARNING SPACE</p><h1>{({main:'나의 공부방',ebbinghaus:'에빙하우스 복습','finance-review':'재무 복습',insights:'성장 리포트',settings:'환경 설정',coach:'AI 코칭 · PC 연결'})[activeView]}</h1><p className="hos6-date">{todayFormatted}</p></div>{activeView === 'main' && <div className="hos-goal-host" ref={setGoalHost} />}<div className="hos-toolbar"><button type="button" className="hos-theme" onClick={() => setTheme(v => v === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? '일반 모드로 전환' : '다크 모드로 전환'}>{theme === 'dark' ? <Sun size={19}/> : <Moon size={19}/>}<span>{theme === 'dark' ? '일반 모드' : '다크 모드'}</span></button><button onClick={handleApplyUpdate} className="btn btn-secondary hos6-refresh"><RotateCw size={18}/>{updateAvailable ? '업데이트 준비' : '새로고침'}</button></div></div>
+          <div className="hos6-header-top">
+            <div>
+              <p className="hos6-eyebrow">MY LEARNING SPACE</p>
+              <h1>{({main:'나의 공부방',ebbinghaus:'에빙하우스 복습','finance-review':'재무 복습',insights:'성장 리포트',settings:'환경 설정',coach:'AI 코칭 · PC 연결'})[activeView]}</h1>
+              <p className="hos6-date">{todayFormatted}</p>
+            </div>
+            {activeView === 'main' && <div className="hos-goal-host" ref={setGoalHost} />}
+          </div>
           <div className="hos-status-row">
 
             <button type="button" className="hos-exam-card" onClick={() => setShowDDayModal(true)}><Target size={22}/>{dDays.map((d,idx)=><div key={d.id || idx}><span className="hos-label">{d.label}</span><strong>{calcDDay(d.targetDate) || '-'}</strong></div>)}</button>

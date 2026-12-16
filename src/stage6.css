@@ -196,25 +196,7 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
 .hos6-shell .hos-study-focus .hos-mode>div{grid-template-columns:repeat(4,minmax(0,1fr))!important}
 .hos6-shell .hos-study-focus .hos-mode button{min-width:0;white-space:nowrap;font-size:clamp(11px,1vw,14px)!important;padding:6px 3px!important;gap:4px!important;display:flex;align-items:center;justify-content:center}
 .hos6-shell .hos-study-focus .hos-mode button svg{flex-shrink:0}
-.hos6-shell .hos6-header[data-home=yes]{gap:10px;align-items:flex-start;flex-wrap:wrap}
-.hos6-shell .hos6-header[data-home=yes] .hos6-header-top{flex:1 1 680px;min-width:0;gap:10px;flex-wrap:wrap;align-items:flex-start}
-.hos6-shell .hos6-header[data-home=yes] .hos6-header-top>div:first-child{flex:0 0 auto;white-space:nowrap;padding-top:4px}
-.hos6-shell .hos6-header[data-home=yes] .hos-toolbar{flex:0 0 auto;align-self:center}
-.hos6-shell .hos-goal-host{flex:1 1 300px;min-width:0;max-width:680px}
-.hos6-shell .hos-goal-host .hos-goal-surface{padding:8px 10px!important;margin:0!important;min-width:0;border-radius:10px!important}
-.hos6-shell .hos-goal-host .hos-section-title{margin:0 0 4px!important;gap:6px}
-.hos6-shell .hos-goal-host .hos-section-title h2{font-size:12px!important;margin:0}
-.hos6-shell .hos-goal-host .hos-section-title>span{font-size:11px}
-.hos6-shell .hos-goal-host .hos-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-.hos6-shell .hos-goal-host .hos-study-metric{padding:5px 8px!important;gap:3px;min-width:0}
-.hos6-shell .hos-goal-host .hos-study-metric>strong{font-size:19px!important;line-height:1.15}
-.hos6-shell .hos-goal-host .hos-study-metric>strong small{font-size:11px}
-.hos6-shell .hos-goal-host .hos-study-metric>span{font-size:11px!important;overflow-wrap:anywhere}
-.hos6-shell .hos-goal-host .hos-progress{height:4px!important}
-.hos6-shell .hos-goal-host .hos-goal-details{margin:4px 0 0!important}
-.hos6-shell .hos-goal-host .hos-goal-details>summary{font-size:11px;min-height:26px;padding:4px 0;cursor:pointer}
-@media(max-width:1050px){.hos6-shell .hos6-header[data-home=yes] .hos6-header-top{flex-basis:100%}.hos6-shell .hos-goal-host{max-width:none}.hos6-shell .hos-study-focus .hos-mode button{font-size:12px!important}}
-@media(max-width:760px){.hos6-shell .hos6-home-grid{grid-template-columns:minmax(0,1fr)!important}.hos6-shell .hos6-header[data-home=yes] .hos6-header-top{display:flex;flex-wrap:wrap}.hos6-shell .hos-goal-host{order:3;flex-basis:100%;max-width:none}.hos6-shell .hos6-header[data-home=yes] .hos-status-row{margin-top:8px}}
+@media(max-width:1050px){.hos6-shell .hos-study-focus .hos-mode button{font-size:12px!important}}
 @media(max-width:380px){.hos6-shell .hos-study-focus .hos-mode button{font-size:10px!important;gap:2px!important}.hos6-shell .hos-study-focus .hos-mode button svg{width:11px}}
 
 /* RC5: explicit stretch in nested flex columns; compact four-part header. */
@@ -222,29 +204,110 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
 .hos6-shell .hos6-home-grid > :is(.hos-focus-column,.hos-context-column){width:100%;box-sizing:border-box;justify-self:stretch;align-self:start;align-items:stretch!important}
 .hos6-shell .hos6-home-grid :is(.hos-study,.hos-forest){width:100%;max-width:none;box-sizing:border-box;align-self:stretch!important;align-items:stretch!important}
 .hos6-shell .hos6-home-grid :is(.hos-study-focus,.hos-study-log,.hos-timeline,.hos-home-review,.hos-calendar,.hos-life-log,.hos6-coach){width:100%;max-width:none;box-sizing:border-box;align-self:stretch!important}
-.hos6-shell .hos6-header[data-home=yes]{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center!important;gap:12px;margin-bottom:12px}
-.hos6-shell .hos6-header[data-home=yes] .hos6-header-top{display:contents!important}
-.hos6-shell .hos6-header[data-home=yes] .hos6-header-top>div:first-child{padding:0;white-space:nowrap}
-.hos6-shell .hos6-header[data-home=yes] h1{font-size:clamp(20px,1.65vw,27px);margin:0 0 3px}
-.hos6-shell .hos6-header[data-home=yes] .hos-toolbar{align-self:center;flex-wrap:nowrap;gap:6px}
-.hos6-shell .hos6-header[data-home=yes] .hos-status-row{margin:0;align-self:center}
-.hos6-shell .hos6-header[data-home=yes] .hos-status-row button{min-height:48px!important;padding:7px 9px;gap:7px;white-space:nowrap}
-.hos6-shell .hos6-header[data-home=yes] .hos-toolbar button{min-height:44px;padding:7px 9px;white-space:nowrap}
-.hos6-shell .hos-goal-host{width:100%;max-width:none;min-width:0;order:0}
-.hos6-shell .hos-goal-host .hos-goal-surface{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 8px;padding:6px 9px!important}
-.hos6-shell .hos-goal-host .hos-section-title{display:none}
-.hos6-shell .hos-goal-host .hos-metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.hos6-shell .hos-goal-host .hos-study-metric{background:transparent;border:0;padding:0!important;gap:1px}
-.hos6-shell .hos-goal-host .hos-study-metric>span:first-child{font-size:11px!important;white-space:nowrap}
-.hos6-shell .hos-goal-host .hos-study-metric>span:last-child{font-size:10px!important;line-height:1.2}
-.hos6-shell .hos-goal-host .hos-study-metric>strong{font-size:17px!important;white-space:nowrap}
-.hos6-shell .hos-goal-host .hos-progress{margin-top:1px}
-.hos6-shell .hos-goal-host .hos-goal-details{margin:0!important;min-width:0}
-.hos6-shell .hos-goal-host .hos-goal-details>summary{font-size:11px;max-width:92px;min-height:40px;display:flex;align-items:center;cursor:pointer;line-height:1.3}
-.hos6-shell .hos-goal-host .hos-goal-surface:has(.hos-goal-details[open]){grid-template-columns:minmax(0,1fr)}
-.hos6-shell .hos-goal-host .hos-goal-details[open]>summary{max-width:none;min-height:28px}
-@media(max-width:1250px){.hos6-shell .hos6-header[data-home=yes]{grid-template-columns:auto minmax(0,1fr) auto;gap:8px}.hos6-shell .hos-goal-host{grid-column:2;grid-row:1}.hos6-shell .hos6-header[data-home=yes] .hos-toolbar{grid-column:3;grid-row:1}.hos6-shell .hos6-header[data-home=yes] .hos-status-row{grid-column:3;grid-row:2}.hos6-shell .hos-goal-host{grid-row:1/3}.hos6-shell .hos6-header[data-home=yes] .hos6-header-top>div:first-child{grid-row:1/3}}
-@media(max-width:760px){.hos6-shell .hos6-home-grid{grid-template-columns:minmax(0,1fr)!important}.hos6-shell .hos6-header[data-home=yes]{grid-template-columns:minmax(0,1fr) auto;gap:8px}.hos6-shell .hos6-header[data-home=yes] .hos6-header-top>div:first-child{grid-row:1}.hos6-shell .hos6-header[data-home=yes] .hos-toolbar{grid-column:2;grid-row:1}.hos6-shell .hos-goal-host{grid-column:1/-1;grid-row:2}.hos6-shell .hos6-header[data-home=yes] .hos-status-row{grid-column:1/-1;grid-row:3;justify-self:end}}
+
+
+/* Study room header */
+.hos6-shell .hos6-header[data-home=yes] {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  grid-template-areas: "title goals exams";
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.hos6-header[data-home=yes] .hos6-header-top { display: contents; }
+.hos6-header[data-home=yes] .hos6-header-top > div:first-child { grid-area: title; min-width: 0; }
+.hos6-header[data-home=yes] .hos-goal-host { grid-area: goals; min-width: 0; display: flex; align-self: stretch; }
+.hos6-shell .hos6-header[data-home=yes] .hos-status-row { grid-area: exams; margin: 0; min-width: 0; align-self: stretch; }
+.hos6-shell .hos6-header[data-home=yes] :is(.hos-goal-surface, .hos-exam-card) {
+  box-sizing: border-box;
+  min-height: 86px !important;
+  padding: 8px 12px !important;
+  margin: 0 !important;
+  border: 1px solid var(--panel-border);
+  border-radius: 12px !important;
+  background: var(--panel-bg);
+}
+.hos6-shell .hos6-header[data-home=yes] h1 { font-size: clamp(18px, 1.7vw, 25px); margin: 0 0 4px; }
+.hos6-header[data-home=yes] .hos6-date { margin: 0; font-size: 12px; }
+.hos6-shell .hos6-header[data-home=yes] .hos-exam-card { width: 100%; gap: 10px; flex-wrap: wrap; }
+.hos6-header[data-home=yes] .hos-exam-card > div { min-width: 0; max-width: 9rem; white-space: normal; overflow-wrap: anywhere; }
+.hos6-header[data-home=yes] .hos-exam-card strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hos6-header[data-home=yes] .hos-exam-card .hos-label { font-size: 11px; }
+.hos6-shell .hos6-header[data-home=yes] .hos-goal-surface { flex: 1; min-width: 0; align-content: center; }
+.hos-goal-host .hos-metric-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.hos6-shell .hos-goal-host .hos-study-metric { background: transparent; border: 0; padding: 0 !important; gap: 2px; min-width: 0; }
+.hos-goal-host .hos-study-metric > span { font-size: 12px !important; word-break: keep-all; }
+.hos-goal-host .hos-study-metric > strong { font-size: 18px !important; white-space: nowrap; }
+.hos-goal-host .hos-study-metric > strong small { font-size: 11px; }
+.hos-goal-gauge {
+  height: 5px;
+  margin: 4px 0 16px;
+  position: relative;
+  background: var(--panel-border);
+  border-radius: 999px;
+}
+.hos-goal-gauge-fill {
+  display: block;
+  height: 100%;
+  background: var(--hos-blue);
+  border-radius: inherit;
+  transition: width .2s ease;
+}
+.hos-goal-tick {
+  position: absolute;
+  top: -2px;
+  height: 9px;
+  border-left: 2px solid var(--text-muted);
+  color: var(--text-secondary);
+}
+.hos-goal-tick[data-end=true] { transform: translateX(-100%); }
+.hos-goal-tick[data-reached=true] { border-color: var(--hos-green); color: var(--hos-green); }
+.hos-goal-tick > span {
+  position: absolute;
+  top: 10px;
+  left: 0;
+  transform: translateX(-100%);
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.hos-goal-tick[data-end=true] > span { left: 0; transform: translateX(-100%); }
+.hos6-sidebar-caption { padding: 4px 6px 0; color: var(--text-muted); font-size: 12px; line-height: 1.4; }
+.hos6-sidebar-caption + .hos6-nav { margin-top: 20px; }
+.hos6-sidebar-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.hos6-sidebar-tools button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 9px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.hos6-sidebar-tools button:hover, .hos6-sidebar-tools button:focus-visible { color: var(--hos-blue); }
+.hos6-update-dot { position: absolute; top: 6px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--hos-gold); }
+@media(max-width: 1050px) and (min-width: 761px) {
+  .hos6-sidebar-caption { display: none; }
+  .hos6-sidebar .hos6-sidebar-foot { display: block; padding: 8px 0 0; }
+  .hos6-sidebar-tools { justify-content: center; }
+}
+@media(max-width:760px){.hos6-shell .hos6-home-grid{grid-template-columns:minmax(0,1fr)!important}}
+@media(max-width: 760px) {
+  .hos6-sidebar-foot { display: flex; justify-content: flex-end; padding: 8px 4px 0; }
+  .hos6-sidebar-tools { margin: 0; }
+  .hos6-shell .hos6-header[data-home=yes] {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-areas: "title exams" "goals goals";
+    gap: 8px;
+  }
+}
+@media(max-width: 360px) {
+  .hos6-shell .hos6-header[data-home=yes] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "goals" "exams"; }
+}
 
 /* RC6: fold timeline inside timer; full-width daily record. */
 .hos6-shell .hos6-home-grid > :is(.hos-daily-host,.hos6-coach){grid-column:1/-1;min-width:0;width:100%;box-sizing:border-box}

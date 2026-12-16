@@ -9,8 +9,30 @@ export function FocusClock({label, remaining, total, running, paused, meal=false
     <div className="hos-clock-face"><span>{meal ? '식사 시간' : (subject || '과목 선택')}</span><strong>{label}</strong><span>{running ? '진행 중' : paused ? '일시정지' : (mode || '시작할 준비')}</span></div>
   </div>;
 }
-export function StudyMetric({title, minutes, hint, progress}) {
-  const safe = Math.max(0, Number(minutes) || 0);
-  const pct = Math.max(0, Math.min(100, Number(progress) || 0));
-  return <div className="hos-study-metric"><span>{title}</span><strong>{Math.floor(safe/60)}<small>시간</small> {Math.floor(safe%60)}<small>분</small></strong><div className="hos-progress" role="progressbar" aria-label={title+' 목표 달성률'} aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}><span style={{width:pct+'%'}}/></div><span>{hint}</span></div>;
+export function StudyMetric({ title, minutes, goals }) {
+  const elapsed = Number.isFinite(minutes) ? Math.max(0, minutes) : 0;
+  const targets = [...new Set(goals.filter(goal => Number.isFinite(goal) && goal > 0))].sort((a, b) => a - b);
+  const max = (targets.at(-1) ?? 0) * 60;
+  const fill = max ? Math.min(100, (elapsed / max) * 100) : 0;
+  const time = `${Math.floor(elapsed / 60)}시간 ${Math.floor(elapsed % 60)}분`;
+
+  return (
+    <div className="hos-study-metric">
+      <span>{title}</span>
+      <strong>{Math.floor(elapsed / 60)}<small>시간</small> {Math.floor(elapsed % 60)}<small>분</small></strong>
+      {max > 0 && (
+        <div className="hos-goal-gauge" role="progressbar" aria-label={title + ' 목표'}
+          aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.min(elapsed, max)}
+          aria-valuetext={`${time}, 목표 ${targets.map(hours => hours + '시간').join(', ')}`}>
+          <span className="hos-goal-gauge-fill" style={{ width: fill + '%' }} />
+          {targets.map(hours => (
+            <span key={hours} className="hos-goal-tick" style={{ left: ((hours * 60 / max) * 100) + '%' }}
+              data-end={hours * 60 === max} data-reached={elapsed >= hours * 60} aria-hidden="true">
+              <span>{hours}h</span>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }

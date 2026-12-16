@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read = path => readFileSync(new URL('../'+path, import.meta.url),'utf8');
 const app=read('src/App.jsx'), timer=read('src/components/PomodoroTracker.jsx'), forest=read('src/components/ForestPixelMap.jsx'), css=read('src/stage6.css');
-test('goal banner uses original metrics and details in header portal',()=>{
+test('goal banner shows daily and weekly gauges in the header portal',()=>{
   assert.match(app, /<header[\s\S]*?className="hos-goal-host" ref=\{setGoalHost\}[\s\S]*?<\/header>/);
   assert.match(app,/goalHost=\{goalHost\}/);
-  assert.match(timer,/createPortal\(<section className="glass-panel hos-goal-surface"[\s\S]*?목표 세부 단계 및 남은 시간[\s\S]*?<\/details><\/section>, goalHost\)/);
+  assert.match(timer,/createPortal\([\s\S]*?오늘 공부시간[\s\S]*?이번 주 공부시간[\s\S]*?goalHost\)/);
+  assert.doesNotMatch(timer,/학습 목표 상세|목표 세부 단계 및 남은 시간/);
   assert.equal((timer.match(/className="glass-panel hos-goal-surface"/g)||[]).length,1);
 });
 test('home preserves independent top columns and moves daily record below both',()=>{
