@@ -252,3 +252,30 @@ test('combined reset leaves manual entries, marks and other rounds alone',()=>{
   assert.equal(storage.getPomodoroByDate(at).totalMinutes,30);
   assert.equal(storage.getDailySessions(at).length,1);
 });
+
+test('official release context survives JSON restore and PC snapshot encoding', async () => {
+  const {encodeSnapshot, decodeSnapshot} = await import('../src/utils/relayCodec.mjs');
+  fixture();
+  const backup = storage.getAllData();
+  const context = backup.analysisContext;
+  assert.equal(context.officialReleaseDate, '2026-12-14');
+  assert.equal(context.timeZone, 'Asia/Seoul');
+  assert.match(context.note, /정식 운영 배포일/);
+  assert.match(context.note, /0분으로 계산/);
+  assert.equal(backup.version, '1.5');
+
+  const {meta,parts} = await encodeSnapshot(backup);
+  const decoded = await decodeSnapshot(meta, parts);
+  const payload = JSON.parse(Buffer.from(decoded.b64,'base64').toString('utf8'));
+  assert.deepEqual(payload, backup);
+
+  const {analysisContext: _context, ...legacy} = backup;
+  mem.clear();
+  assert.ok(storage.importData(legacy));
+  assert.deepEqual(storage.getAllData().analysisContext, context);
+  mem.clear();
+  assert.ok(storage.importData(payload));
+  assert.deepEqual(storage.getAllData().analysisContext, context);
+  if (process.env.RELEASE_CONTEXT_FIXTURE_PATH)
+    writeFileSync(process.env.RELEASE_CONTEXT_FIXTURE_PATH, JSON.stringify(payload));
+});

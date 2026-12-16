@@ -737,6 +737,11 @@ export const storage = {
       supplementarySlots: localStorage.getItem(STORAGE_KEYS.SUPPLEMENTARY_SLOTS),
       theme: localStorage.getItem('dairy_theme'),
       profile: localStorage.getItem(STORAGE_KEYS.USER_PROFILE),
+      analysisContext: {
+        officialReleaseDate: '2026-12-14',
+        timeZone: 'Asia/Seoul',
+        note: 'HUMAN-OS 정식 운영 배포일은 한국 시간 기준 2026-12-14입니다. 분석 기간 또는 비교 기간이 이 날짜를 걸치면 배포 전과 배포일부터의 기록 범위를 구분해 해석해 주세요. 배포 전 기록도 백업에 포함되어 있으면 활용하되, 기록이 없는 날짜를 공부시간 0분으로 계산하거나 배포 전후의 차이를 곧바로 학습량 변화로 단정하지 말아 주세요.'
+      },
       version: '1.5'
     };
   },
