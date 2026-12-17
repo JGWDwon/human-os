@@ -1,4 +1,4 @@
-import { DEFAULT_RECOVERY, RULES } from './recovery.mjs';
+import { DEFAULT_RECOVERY, REASON_GUIDES, RULES } from './recovery.mjs';
 import { minute } from './time-model.mjs';
 
 export const RECOVERY_KEY = 'human_os_recovery_v1';
@@ -30,6 +30,9 @@ export function normalizeSettings(raw) {
     .filter(row => /^local-[a-z0-9-]{1,42}$/.test(row?.id))
     .map(row => ({ id: row.id, title: clip(row.title, 36), action: clip(row.action, 180) }))
     .filter(row => row.title && row.action);
+  const expectedByGuide = Object.fromEntries(Object.entries(source.expectedByGuide || {})
+    .filter(([id, value]) => /^(?!environment$)[a-z][a-z0-9-]{0,47}$/.test(id) &&
+      boundedInteger(value, 0, 100, null) !== null));
   return {
     enabled: typeof source.enabled === 'boolean' ? source.enabled : DEFAULT_RECOVERY.enabled, ...flags,
     wakeLimit: Object.hasOwn(source, 'wakeLimit') ? (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(source.wakeLimit) ? source.wakeLimit : '') : DEFAULT_RECOVERY.wakeLimit,
@@ -37,7 +40,7 @@ export function normalizeSettings(raw) {
     studyMin: boundedInteger(source.studyMin, 1, 720, DEFAULT_RECOVERY.studyMin),
     gapMin: boundedInteger(source.gapMin, 1, 720, DEFAULT_RECOVERY.gapMin),
     expectedPercent: boundedInteger(source.expectedPercent, 0, 100, DEFAULT_RECOVERY.expectedPercent),
-    edits, custom, hiddenGuides: [...new Set(Array.isArray(source.hiddenGuides) ? source.hiddenGuides
+    expectedByGuide, edits, custom, hiddenGuides: [...new Set(Array.isArray(source.hiddenGuides) ? source.hiddenGuides
       .filter(key => /^[a-z-]{1,30}$/.test(key)).slice(0, 20) : [])],
   };
 }
@@ -49,7 +52,12 @@ export function readRecovery(store = localStorage) {
   const events = (Array.isArray(raw?.events) ? raw.events : []).filter(event =>
     Number.isSafeInteger(event?.minute) && isDate(event.date) &&
     Array.isArray(event.items) && (event.items.length || event.manual === true) && event.items.every(item =>
-      RULES.includes(item?.rule) && typeof item.key === 'string')).slice(-120);
+      RULES.includes(item?.rule) && typeof item.key === 'string')).slice(-120).map(event => {
+    if (!Array.isArray(event.manualEntries)) return event;
+    const manualEntries = event.manualEntries.filter(entry => typeof entry?.guide === 'string')
+      .map(({ guide, reason }) => ({ guide: clip(guide, 48), reason: REASON_GUIDES.includes(guide) ? clip(reason, 160) : '' }));
+    return { ...event, manualEntries };
+  });
   const saved = raw?.active;
   const active = isDate(saved?.date) && ['automatic', 'manual'].includes(saved.source) &&
     typeof saved.guide === 'string' ? saved : null;
@@ -96,17 +104,23 @@ export async function claimRecoveryNotices(evaluate, store = localStorage, locks
   });
 }
 
-export function startManualRecovery({ date, nowMinute }, guide, store = localStorage, locks = globalThis.navigator?.locks) {
+export function startManualRecovery({ date, nowMinute, reason }, guide, store = localStorage, locks = globalThis.navigator?.locks) {
   return exclusive(locks, () => {
     const current = readRecovery(store);
     const active = { date, guide, source: 'manual' };
     const events = [...current.events];
-    if (!events.some(event => event.date === date && event.manual)) {
+    const entry = { guide, reason: REASON_GUIDES.includes(guide) ? clip(reason, 160) : '' };
+    const manualIndex = events.findIndex(event => event.date === date && event.manual);
+    if (manualIndex >= 0) {
+      const previous = events[manualIndex];
+      const manualEntries = [...(previous.manualEntries || []).filter(item => item.guide !== guide), entry];
+      events[manualIndex] = { ...previous, manualEntries };
+    } else {
       const last = events.at(-1);
       if (last?.date === date && last.minute === nowMinute) {
-        events[events.length - 1] = { ...last, manual: true, opened: true };
+        events[events.length - 1] = { ...last, manual: true, manualEntries: [entry], opened: true };
       } else {
-        events.push({ date, minute: nowMinute, items: [], manual: true, opened: true });
+        events.push({ date, minute: nowMinute, items: [], manual: true, manualEntries: [entry], opened: true });
       }
     }
     store.setItem(RECOVERY_KEY, JSON.stringify({ ...current, active, events: events.slice(-120) }));

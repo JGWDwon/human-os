@@ -77,15 +77,23 @@
 .recovery-active-row span { color: var(--text-secondary); font-size: .85rem; }
 .recovery-active-row .btn { margin-inline-start: auto; }
 .recovery-forecast-setting { max-width: 24rem; }
+.recovery-forecast-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; margin-top: 8px; }
 .recovery-date-choice { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; color: var(--text-secondary); font-size: .84rem; }
 .recovery-date-choice select { padding: 4px 8px; }
+.recovery-plot-scroll { overflow-x: auto; }
 .recovery-study-lines svg { display: block; width: 100%; height: clamp(118px, 16vw, 148px); }
 .recovery-study-lines svg path { fill: none; vector-effect: non-scaling-stroke; }
-.recovery-reference-line { stroke: var(--text-muted); stroke-width: 2; }
-.recovery-branch-dot { fill: var(--text-primary); }
-.recovery-study-axis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; text-align: center; }
-.recovery-study-axis dt { color: var(--text-primary); font-weight: 650; word-break: keep-all; font-size: .91rem; }
-.recovery-study-axis dd { margin: 2px 0 0; color: var(--text-secondary); word-break: keep-all; font-size: .82rem; }
+.recovery-point-actual { fill: var(--hos-blue); }
+.recovery-point-expected { fill: var(--hos-red); }
+.recovery-chart-days { display: grid; text-align: center; }
+.recovery-chart-days button { display: grid; gap: 2px; padding: 6px 1px; border: 1px solid transparent; border-radius: 7px; background: none; color: var(--text-primary); font: inherit; font-size: .81rem; cursor: pointer; }
+.recovery-chart-days button[aria-pressed=true] { border-color: var(--hos-blue); background: var(--hos-selected); }
+.recovery-day-summary { display: flex; flex-wrap: wrap; gap: 5px 14px; padding: 9px 11px; border-radius: 8px; background: var(--hos-subtle); font-size: .86rem; }
+.recovery-reason-text { overflow-wrap: anywhere; }
+.meal-quick-picks { justify-content: center; }
+.meal-preset-editor { text-align: left; }
+.meal-preset-row { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.meal-preset-row span { overflow-wrap: anywhere; }
 .recovery-study-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0 0 4px; font-size: .84rem; }
 .recovery-study-legend > span { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .recovery-study-legend > span::before { content: ""; flex: 0 0 16px; border-top: 3px solid var(--hos-blue); }
@@ -96,6 +104,7 @@
 @media (max-width: 610px) {
   .recovery-observations { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .recovery-library-concepts, .recovery-rule-list { grid-template-columns: minmax(0, 1fr); }
+  .recovery-forecast-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .recovery-diagram svg { max-height: 180px; }
   .hos6-shell .recovery-panel { padding: 13px; gap: 12px; }
 }

@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { storage } from './storage.js';
 import { readPomodoroRecords } from './recordCoverage.js';
-import { DAILY_LOG_EVENT, RECOVERY_RECORD_EVENT, evaluateRecovery, matchingNotices, recoveryClock, recoveryStudyDays } from './recovery.mjs';
+import { DAILY_LOG_EVENT, RECOVERY_RECORD_EVENT, evaluateRecovery, matchingNotices, recoveryClock, recoveryStudyDays, recoveryStudyTimeline } from './recovery.mjs';
 import { RECOVERY_KEY, RECOVERY_SETTINGS_EVENT, claimRecoveryNotices, markRecoveryOpened, readRecovery,
   saveRecoverySettings, startManualRecovery, stopRecovery } from './recoveryStorage.mjs';
 import { notifyRecovery } from './recoveryNotifications';
+import { MEAL_PRESETS_EVENT, MEAL_PRESETS_KEY, readMealPresets } from './mealPresets.mjs';
 
-const RECORD_KEYS = [RECOVERY_KEY, 'human_os_daily_logs_v1', 'human_os_pomodoro_v1', 'human_os_meals_v1'];
+const RECORD_KEYS = [RECOVERY_KEY, MEAL_PRESETS_KEY, 'human_os_daily_logs_v1', 'human_os_pomodoro_v1', 'human_os_meals_v1'];
 
 function evaluateAt(time, settings, records) {
   const meals = storage.getMealsByDate(time.date);
   return evaluateRecovery({
     ...time, settings, meals: Array.isArray(meals) ? meals : [],
+    mealPresets: readMealPresets(),
     log: storage.getDailyLogByDate(time.date), records,
   });
 }
@@ -19,11 +21,12 @@ function evaluateAt(time, settings, records) {
 function readSnapshot(includeComparison = false) {
   const { settings, events, active } = readRecovery();
   const time = recoveryClock(new Date());
-  const records = ((settings.enabled && settings.study) || (includeComparison && events.length))
+  const records = ((settings.enabled && settings.study) || includeComparison)
     ? readPomodoroRecords(localStorage) : {};
+  const comparison = includeComparison ? recoveryStudyDays(events, records, time.date, settings.expectedPercent, settings.expectedByGuide) : [];
   return { ...time, settings, evaluation: evaluateAt(time, settings, records),
     active: active?.date === time.date ? active : null,
-    comparison: includeComparison ? recoveryStudyDays(events, records, time.date, settings.expectedPercent) : [] };
+    timeline: includeComparison ? recoveryStudyTimeline(comparison, records, time.date, 14) : [] };
 }
 
 export default function useRecovery(open) {
@@ -69,7 +72,7 @@ export default function useRecovery(open) {
     const onStorage = event => {
       if (event.key === null || RECORD_KEYS.includes(event.key)) refresh();
     };
-    const events = [DAILY_LOG_EVENT, RECOVERY_RECORD_EVENT, 'meals-updated', RECOVERY_SETTINGS_EVENT];
+    const events = [DAILY_LOG_EVENT, RECOVERY_RECORD_EVENT, 'meals-updated', MEAL_PRESETS_EVENT, RECOVERY_SETTINGS_EVENT];
     events.forEach(event => window.addEventListener(event, update));
     window.addEventListener('storage', onStorage);
     window.addEventListener('focus', refresh);
@@ -113,8 +116,8 @@ export default function useRecovery(open) {
     window.dispatchEvent(new CustomEvent(RECOVERY_SETTINGS_EVENT, { detail: { kind: 'today' } }));
     return result;
   };
-  const beginManual = async guide => {
-    await startManualRecovery(recoveryClock(new Date()), guide);
+  const beginManual = async (guide, reason) => {
+    await startManualRecovery({ ...recoveryClock(new Date()), reason }, guide);
     window.dispatchEvent(new Event(RECOVERY_SETTINGS_EVENT));
   };
   const end = async () => {

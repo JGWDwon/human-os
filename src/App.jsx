@@ -335,7 +335,8 @@ function App() {
             onStop={(lectureId,reviewId,now) => financeControls.current?.stop(lectureId,reviewId,now)} />
           : <EbbinghausPlanner key={reviewEntry ? 'weekly' : 'planner'} onClose={() => setActiveView('main')} onOpenFinance={openFinanceReview} weeklyEntry={reviewEntry} />
         ) : activeView === 'recovery' ? (
-          <RecoverySystem key={recoveryEntry?.revision} recovery={recovery} entry={recoveryEntry} />
+          <RecoverySystem key={recoveryEntry?.revision} recovery={recovery} entry={recoveryEntry}
+            onOpenSupplementary={() => setShowSupplementaryModal(true)} />
         ) : null}
         {settingsVisited && <div hidden={activeView !== 'settings'}>
           <div className="glass-panel animate-fade-in hos-settings" style={{ marginBottom: '1rem', background: "var(--hos-subtle)", border: '1px solid var(--accent-secondary)' }}>

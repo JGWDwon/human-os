@@ -86,8 +86,9 @@ export default function RecoverySettings({ settings, changeSettings }) {
       return false;
     } finally { setBusy(false); }
   };
-  const settingsKey = [settings.enabled, ...RULES.map(rule => settings[rule]), settings.wakeLimit,
-    settings.sleepMin, settings.studyMin, settings.gapMin, settings.expectedPercent].join('|');
+  const forecastGuides = [...GUIDE_LIBRARY, ...settings.custom];
+  const settingsKey = JSON.stringify([settings.enabled, ...RULES.map(rule => settings[rule]), settings.wakeLimit,
+    settings.sleepMin, settings.studyMin, settings.gapMin, settings.expectedPercent, settings.expectedByGuide]);
   const allowAlerts = async () => {
     try {
       setNotificationStatus(await allowRecoveryNotifications() ? '기기 알림을 사용할 수 있어요.' :
@@ -108,6 +109,9 @@ export default function RecoverySettings({ settings, changeSettings }) {
             wakeLimit: form.get('wakeLimit'), sleepMin: valueOrNull(form, 'sleepMin'),
             studyMin: valueOrNull(form, 'studyMin'), gapMin: valueOrNull(form, 'gapMin'),
             expectedPercent: valueOrNull(form, 'expectedPercent'),
+            expectedByGuide: Object.fromEntries(forecastGuides.map(guide => [
+              guide.id, valueOrNull(form, `forecast-${guide.id}`),
+            ]).filter(([, percent]) => percent !== null)),
           }));
         }}>
           <label className="recovery-check recovery-main-toggle"><input name="enabled" type="checkbox" defaultChecked={settings.enabled} /> 기록 기반 안내 사용</label>
@@ -133,9 +137,19 @@ export default function RecoverySettings({ settings, changeSettings }) {
               <small>식사 타이머의 빠른 선택 메뉴를 등록 식단으로 사용해요.</small>
             </div>
           </div>
-          <label className="recovery-forecast-setting">점선 예상치 · 평소 공부시간의 비율 (%)
+          <label className="recovery-forecast-setting">기본 점선 예상치 (%)
             <input name="expectedPercent" type="number" min="0" max="100" required defaultValue={settings.expectedPercent} />
           </label>
+          <details className="recovery-details">
+            <summary>변수별 점선 예상치 설정</summary>
+            <p>빈칸은 기본값을 사용해요. 같은 날 변수가 겹치면 가장 낮게 설정한 비율을 적용해요.</p>
+            <div className="recovery-forecast-grid">
+              {forecastGuides.map(guide => <label key={guide.id}>{guide.label || guide.title} (%)
+                <input type="number" min="0" max="100" name={`forecast-${guide.id}`}
+                  defaultValue={settings.expectedByGuide[guide.id] ?? ''} placeholder={String(settings.expectedPercent)} />
+              </label>)}
+            </div>
+          </details>
           <p className="recovery-local-note">안내 기록과 내 대응법은 이 기기에만 저장돼요.</p>
           <div className="recovery-actions">
             <button type="submit" className="btn btn-primary" disabled={busy}>안내 설정 저장</button>

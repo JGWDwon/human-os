@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { ArrowRight, Clipboard, Settings } from 'lucide-react';
-import { RULES, durationText } from '../utils/recovery.mjs';
+import { REASON_GUIDES, RULES, durationText } from '../utils/recovery.mjs';
 import RecoveryDiagram from './RecoveryDiagrams.jsx';
 import RecoverySettings from './RecoverySettings.jsx';
 import RecoveryStudyChart from './RecoveryStudyChart.jsx';
@@ -39,12 +39,12 @@ function CoachDraft({ guide }) {
   );
 }
 
-function TodayConditions({ recovery, selectGuide }) {
+function TodayConditions({ recovery, selectGuide, children }) {
   const { evaluation, settings } = recovery;
   return (
-    <section className="glass-panel recovery-panel">
+    <section className="glass-panel recovery-panel" aria-labelledby="recovery-automatic-title">
       <div className="recovery-panel-heading">
-        <h2>오늘 기록에서 확인한 내용</h2>
+        <h2 id="recovery-automatic-title">자동 감지</h2>
         {!settings.enabled && <small>자동 안내 꺼짐</small>}
       </div>
       <dl className="recovery-observations">
@@ -66,36 +66,30 @@ function TodayConditions({ recovery, selectGuide }) {
           </div>;
         })}
       </dl>
+      {children}
     </section>
   );
 }
 
-function GuidePanel({ guide, guides, beginManual, recovery, fromNotice }) {
-  const action = guide && (recovery.settings.edits[guide.id] || guide.action);
+function GuideAction({ guide, recovery, fromNotice, onOpenSupplementary }) {
+  const action = recovery.settings.edits[guide.id] || guide.action;
   const facts = fromNotice.filter(rule => recovery.evaluation[rule].state === 'matched')
     .map(rule => conditionFact(rule, recovery.evaluation[rule]));
   return (
-    <section className="glass-panel recovery-panel recovery-situations">
-        <h2>지금 어떤 일이 있었나요?</h2>
-        <p>상황을 고르면 회복지원이 켜져요.</p>
-        <div className="recovery-choices" aria-label="상황 선택">
-          {guides.map(item => <button key={item.id} type="button" className="btn btn-secondary"
-            aria-pressed={guide?.id === item.id} onClick={() => beginManual(item.id)}>{item.label || item.title}</button>)}
+    <>
+      <div className="recovery-selected" aria-live="polite">
+        {facts.length > 0 && <p className="recovery-observed"><strong>확인한 기록</strong> {facts.join(' · ')}</p>}
+        <h3>{guide.title}</h3>
+        {guide.principle && <p>{guide.principle}</p>}
+        <div className="recovery-next">
+          <ArrowRight size={18} aria-hidden="true" />
+          <div><strong>지금 할 일</strong><p>{action}</p></div>
         </div>
-        {guide && <>
-          <div className="recovery-selected" aria-live="polite">
-            {facts.length > 0 && <p className="recovery-observed"><strong>확인한 기록</strong> {facts.join(' · ')}</p>}
-            <h3>{guide.title}</h3>
-            {guide.principle && <p>{guide.principle}</p>}
-            <div className="recovery-next">
-              <ArrowRight size={18} aria-hidden="true" />
-              <div><strong>지금 할 일 하나</strong><p>{action}</p></div>
-            </div>
-            {guide.recheck && <small>{guide.recheck}</small>}
-          </div>
-          <CoachDraft key={guide.id} guide={guide} />
-        </>}
-    </section>
+        {guide.recheck && <small>{guide.recheck}</small>}
+        {guide.id === 'hard' && <div><button type="button" className="btn btn-secondary" onClick={onOpenSupplementary}>보충 슬롯 열기</button></div>}
+      </div>
+      <CoachDraft key={guide.id} guide={guide} />
+    </>
   );
 }
 
@@ -116,29 +110,42 @@ function Library() {
   );
 }
 
-export default function RecoverySystem({ recovery, entry }) {
+export default function RecoverySystem({ recovery, entry, onOpenSupplementary }) {
   const [view, setView] = useState(entry?.view || 'guide');
   const [selected, setSelected] = useState(entry?.guide);
   const [fromNotice, setFromNotice] = useState(entry?.rules || []);
   const [message, setMessage] = useState('');
+  const [reasonEditor, setReasonEditor] = useState(null);
   const guides = [...GUIDE_LIBRARY, ...recovery.settings.custom].filter(guide => !recovery.settings.hiddenGuides.includes(guide.id));
   const guide = guides.find(item => item.id === selected);
   const manualGuides = guides.filter(item => !RULES.includes(item.id));
+  const savedReason = id => recovery.timeline.at(-1)?.manualEntries?.find(item => item.guide === id)?.reason || '';
+  const automaticGuide = guide && RULES.includes(guide.id) ? guide : null;
+  const manualGuide = guide && !automaticGuide ? guide : null;
   const selectGuide = (id, rules = []) => {
     setSelected(id);
     setFromNotice(rules);
+    setReasonEditor(null);
     if (rules.length) recovery.recordOpened(rules);
   };
-  const beginManual = async id => {
-    selectGuide(id);
-    try { await recovery.beginManual(id); setMessage(''); }
+  const beginManual = async (id, reason) => {
+    try {
+      await recovery.beginManual(id, reason);
+      selectGuide(id);
+      setMessage('');
+    }
     catch { setMessage('회복지원을 켜지 못했어요. 다시 시도해 주세요.'); }
+  };
+  const chooseManual = id => {
+    if (REASON_GUIDES.includes(id)) setReasonEditor({ guide: id, value: savedReason(id) });
+    else void beginManual(id);
   };
   const endRecovery = async () => {
     try {
       await recovery.end();
       setSelected(null);
       setFromNotice([]);
+      setReasonEditor(null);
       setMessage('');
     } catch { setMessage('종료 상태를 저장하지 못했어요. 다시 시도해 주세요.'); }
   };
@@ -163,9 +170,34 @@ export default function RecoverySystem({ recovery, entry }) {
       </div>}
       {message && <small role="status">{message}</small>}
       {view === 'guide' && <>
-        <TodayConditions recovery={recovery} selectGuide={selectGuide} />
-        <GuidePanel guide={guide} guides={manualGuides} beginManual={beginManual} recovery={recovery} fromNotice={fromNotice} />
-        <RecoveryStudyChart comparison={recovery.comparison} expectedPercent={recovery.settings.expectedPercent} />
+        <TodayConditions recovery={recovery} selectGuide={selectGuide}>
+          {automaticGuide && <GuideAction guide={automaticGuide} recovery={recovery} fromNotice={fromNotice} />}
+        </TodayConditions>
+        <section className="glass-panel recovery-panel recovery-situations" aria-labelledby="recovery-manual-title">
+          <div><h2 id="recovery-manual-title">수동 입력</h2><p>지금 있었던 일을 고르면 회복지원을 시작할 수 있어요.</p></div>
+          <div className="recovery-choices" aria-label="상황 선택">
+            {manualGuides.map(item => <button key={item.id} type="button" className="btn btn-secondary"
+              aria-pressed={(reasonEditor?.guide || manualGuide?.id) === item.id}
+              onClick={() => chooseManual(item.id)}>{item.label || item.title}</button>)}
+          </div>
+          {reasonEditor && <form className="recovery-form recovery-reason" onSubmit={event => {
+            event.preventDefault();
+            void beginManual(reasonEditor.guide, reasonEditor.value);
+          }}>
+            <label>{manualGuides.find(item => item.id === reasonEditor.guide)?.label} 사유 (선택)
+              <input maxLength={160} value={reasonEditor.value}
+                onChange={event => setReasonEditor({ ...reasonEditor, value: event.target.value })} />
+            </label>
+            <button type="submit" className="btn btn-primary">{recovery.active?.source === 'manual' &&
+              recovery.active.guide === reasonEditor.guide ? '사유 저장' : '회복지원 시작'}</button>
+          </form>}
+          {manualGuide && <>
+            {savedReason(manualGuide.id) && <p className="recovery-reason-text"><strong>저장한 사유</strong> {savedReason(manualGuide.id)}</p>}
+            <GuideAction guide={manualGuide} recovery={recovery} fromNotice={[]} onOpenSupplementary={onOpenSupplementary} />
+          </>}
+        </section>
+        <RecoveryStudyChart timeline={recovery.timeline} guides={guides} expectedPercent={recovery.settings.expectedPercent}
+          expectedByGuide={recovery.settings.expectedByGuide} />
       </>}
       {view === 'library' && <Library />}
       {view === 'settings' && <RecoverySettings settings={recovery.settings} changeSettings={recovery.changeSettings} />}

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { storage } from '../src/utils/storage.js';
-import { DEFAULT_RECOVERY, evaluateRecovery, latestStudyRun, matchingNotices, readSleepInterval, recoveryStudyDays,
+import { DEFAULT_RECOVERY, evaluateRecovery, latestStudyRun, matchingNotices, readSleepInterval, recoveryStudyDays, recoveryStudyTimeline,
   DAILY_LOG_EVENT, RECOVERY_RECORD_EVENT } from '../src/utils/recovery.mjs';
 import { RECOVERY_KEY, claimRecoveryNotices, markRecoveryOpened, readRecovery, saveRecoverySettings, startManualRecovery, stopRecovery } from '../src/utils/recoveryStorage.mjs';
-import { MEAL_PRESETS, mealSource } from '../src/utils/mealPresets.mjs';
+import { addMealPreset, changeMealPresets, MEAL_PRESETS, mealSource, readMealPresets } from '../src/utils/mealPresets.mjs';
 import { minute } from '../src/utils/time-model.mjs';
 import { encodeSnapshot, decodeSnapshot } from '../src/utils/relayCodec.mjs';
 
@@ -224,6 +224,45 @@ test('several triggers on one date create one chart day and old activity does no
   assert.equal(results[0].opened, true);
 });
 
+test('the timeline keeps all three requested normal and variable sequences in calendar order', () => {
+  const dates = ['2026-12-14', '2026-12-15', yesterday, date];
+  const records = Object.fromEntries(dates.map((key, index) => [key, { totalMinutes: 400 + index * 10 }]));
+  for (const pair of [[1, 2], [1, 3], [2, 3]]) {
+    const events = pair.map(index => ({ date:dates[index], minute:minute(dates[index], '10:00'), items:[{ rule:'wake' }] }));
+    const days = recoveryStudyDays(events, records, date, 70, { wake:50 });
+    const series = recoveryStudyTimeline(days, records, date, 4);
+    assert.deepEqual(series.map(day => day.date), dates);
+    assert.deepEqual(series.map(day => day.kind), dates.map((_, index) => pair.includes(index) ? 'variable' : 'normal'));
+    assert.deepEqual(series.map(day => day.actual), [400, 410, 420, 430]);
+    assert.equal(series[pair[1]].expected, pair[1] === 2 ? 200 : pair[0] === 1 ? 210 : 205);
+  }
+});
+
+test('separate automatic and manual forecast percentages use the lowest in a combined day', async () => {
+  const store = memoryStore();
+  await saveRecoverySettings(previous => ({ ...previous, expectedByGuide:{ wake:80, body:0, delay:45, sleep:150 } }), store, null);
+  const settings = readRecovery(store).settings;
+  assert.deepEqual(settings.expectedByGuide, { wake:80, body:0, delay:45 });
+  const day = { date, minute:nowMinute, items:[{ rule:'wake' }], manual:true, manualEntries:[{ guide:'delay', reason:'늦게 시작' }] };
+  const [result] = recoveryStudyDays([day], { [yesterday]: { totalMinutes:400 } }, date, settings.expectedPercent, settings.expectedByGuide);
+  assert.equal(result.expected, 180);
+  assert.equal(result.percent, 45);
+  assert.deepEqual(result.manualEntries, day.manualEntries);
+});
+
+test('custom menus survive reload, match detection and deduplicate equivalent input', async () => {
+  const store = memoryStore();
+  await addMealPreset('달걀, 현미밥', store, null);
+  await addMealPreset('현미밥, 달걀', store, null);
+  const mealPresets = readMealPresets(store);
+  assert.equal(mealPresets.length, MEAL_PRESETS.length + 1);
+  const meals = [{ id:'lunch', endTime:'17:55', menu:'현미밥, 달걀' }];
+  const check = presets => evaluateRecovery({ date, nowMinute, settings:enabled, meals, mealPresets:presets }).meal.state;
+  assert.equal(check(mealPresets), 'clear');
+  await changeMealPresets(presets => presets.filter(preset => !preset.custom), store, null);
+  assert.equal(check(readMealPresets(store)), 'matched');
+});
+
 test('manual recovery activates even with automatic detection off and ending it keeps its graph history', async () => {
   const store = memoryStore();
   const locks = serialLock();
@@ -233,8 +272,12 @@ test('manual recovery activates even with automatic detection off and ending it 
   assert.deepEqual(active, { date, guide:'body', source:'manual' });
   assert.equal(readRecovery(store).settings.enabled, false);
   await startManualRecovery({ date, nowMinute:nowMinute+2 }, 'delay', store, locks);
+  await startManualRecovery({ date, nowMinute:nowMinute+3, reason:'  낮잠이 길어짐  ' }, 'delay', store, locks);
   assert.equal(readRecovery(store).events.length, 1);
   assert.equal(readRecovery(store).active.guide, 'delay');
+  assert.deepEqual(readRecovery(store).events[0].manualEntries, [
+    { guide:'body', reason:'' }, { guide:'delay', reason:'낮잠이 길어짐' },
+  ]);
   await stopRecovery(date, store, locks);
   assert.equal(readRecovery(store).active, null);
   assert.equal(readRecovery(store).events[0].manual, true);

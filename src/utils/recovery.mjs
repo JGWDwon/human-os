@@ -3,6 +3,7 @@ import { mealSource } from './mealPresets.mjs';
 import { recordedMinutes } from './recordCoverage.js';
 
 export const RULES = ['wake', 'sleep', 'meal', 'study'];
+export const REASON_GUIDES = ['unexpected', 'delay', 'unknown'];
 export const RECOVERY_RECORD_EVENT = 'humanos-recovery-record-changed';
 export const DAILY_LOG_EVENT = 'daily-logs-updated';
 export const CURRENT_RECORD_WINDOW = 10;
@@ -14,7 +15,7 @@ const STATE = { unknown: 'unknown', disabled: 'disabled', matched: 'matched', cl
 
 export const DEFAULT_RECOVERY = {
   enabled: true, wake: true, sleep: true, meal: true, study: true, wakeLimit: '09:00', sleepMin: 420,
-  studyMin: 180, gapMin: 120, expectedPercent: 70, edits: {}, custom: [], hiddenGuides: [],
+  studyMin: 180, gapMin: 120, expectedPercent: 70, expectedByGuide: {}, edits: {}, custom: [], hiddenGuides: [],
 };
 
 export function durationText(minutes) {
@@ -136,7 +137,7 @@ export function latestStudyRun(records, today, nowMinute, gapMin) {
     id: first.sourceId || first.key, latest: latest.rows.filter(row => row.end === end) };
 }
 
-export function evaluateRecovery({ date, nowMinute, log, records, meals = [], settings }) {
+export function evaluateRecovery({ date, nowMinute, log, records, meals = [], mealPresets, settings }) {
   const configured = { wake: CLOCK.test(settings.wakeLimit), sleep: settings.sleepMin !== null, study: true };
   const sleep = readSleepInterval(date, log, nowMinute);
   const wake = CLOCK.test(log?.wakeTime) && (!log.wakeDate || log.wakeDate === date) &&
@@ -159,8 +160,8 @@ export function evaluateRecovery({ date, nowMinute, log, records, meals = [], se
         sleep && JSON.stringify([rule, date, sleep.start, sleep.end]) };
   }
   const identifiedMeals = meals.filter(meal => meal?.id && CLOCK.test(meal.endTime) &&
-    minute(date, meal.endTime) <= nowMinute && mealSource(meal.menu) !== 'unknown');
-  const outside = identifiedMeals.filter(meal => mealSource(meal.menu) === 'outside').sort((a, b) =>
+    minute(date, meal.endTime) <= nowMinute && mealSource(meal.menu, mealPresets) !== 'unknown');
+  const outside = identifiedMeals.filter(meal => mealSource(meal.menu, mealPresets) === 'outside').sort((a, b) =>
     b.endTime.localeCompare(a.endTime) || (b.timestamp || 0) - (a.timestamp || 0));
   const meal = outside[0];
   result.meal = {
@@ -197,31 +198,51 @@ export function matchingNotices(evaluation, event, date, nowMinute) {
   return [];
 }
 
-export function recoveryStudyDays(events, records, today, expectedPercent) {
+export function recoveryStudyDays(events, records, today, expectedPercent, expectedByGuide = {}) {
   const byDate = new Map();
   for (const event of events) {
     if (event.date > today) continue;
-    const day = byDate.get(event.date) || { date: event.date, minute: event.minute, rules: [], opened: false, manual: false };
+    const day = byDate.get(event.date) || { date: event.date, minute: event.minute, rules: [], manualEntries: [], opened: false, manual: false };
     day.minute = Math.min(day.minute, event.minute);
     day.rules = [...new Set([...day.rules, ...event.items.map(item => item.rule)])];
     day.opened ||= Boolean(event.opened);
     day.manual ||= event.manual === true;
+    for (const entry of event.manualEntries || []) {
+      day.manualEntries = [...day.manualEntries.filter(value => value.guide !== entry.guide), entry];
+    }
     byDate.set(event.date, day);
   }
   const from = dateAt(minute(today, '00:00') - DAY * 29);
   const candidates = Object.keys(records).filter(date =>
     !byDate.has(date) && recordedMinutes(records, date, today).recorded).sort().reverse();
   return [...byDate.values()].filter(day => day.date >= from)
-    .sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8).map(day => {
+    .sort((a, b) => b.date.localeCompare(a.date)).map(day => {
       const since = dateAt(minute(day.date, '00:00') - DAY * 30);
       const baselineDate = candidates.find(date => date < day.date && date >= since);
       const baseline = baselineDate ? recordedMinutes(records, baselineDate, today).minutes : null;
       const actual = recordedMinutes(records, day.date, today);
+      const guides = [...day.rules, ...day.manualEntries.map(entry => entry.guide)];
+      const ratios = guides.map(guide => Object.hasOwn(expectedByGuide, guide) ? expectedByGuide[guide] : expectedPercent);
+      if (!ratios.length || (day.manual && !day.manualEntries.length)) ratios.push(expectedPercent);
+      const percent = Math.min(...ratios);
       return {
-        ...day, baselineDate, baseline,
-        expected: baseline === null ? null : Math.round(baseline * expectedPercent / 100),
+        ...day, baselineDate, baseline, percent,
+        expected: baseline === null ? null : Math.round(baseline * percent / 100),
         actual: actual.recorded ? actual.minutes : null,
         ongoing: day.date === today,
       };
     });
+}
+
+export function recoveryStudyTimeline(comparison, records, today, count) {
+  const variables = new Map(comparison.map(day => [day.date, day]));
+  const end = minute(today, '00:00');
+  return Array.from({ length: count }, (_, index) => {
+    const date = dateAt(end - (count - 1 - index) * DAY);
+    const variable = variables.get(date);
+    if (variable) return { ...variable, kind: 'variable' };
+    const entry = recordedMinutes(records, date, today);
+    return { date, kind: entry.recorded ? 'normal' : 'missing', actual: entry.recorded ? entry.minutes : null,
+      expected: null, ongoing: date === today };
+  });
 }

@@ -1,3 +1,5 @@
+import { durationText } from '../utils/recovery.mjs';
+
 export const GUIDE_LIBRARY = [
   { id: 'wake', title: '평소보다 늦게 일어났어요', label: '기상 지연',
     principle: '일어난 시간이 늦어졌어도 나머지 일정은 하나씩 고를 수 있어요.',
@@ -10,22 +12,20 @@ export const GUIDE_LIBRARY = [
     action: '다음 과목을 열기 전에 잠깐 쉬어 봐요.', recheck: '피로가 크면 시간을 정해 두고 더 쉬어도 괜찮아요.' },
   { id: 'unexpected', title: '갑자기 약속이나 외출이 생겼어요', label: '갑작스러운 일정',
     principle: '바뀐 일정에 직접 영향을 받은 부분만 조정해도 돼요.',
-    action: '지금 겹친 일정 하나부터 다시 정해요.' },
-  { id: 'environment', title: '공부 환경이 달라졌어요', label: '환경 변화',
-    principle: '평소와 다른 환경에서도 할 수 있는 일이 있을 수 있어요.',
-    action: '지금 장소에서 바로 할 수 있는 공부 하나를 골라요.' },
+    action: '현재 진행 중인 과목의 강의를 먼저 들어요. 강의 개수에는 집착하지 말고, 그다음에는 복습 우선순위에 따라 약속이나 외출 전까지 할 수 있는 만큼만 해요.' },
   { id: 'delay', title: '예정보다 공부가 늦어졌어요', label: '계획 지연',
     principle: '이미 마친 공부는 그대로 남아요.',
-    action: '남은 일정 중 지금 시작할 수 있는 한 가지를 확인해요.' },
+    action: '낮잠을 오래 잤거나 피곤하면 먼저 몸 상태를 확인해요. 현재 진행 중인 과목의 강의를 우선하되 개수에는 집착하지 말고, 그다음에는 복습 우선순위에 따라 진행해요. 개발 아이디어는 메모장에 적고, 공부를 마친 뒤 정해 둔 취침 시각 전까지만 작업해요.' },
   { id: 'meal', title: '평소와 다른 식사를 했어요', label: '평소와 다른 식사',
     principle: '지금 몸이 편한지 살펴보고 다음 일정을 정해도 돼요.',
     action: '불편하면 편하게 쉬고, 괜찮으면 원래 일정으로 돌아가요.' },
-  { id: 'body', title: '몸이 불편해요', label: '몸의 불편',
-    principle: '몸이 불편할 때는 일정의 속도를 조절해도 돼요.',
-    action: '다음 공부를 정하기 전에 쉬어 갈 시간을 확보해요.' },
-  { id: 'hard', title: '어려운 문제 때문에 다음 과목이 부담돼요', label: '난문제·과목 전환',
-    principle: '이 문제의 어려움이 다음 과목까지 이어진다고 볼 필요는 없어요.',
-    action: '다음 과목에서 가볍게 시작할 첫 문제 하나만 골라요.' },
+  { id: 'body', title: '몸이 아파요', label: '몸아픔',
+    principle: '회복이 1순위예요.',
+    action: '지금 느끼는 증상과 몸 상태를 살펴봐요. 가벼운 불편이라면 공부를 멈추고 한 시간 정도 편히 눕거나 잠을 청해요. 쉬어도 아프면 의료기관에서 진료를 받아요.',
+    recheck: '갑작스러운 심한 가슴 통증이나 호흡곤란처럼 응급 증상이 있으면 기다리지 말고 119에 연락해요.' },
+  { id: 'hard', title: '어려운 문제를 만났어요', label: '어려운 문제 직면',
+    principle: '한 문제에 쓸 시간을 정해 두면 다음 공부로 넘어가기 쉬워요.',
+    action: '30분 이상 풀리지 않는 문제는 보충 슬롯에 등록하고, 하루 이상 지난 뒤 다시 봐요.' },
   { id: 'unknown', title: '이유는 모르겠지만 힘이 빠져요', label: '이유를 모르겠어요',
     principle: '지금 느끼는 상태로 하루 전체를 평가할 필요는 없어요.',
     action: '오늘을 평가하는 일은 잠시 미루고, 쉬기와 가벼운 공부 중 가까운 쪽을 골라요.' },
@@ -40,4 +40,3 @@ export function conditionFact(rule, condition) {
   if (rule === 'meal') return `등록 식단 외 식사 ${condition.measurement}건`;
   return `${condition.subject} ${durationText(condition.measurement)}`;
 }
-import { durationText } from '../utils/recovery.mjs';

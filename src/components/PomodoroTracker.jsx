@@ -5,7 +5,7 @@ import { FocusClock, StudyMetric } from './WorkspaceUI';
 import { useState, useEffect, useRef, useMemo, useImperativeHandle } from 'react';
 import { Plus, CalendarDays, Trash2, Clock, Play, Pause, RotateCcw, Bell, Check, BookOpen, Target, X, UtensilsCrossed, Headphones, Moon, Sun, Edit2, Bookmark, CheckSquare, Square, ExternalLink, Sparkles, Zap } from 'lucide-react';
 import { isFinance, isLinkedFocus, readFocus, startFinanceFocus, writeFocusState } from '../utils/financeReview.mjs';
-import { MEAL_PRESETS } from '../utils/mealPresets.mjs';
+import MealPresetPicker from './MealPresetPicker';
 import { storage, getSubjectColor, calculateSleepDuration } from '../utils/storage';
 import mushroomImg from '../assets/mushroom.png';
 import bell2Sound from '../assets/bell2.mp3';
@@ -2260,31 +2260,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   boxSizing: 'border-box'
                 }}
               />
-              <div style={{ display: 'flex', justifyContent: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                {MEAL_PRESETS.map((preset) => {
-                  const isSelected = mealMenuInput === preset.value;
-                  return (
-                    <button
-                      key={preset.value}
-                      type="button"
-                      onClick={() => setMealMenuInput(isSelected ? '' : preset.value)}
-                      style={{
-                        fontSize: "0.875rem",
-                        padding: '0.28rem 0.6rem',
-                        borderRadius: '6px',
-                        border: isSelected ? '1.5px solid #fb923c' : '1px solid rgba(249, 115, 22, 0.3)',
-                        background: isSelected ? 'rgba(249, 115, 22, 0.25)' : "var(--hos-subtle)",
-                        color: isSelected ? "var(--hos-orange)" : "var(--text-primary)",
-                        fontWeight: isSelected ? 'bold' : 'normal',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      {preset.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <MealPresetPicker value={mealMenuInput} onSelect={setMealMenuInput} />
             </div>
 
             {/* Meal Control Buttons */}
