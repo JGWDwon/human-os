@@ -1,6 +1,8 @@
 import { undoFinanceFocus, FINANCE_KEY, financeBackup, isFinance, readFinance, validFinanceBackup } from './financeReview.mjs';
 import { inferBedDateType } from './time-model.mjs';
 import { DAILY_LOG_EVENT, RECOVERY_RECORD_EVENT } from './recovery.mjs';
+import { RECOVERY_KEY, RECOVERY_SETTINGS_EVENT } from './recoveryStorage.mjs';
+import { recoveryBackup, restoreRecoveryBackup, validRecoveryBackup } from './recoveryBackup.mjs';
 function financeCompletion(round, review, localDate) {
   if (!round?.completedAt) return {};
   const completedDate = localDate(new Date(round.completedAt));
@@ -754,6 +756,7 @@ export const storage = {
       };
     }
 
+    const recoverySupport = recoveryBackup();
     return {
       quests: localStorage.getItem(STORAGE_KEYS.QUESTS),
       customQuests: localStorage.getItem('human-os-custom-quests'),
@@ -761,6 +764,7 @@ export const storage = {
       diary: localStorage.getItem(STORAGE_KEYS.DIARY),
       lectures: JSON.stringify(this.getLectures()),
       ...(localStorage.getItem(FINANCE_KEY) === null ? {} : {financeReviews: financeBackup()}),
+      ...(recoverySupport ? { recoverySupport } : {}),
       scoringEnabledAt: this.getScoringEnabledAt(),
       subjectRegistrations: this.getSubjectRegistrations(),
       vacations: JSON.stringify(normalisedVacations),
@@ -777,7 +781,8 @@ export const storage = {
       analysisContext: {
         officialReleaseDate: '2026-12-14',
         timeZone: 'Asia/Seoul',
-        note: 'HUMAN-OS 정식 운영 배포일은 한국 시간 기준 2026-12-14입니다. 분석 기간 또는 비교 기간이 이 날짜를 걸치면 배포 전과 배포일부터의 기록 범위를 구분해 해석해 주세요. 배포 전 기록도 백업에 포함되어 있으면 활용하되, 기록이 없는 날짜를 공부시간 0분으로 계산하거나 배포 전후의 차이를 곧바로 학습량 변화로 단정하지 말아 주세요.'
+        note: 'HUMAN-OS 정식 운영 배포일은 한국 시간 기준 2026-12-14입니다. 분석 기간 또는 비교 기간이 이 날짜를 걸치면 배포 전과 배포일부터의 기록 범위를 구분해 해석해 주세요. 배포 전 기록도 백업에 포함되어 있으면 활용하되, 기록이 없는 날짜를 공부시간 0분으로 계산하거나 배포 전후의 차이를 곧바로 학습량 변화로 단정하지 말아 주세요.',
+        ...(recoverySupport ? { recoverySupportNote: recoverySupport.analysisNote } : {}),
       },
       version: '1.5'
     };
@@ -791,6 +796,7 @@ export const storage = {
         Object.entries(colors).some(([name,value]) => !name.trim() || !isHexSubjectColor(value)))) return false;
     }
     if (Object.hasOwn(jsonData, 'financeReviews') && !validFinanceBackup(jsonData.financeReviews)) return false;
+    if (Object.hasOwn(jsonData, 'recoverySupport') && !validRecoveryBackup(jsonData.recoverySupport)) return false;
     const objectFields = ['quests','pomodoro','studySessions','meals','dailyLogs','profile'];
     const arrayFields = ['customQuests','diary','lectures','vacations','subjects','ddays','supplementarySlots','subjectRegistrations'];
     const valid = (v, array) => {
@@ -801,12 +807,15 @@ export const storage = {
     };
     if (!objectFields.every(k => valid(jsonData[k], false)) || !arrayFields.every(k => valid(jsonData[k], true))) return false;
     const keys = [FINANCE_KEY, ...Object.values(STORAGE_KEYS), 'human-os-custom-quests', 'human_os_selected_subject_v1', 'dairy_theme', 'humanos_ui_theme_v12', 'human_os_scoring_enabled_at', 'human_os_timer_state_v1', 'human_os_rest_timer_v1', 'human_os_meal_timer_v1'];
-    const before = keys.map(k => [k, localStorage.getItem(k)]);
+    const before = [...keys, RECOVERY_KEY].map(k => [k, localStorage.getItem(k)]);
     try {
       if (replace) {
         for (const key of keys) if (key !== STORAGE_KEYS.SETTINGS) localStorage.removeItem(key);
       }
-      return this._importDataUnchecked({ ...jsonData });
+      if (Object.hasOwn(jsonData, 'recoverySupport')) restoreRecoveryBackup(jsonData.recoverySupport, replace);
+      const result = this._importDataUnchecked({ ...jsonData });
+      if (Object.hasOwn(jsonData, 'recoverySupport')) window.dispatchEvent(new Event(RECOVERY_SETTINGS_EVENT));
+      return result;
     } catch (error) {
       const failed = [];
       for (const [k,v] of before) {

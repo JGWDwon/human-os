@@ -258,6 +258,24 @@ test('the no-recovery projection continues through missing records and carries i
   assert.deepEqual(recoveryStudyTimeline(comparison, records, date, 2, 10), full.slice(-2));
 });
 
+test('two consecutive ordinary days at 90% reset the line, and the next variable starts a fresh projection', () => {
+  const dates = ['2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15', yesterday, date];
+  const records = Object.fromEntries(dates.map((day, index) => [day,
+    { totalMinutes: [400, 240, 360, 359, 360, 370, 260][index] }]));
+  const events = [1, 6].map(index => ({
+    date: dates[index], minute: minute(dates[index], '10:00'), items: [{ rule:'wake' }], opened:true,
+  }));
+  const comparison = recoveryStudyDays(events, records, date, 80);
+  const timeline = recoveryStudyTimeline(comparison, records, date, dates.length);
+  assert.deepEqual(timeline.map(day => day.expected), [null, 320, 288, 259, 233, null, 296]);
+  assert.deepEqual(timeline.filter(day => day.forecastReset).map(day => day.date), [yesterday]);
+  assert.equal(timeline.at(-1).forecastBaselineDate, yesterday);
+  assert.deepEqual(recoveryStudyTimeline(comparison, records, date, 2), timeline.slice(-2));
+  const variableOnRecoveryDay = { date:yesterday, minute:minute(yesterday,'08:00'), items:[{ rule:'meal' }] };
+  assert.equal(recoveryStudyTimeline(recoveryStudyDays([...events, variableOnRecoveryDay], records, date, 80),
+    records, date, dates.length).some(day => day.forecastReset), false);
+});
+
 test('the two revised lecture guides replace legacy text once and keep other and later edits', async () => {
   const store = memoryStore();
   store.setItem(RECOVERY_KEY, JSON.stringify({ settings:{ edits:{
@@ -323,7 +341,7 @@ test('fresh automatic detection activates without Web Locks and does not repeat 
   assert.equal(readRecovery(store).active, null);
 });
 
-test('learning backup and Relay retain JSON 1.5, exclude recovery and do not reset local settings on restore', async () => {
+test('JSON 1.5 backup and Relay carry recovery observations without private reasons and keep old files compatible', async () => {
   const store = globalThis.localStorage = memoryStore();
   globalThis.window = { dispatchEvent() {} };
   storage.addCustomPomodoro(date, '17:55', 60, '16:55', '재무', 'review');
@@ -331,17 +349,33 @@ test('learning backup and Relay retain JSON 1.5, exclude recovery and do not res
   const before = storage.getAllData();
   await saveRecoverySettings(() => ({ ...enabled, custom: [{ id:'local-demo', title:'비공개', action:'이 기기에 저장' }] }), store);
   await claimRecoveryNotices(() => [{ rule:'study', key:'local-only', date, minute:nowMinute }], store, serialLock());
+  await startManualRecovery({ date, nowMinute, reason:'공유하지 않을 사유' }, 'delay', store, serialLock());
   const after = storage.getAllData();
-  assert.deepEqual(after, before);
+  assert.equal(Object.hasOwn(before, 'recoverySupport'), false);
+  assert.equal(after.pomodoro, before.pomodoro);
   assert.equal(after.version, '1.5');
+  assert.equal(after.recoverySupport.model.resetBaselinePercent, 90);
+  assert.equal(after.recoverySupport.model.resetAfterDays, 2);
+  assert.deepEqual(after.recoverySupport.events[0].manualEntries, [{ guide:'delay' }]);
+  assert.equal(after.recoverySupport.events[0].localTime, '18:00');
+  assert.equal(JSON.stringify(after).includes('공유하지 않을 사유'), false);
   const { meta, parts } = await encodeSnapshot(after);
   const received = await decodeSnapshot(meta, parts);
   const transferred = JSON.parse(new TextDecoder().decode(received.bytes));
   assert.deepEqual(transferred, after);
   assert.equal(storage.importData(transferred, { replace:true }), true);
+  assert.equal(storage.importData(before, { replace:true }), true);
   assert.equal(readRecovery(store).settings.custom[0].title, '비공개');
   assert.equal(readRecovery(store).events[0].items[0].key, 'local-only');
+  assert.equal(readRecovery(store).events[0].manualEntries[0].reason, '공유하지 않을 사유');
+  assert.equal(storage.importData({ ...after, recoverySupport: { ...after.recoverySupport, events:[{ date:'잘못된 날짜' }] } },
+    { replace:true }), false);
+  assert.equal(readRecovery(store).events.length, 1);
   assert.ok(store.getItem(RECOVERY_KEY));
+  store.clear();
+  assert.equal(storage.importData(transferred, { replace:true }), true);
+  assert.equal(readRecovery(store).events[0].manualEntries[0].guide, 'delay');
+  assert.equal(readRecovery(store).events[0].manualEntries[0].reason, '');
   store.clear();
   assert.equal(readRecovery(store).settings.enabled, true);
   assert.equal(readRecovery(store).active, null);

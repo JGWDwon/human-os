@@ -7,6 +7,8 @@ export const REASON_GUIDES = ['unexpected', 'delay', 'unknown'];
 export const RECOVERY_RECORD_EVENT = 'humanos-recovery-record-changed';
 export const DAILY_LOG_EVENT = 'daily-logs-updated';
 export const CURRENT_RECORD_WINDOW = 10;
+export const RECOVERY_RESET_DAYS = 2;
+export const RECOVERY_RESET_BASELINE_PERCENT = 90;
 
 const DAY = 1440;
 const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -215,7 +217,7 @@ export function recoveryStudyDays(events, records, today, expectedPercent, expec
   }
   const from = dateAt(minute(today, '00:00') - DAY * 29);
   const candidates = Object.keys(records).filter(date =>
-    !byDate.has(date) && recordedMinutes(records, date, today).recorded).sort().reverse();
+    !byDate.has(date) && recordedMinutes(records, date, today).minutes > 0).sort().reverse();
   return [...byDate.values()].filter(day => day.date >= from)
     .sort((a, b) => b.date.localeCompare(a.date)).map(day => {
       const since = dateAt(minute(day.date, '00:00') - DAY * 30);
@@ -244,24 +246,33 @@ export function recoveryStudyTimeline(comparison, records, today, count, dailyDe
   const firstUse = chronological.find(day => day.opened || day.manual)?.date;
   const start = first ? Math.min(visibleStart, minute(first.date, '00:00')) : visibleStart;
   let forecast = null;
+  let baseline = null;
+  let recoveredDays = 0;
   const timeline = [];
   for (let time = start; time <= end; time += DAY) {
     const date = dateAt(time);
     const variable = variables.get(date);
     const entry = recordedMinutes(records, date, today);
     const forecastPercent = variable ? variable.percent : 100 - dailyDeclinePercent;
-    const startingForecast = date === first?.date;
+    const startingForecast = forecast === null && variable?.baseline != null;
+    let forecastReset = false;
     if (startingForecast) {
-      forecast = first.baseline * forecastPercent / 100;
+      baseline = variable.baseline;
+      recoveredDays = 0;
+      forecast = baseline * forecastPercent / 100;
     } else if (forecast !== null) {
-      forecast *= forecastPercent / 100;
+      const qualifies = !variable && entry.recorded &&
+        entry.minutes * 100 >= baseline * RECOVERY_RESET_BASELINE_PERCENT;
+      recoveredDays = qualifies ? recoveredDays + 1 : 0;
+      forecastReset = recoveredDays === RECOVERY_RESET_DAYS;
+      forecast = forecastReset ? null : forecast * forecastPercent / 100;
     }
     if (time < visibleStart) continue;
     timeline.push({
       ...variable, date, kind: variable ? 'variable' : entry.recorded ? 'normal' : 'missing',
       actual: entry.recorded ? entry.minutes : null, ongoing: date === today,
       expected: forecast === null ? null : Math.round(forecast),
-      forecastPercent, forecastBaselineDate: startingForecast ? first.baselineDate : null,
+      forecastPercent, forecastBaselineDate: startingForecast ? variable.baselineDate : null, forecastReset,
       afterRecovery: Boolean(firstUse && date >= firstUse),
     });
   }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { durationText, recoveryStudyDays, recoveryStudyTimeline } from '../utils/recovery.mjs';
+import { durationText, RECOVERY_RESET_BASELINE_PERCENT, RECOVERY_RESET_DAYS, recoveryStudyDays, recoveryStudyTimeline } from '../utils/recovery.mjs';
 import { minute } from '../utils/time-model.mjs';
 import { RULE_LABELS } from './recoveryGuides.js';
 
@@ -50,7 +50,7 @@ function StudyPlot({ days }) {
   const segment = (from, to, before, after) => `M${x(from)} ${y(before)} L${x(to)} ${y(after)}`;
   return (
     <svg viewBox={`0 0 ${width} 152`} preserveAspectRatio="none" role="img"
-      aria-label="회복지원 사용 이후 실제 공부시간과, 첫 변수부터 계속 감소한다고 가정한 미사용 예상선을 비교한 그래프">
+      aria-label="회복지원 사용 이후 실제 공부시간과 새 변수가 생길 때마다 시작하는 미사용 예상선을 비교한 그래프">
       {Array.from({ length: 5 }, (_, index) => (
         <path key={index} className="recovery-gridlines" d={`M0 ${y(highest * index / 4)} H${width}`} />
       ))}
@@ -94,6 +94,7 @@ function DaySummary({ day, guides }) {
       {day.expected != null && <span>미사용 예상 {durationText(day.expected)} ({day.forecastBaselineDate
         ? `평소 ${shortDate(day.forecastBaselineDate)}의 ${day.forecastPercent}%`
         : `전날 예상치의 ${day.forecastPercent}%`})</span>}
+      {day.forecastReset && <span>실제 기록이 회복 기준에 도달해 점선을 멈췄어요.</span>}
     </div>
   );
 }
@@ -148,6 +149,7 @@ export default function RecoveryStudyChart({ timeline, guides, expectedPercent, 
         <DaySummary day={day} guides={guides} />
       </> : <p>표시할 공부 기록이 없어요. 패턴 예시에서 평소와 변수일이 이어지는 흐름을 볼 수 있어요.</p>}
       <small>첫 변수는 평소 공부시간을 기준으로, 그다음부터는 전날 예상치를 기준으로 계산해요. 변수 기록이 없는 다음 날에도 {dailyDeclinePercent}%씩 줄어든다고 가정해요.</small>
+      <small>변수 없는 날에 실제 공부시간이 시작 전 평소의 {RECOVERY_RESET_BASELINE_PERCENT}% 이상으로 {RECOVERY_RESET_DAYS}일 연속 유지되면 점선을 멈춰요. 다음 변수부터 새로 계산해요.</small>
     </section>
   );
 }
