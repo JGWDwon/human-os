@@ -115,7 +115,7 @@ export default function RecoverySettings({ settings, changeSettings }) {
               <label className="recovery-check"><input name="study" type="checkbox" defaultChecked={settings.study} /> {RULE_LABELS.study} 안내</label>
               <div className="recovery-setting-pair">
                 <label>안내 기준 (분)<input name="studyMin" type="number" min="1" max="720" required defaultValue={settings.studyMin} /></label>
-                <label>새 구간으로 보는 공백 (분)<input name="gapMin" type="number" min="1" max="720" required defaultValue={settings.gapMin} /></label>
+                <label>다시 세는 공백 (분)<input name="gapMin" type="number" min="1" max="720" required defaultValue={settings.gapMin} /></label>
               </div>
               <small>짧은 휴식은 같은 구간으로 이어지고, 실제 공부시간에서는 빠져요.</small>
             </div>

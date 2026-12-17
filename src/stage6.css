@@ -275,7 +275,8 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
 .hos-goal-tick[data-end=true] > span { left: 0; transform: translateX(-100%); }
 .hos6-sidebar-caption { padding: 4px 6px 0; color: var(--text-muted); font-size: 12px; line-height: 1.4; }
 .hos6-sidebar-caption + .hos6-nav { margin-top: 20px; }
-.hos6-sidebar-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.hos6-sidebar-tools { display: flex; gap: 2px; margin-top: 8px; }
+.hos6-sidebar .hos6-sidebar-foot { padding-inline: 0; }
 .hos6-sidebar-tools button {
   position: relative;
   display: grid;
@@ -362,7 +363,7 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
 .hos-resume-review { border-color:var(--hos-blue) !important; }
 .hos-resume-review h2 { overflow-wrap:anywhere; }
 .hos6-sidebar .hos6-nav button { min-height:48px; }
-.hos6-sidebar-tools button { min-height:48px; min-width:48px; }
+.hos6-sidebar-tools button { min-height:48px; min-width:44px; }
 .hos-review-menu > summary { min-width:48px; min-height:48px; }
 .hos6-shell :is(button,summary,[role=button]):focus-visible {
   outline:2px solid var(--hos-blue);
@@ -374,6 +375,9 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
   .hos6-shell .hos6-home-grid { grid-template-columns:minmax(0,1fr) !important; }
   .hos6-sidebar .hos6-nav button { justify-content:flex-start; }
   .hos6-sidebar .hos6-nav button > span { display:inline; }
+}
+@media (min-width:761px) and (max-width:1050px) and (orientation:landscape) {
+  .hos6-sidebar-tools { flex-direction: column; align-items: center; }
 }
 @media (max-width:760px) {
   .hos6-shell.app-container { padding-bottom:160px; }
@@ -403,7 +407,7 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
   .hos6-sidebar .hos6-nav button svg { width:16px; height:16px; }
   .hos6-sidebar .hos6-sidebar-foot { display:flex; padding:0; margin:0; }
   .hos6-sidebar .hos6-sidebar-tools { display:flex; gap:2px; margin:0; }
-  .hos6-sidebar .hos6-sidebar-tools button { min-width:38px; min-height:48px; }
+  .hos6-sidebar .hos6-sidebar-tools button { min-width:44px; min-height:48px; }
   .hos-compact-timer-control {
     position:fixed;
     inset:auto 8px calc(67px + env(safe-area-inset-bottom));
@@ -425,11 +429,6 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
   .hos6-shell.app-container { padding-left:170px; }
   .hos6-sidebar .hos6-nav button > span { white-space:nowrap; font-size:12px; }
 }
-@media (max-width:760px) {
-  .hos6-sidebar .hos6-sidebar-tools button { min-width:48px; }
-}
-
-
 .hos-subject-color-list { display:grid; gap:6px; }
 .hos-subject-color-row {
   display:grid;
