@@ -16,7 +16,7 @@ const lessons = {
   14:'지난번 ○는 바인더를 덮고 3분 안에 패턴(풀이 순서)을 떠올려요. △·×·—는 패턴기출을 다시 풀어요.',
   30:'Day 14처럼 패턴을 확인해요. 아직 혼자 못 푸는 패턴기출은 다음 복습에 남겨요.',
 };
-const labels = {idle:'시작 전', armed:'집중 대기', manual:'일시정지 · 남은 시간부터 재개', finished:'타이머 완료', expired:'시간 종료'};
+const labels = {idle:'시작 전', armed:'집중 대기', manual:'일시정지 · 남은 시간부터 재개', finished:'집중 종료 · 풀이 기록 미제출', expired:'시간 종료'};
 const fmt = (ms, elapsed=false) => {
   const sec = elapsed ? Math.floor(ms / 1000) : Math.ceil(ms / 1000);
   return String(Math.floor(sec / 60)).padStart(2,'0') + ':' + String(sec % 60).padStart(2,'0');
@@ -25,7 +25,7 @@ const emptyPattern = {chapter:'', number:'', name:''};
 const btn = 'btn btn-secondary';
 const savedProgress = {'미진입':'아직 시작 안 함', '진행 중':'풀던 부분이 있음', '완료':'끝까지 풀었음'};
 
-export default function FinanceReview({lecture, initialReviewId, onClose, onStart, onStop, onReset}) {
+export default function FinanceReview({lecture, initialReviewId, onClose, onHome, onSelectRound, onOpenRound, onStart, onStop, onReset}) {
   const [reviewId,setReviewId] = useState(initialReviewId);
   const [now,setNow] = useState(Date.now);
   const [,setRevision] = useState(0);
@@ -39,10 +39,16 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onStar
   const round = review && (record.rounds[reviewId] || newRound(review.dayOffset));
   const focus = readFocus();
   const done = Boolean(round?.completedAt || review?.isCompleted);
+  const activeFocus = focusEnd(focus,now) && focus?.financeSession;
+  const activeLecture = activeFocus ? storage.getLectures().find(item => item.id === activeFocus.lectureId) : undefined;
+  const activeReview = activeLecture?.reviews.find(item => item.id === activeFocus.reviewId);
   const linked = focusEnd(focus,now) && isLinkedFocus(focus,lecture.id,reviewId);
   const focusLeft = linked ? Math.max(0,focus.endTime-now) : 0;
   const activePatterns = record.patterns.filter(p => !p.archived);
   const remainingMs = round ? remaining(round.timer, now) : 0;
+  const reviewQueue = storage.getLectures().filter(item => item.subject === '재무').flatMap(item =>
+    item.reviews.filter(r => r.targetDate <= storage._dateToStr(new Date(now)) && !r.isCompleted && !r.isSkipped)
+      .map(r => ({lecture:item, review:r})));
   const canSubmit = activePatterns.length > 0 && activePatterns.every(p => round?.marks[p.id]?.every(Boolean));
 
   useEffect(() => {
@@ -142,8 +148,19 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onStar
     });
   };
   return (
+    <div className="finance-workspace">
+    <aside className="glass-panel finance-queue" aria-label="재무 복습 목록">
+      <h2>재무 복습</h2>
+      {reviewQueue.length ? reviewQueue.map(({lecture:item,review:r}) =>
+        <button type="button" key={r.id} aria-current={r.id === reviewId ? 'step' : undefined}
+          onClick={() => onOpenRound(item.id,r.id,r.targetDate)} className="btn btn-secondary">
+          <strong>{item.title} · Day {r.dayOffset}</strong><small>{r.targetDate}</small>
+        </button>) : <p>오늘까지 예정된 복습이 없어요.</p>}
+      <button type="button" className={btn} onClick={onClose}>전체 일정 보기</button>
+    </aside>
     <section className="glass-panel finance-review" aria-label="재무 전용 복습">
       <nav className="finance-return" aria-label="복습 화면 나가기">
+        <button className="finance-back" type="button" onClick={onHome}>나의 공부방</button>
         <button className="finance-back" type="button" onClick={onClose}><ArrowLeft size={17} aria-hidden="true" />에빙하우스 복습 돌아가기</button>
       </nav>
       <header className="finance-heading">
@@ -155,7 +172,7 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onStar
       <nav className="finance-days" aria-label="재무 복습일">
         {lecture.reviews.filter(item => FINANCE_DAYS.includes(item.dayOffset)).map(item =>
           <button key={item.id} type="button" className={btn} aria-current={item.id === reviewId ? 'step' : undefined}
-            onClick={() => {setResetId(null);setReviewId(item.id);setNotice('');}}>Day {item.dayOffset}
+            onClick={() => {setResetId(null);setReviewId(item.id);onSelectRound(lecture.id,item.id);setNotice('');}}>Day {item.dayOffset}
             {record.rounds[item.id]?.completedAt ? ' ✓' : ''}</button>
         )}
       </nav>
@@ -167,11 +184,16 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onStar
               <small>뽀모도로 {linked ? '집중 중' : '집중 중 아님'} · 실제 집중 {fmt(round.timer.spent + round.timer.left - remainingMs,true)}</small>
               {linked && <output className="finance-focus-time" aria-label="뽀모도로 남은 시간" data-started-at={focus.financeSession.startedAt}>{fmt(focusLeft)}</output>}</div></div>
           <div className="finance-actions">
-            <button className="btn btn-primary" type="button" disabled={done || ['armed','finished','expired'].includes(round.timer.status)} onClick={() => timerAction('start')}>시작</button>
-            <button className={btn} type="button" disabled={done || round.timer.status !== 'armed'} onClick={() => timerAction('pause')}>일시정지</button>
-            <button className={btn} type="button" disabled={done || ['finished','expired'].includes(round.timer.status)} onClick={() => timerAction('finish')}>타이머 완료</button>
+            <button className="btn btn-primary" type="button" disabled={done || ['armed','expired'].includes(round.timer.status)} onClick={() => timerAction('start')}>{['manual','finished'].includes(round.timer.status) ? '남은 시간 이어하기' : '집중 시작'}</button>
+            <button className={btn} type="button" disabled={done || round.timer.status !== 'armed'} onClick={() => timerAction('pause')}>잠시 멈추기</button>
+            <button className={btn} type="button" disabled={done || round.timer.status !== 'armed'} onClick={() => timerAction('finish')}>이번 집중 끝내기</button>
             <button className={btn} type="button" disabled={done} onClick={() => setResetId(reviewId)}>타이머 초기화</button>
           </div>
+          {activeReview && !linked && <p className="finance-note">
+            {activeLecture.title} · Day {activeReview.dayOffset} 집중 중
+            {' '}<button type="button" className={btn} onClick={() => onOpenRound(activeLecture.id,activeReview.id,activeReview.targetDate)}>진행 중인 복습 열기</button>
+          </p>}
+          {notice && <p role="alert" className="finance-notice">{notice}</p>}
           {resetId === reviewId && !done && <div className="finance-reset">
             <strong>Day {round.day} 타이머를 처음으로 돌릴까요?</strong>
             <p>실제 집중은 0이 되고 지금 진행 중인 시간은 저장하지 않아요. 풀이 결과와 교재 진도는 그대로예요.</p>
@@ -229,6 +251,20 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onStar
               <h4><span>{pattern.chapter}</span><b>패턴 {pattern.number}</b>{pattern.name}</h4>
               <button type="button" className={btn} aria-label={pattern.name + ' 목록에서 빼기'} onClick={() => patchPattern(pattern.id, {archived:true})}>목록에서 빼기</button>
             </div>
+            <div className="finance-mark-cards">
+              {[0,1].map(index => <div key={index}>
+                <strong>패턴기출 {index + 1}</strong>
+                {!done ? <div className="finance-mark-buttons" role="group" aria-label={`${pattern.name} 패턴기출 ${index+1} 마킹`}>
+                  {MARKS.map(value => <button type="button" className={btn} key={value} aria-pressed={currentMarks[index] === value}
+                    onClick={() => mark(pattern.id,index,currentMarks[index] === value ? null : value)}>{value}</button>)}
+                </div> : <p>{currentMarks[index] || '미기록'}</p>}
+                <details><summary>회차별 풀이 이력</summary>
+                  {FINANCE_DAYS.map(day => <span key={day}>Day {day} {Object.values(record.rounds)
+                    .find(row => row.day === day && row.completedAt)?.marks[pattern.id]?.[index] ||
+                    (!done && day === round.day && currentMarks[index] ? currentMarks[index] + ' · 작성 중' : '미기록')} </span>)}
+                </details>
+              </div>)}
+            </div>
             <div className="finance-table" tabIndex="0" aria-label={pattern.name + ' 패턴기출 풀이 기록'}>
               <table><thead><tr><th scope="col">문제</th><th scope="col">이번 풀이 결과 (Day {round.day})</th>{FINANCE_DAYS.map(day => <th scope="col" key={day}>Day {day}</th>)}</tr></thead>
                 <tbody>{[0,1].map(index => <tr key={index}><th scope="row">패턴기출 {index + 1}</th>
@@ -238,6 +274,8 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onStar
                     </select>}</td>
                   {FINANCE_DAYS.map(day => {
                     const saved = Object.values(record.rounds).filter(r => r.day === day && r.completedAt && r.marks[pattern.id]?.[index]);
+                    const draft = !done && day === round.day && currentMarks[index];
+                    if (draft) return <td key={day}><small>{draft} · 작성 중</small></td>;
                     return <td key={day}>{saved.length ? saved.map((r,i) => <span key={i} className="finance-mark" title={r.completedAt}>{r.marks[pattern.id][index]}</span>) : <small>미기록</small>}</td>;
                   })}
                 </tr>)}</tbody></table>
@@ -300,7 +338,7 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onStar
           {done ? '복습 기록 완료' : '풀이 결과 저장하고 복습 끝내기'}</button>
           {!done && !canSubmit && <p className="finance-note">모든 문항을 선택해 주세요. 시도하지 않은 문항은 —로 기록합니다.</p>}</div>
       </footer>
-      {notice && <p role="alert">{notice}</p>}
     </section>
+    </div>
   );
 }

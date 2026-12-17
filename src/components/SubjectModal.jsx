@@ -1,14 +1,16 @@
 import { useState, useEffect } from 'react';
-import { BookOpen, Plus, Trash2, X, Check } from 'lucide-react';
+import { BookOpen, Plus, X } from 'lucide-react';
 import { storage, getSubjectColor } from '../utils/storage';
 
 export default function SubjectModal({ isOpen, onClose }) {
   const [subjects, setSubjects] = useState([]);
+  const [colors, setColors] = useState({});
   const [newSubjectInput, setNewSubjectInput] = useState('');
 
   useEffect(() => {
     if (isOpen) {
       setSubjects(storage.getSubjects());
+      setColors(storage.getSubjectColors());
       setNewSubjectInput('');
     }
   }, [isOpen]);
@@ -39,22 +41,26 @@ export default function SubjectModal({ isOpen, onClose }) {
     setSubjects(updated);
   };
 
+  const handleColor = (subject, color) => {
+    if (storage.saveSubjectColor(subject, color)) setColors(storage.getSubjectColors());
+  };
+
   return (
     <div style={{
       position: 'fixed', inset: 0,
       background: 'rgba(10,16,25,.68)', backdropFilter: 'blur(5px)',
       display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10001, padding: '1rem'
     }}>
-      <div className="glass-panel animate-fade-in hos-dialog" style={{
-        maxWidth: '440px', width: '100%', background: "var(--hos-subtle)", border: '1px solid #38bdf8',
+      <div className="glass-panel animate-fade-in hos-dialog" role="dialog" aria-modal="true" aria-labelledby="hos-subject-title" style={{
+        maxHeight: '88dvh', overflowY: 'auto', maxWidth: '460px', width: '100%', background: "var(--hos-subtle)", border: '1px solid #38bdf8',
         borderRadius: '16px', padding: '1.5rem', boxShadow: "none"
       }}>
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-          <h3 style={{ margin: 0, fontSize: '1.15rem', color: "var(--hos-blue)", display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+          <h3 id="hos-subject-title" style={{ margin: 0, fontSize: '1.15rem', color: "var(--hos-blue)", display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
             <BookOpen size={20} /> 공부 과목 등록 및 관리
           </h3>
-          <button onClick={onClose} className="btn btn-secondary" style={{ padding: '0.25rem 0.5rem' }}>
+          <button type="button" aria-label="과목 관리 닫기" onClick={onClose} className="btn btn-secondary" style={{ padding: '0.25rem 0.5rem' }}>
             <X size={16} />
           </button>
         </div>
@@ -64,37 +70,20 @@ export default function SubjectModal({ isOpen, onClose }) {
           <label style={{ display: 'block', fontSize: "0.875rem", color: "var(--text-muted)", marginBottom: '0.4rem', fontWeight: 'bold' }}>
             등록된 과목 목록 ({subjects.length}개)
           </label>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', minHeight: '44px', padding: '0.5rem', background: "var(--hos-subtle)", borderRadius: '8px', border: "1px solid var(--panel-border)" }}>
-            {subjects.map(s => {
-              const col = getSubjectColor(s, subjects);
+          <div className="hos-subject-color-list">
+            {subjects.map(subject => {
+              const color = getSubjectColor(subject, subjects);
+              const custom = Object.hasOwn(colors, subject);
               return (
-                <span
-                  key={s}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.35rem',
-                    background: `${col}1e`,
-                    border: `1px solid ${col}4d`,
-                    color: col,
-                    padding: '0.2rem 0.55rem',
-                    borderRadius: '14px',
-                    fontSize: "0.875rem",
-                    fontWeight: 'bold'
-                  }}
-                >
-                  {s}
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(s)}
-                    style={{ background: 'none', border: 'none', color: "var(--text-muted)", cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center' }}
-                    title={`${s} 삭제`}
-                    onMouseEnter={e => e.currentTarget.style.color = '#ef4444'}
-                    onMouseLeave={e => e.currentTarget.style.color = '#94a3b8'}
-                  >
-                    <X size={13} />
-                  </button>
-                </span>
+                <div key={subject} className="hos-subject-color-row">
+                  <strong>{subject}</strong>
+                  <input type="color" title={subject + ' 색상 선택'} aria-label={subject + ' 색상 선택'}
+                    value={color} onChange={event => handleColor(subject,event.target.value)} />
+                  <button type="button" className="btn btn-secondary" disabled={!custom}
+                    aria-label={subject + ' 기본 색상으로'} onClick={() => handleColor(subject,null)}>기본색</button>
+                  <button type="button" className="btn btn-secondary" aria-label={subject + ' 삭제'}
+                    onClick={() => handleDelete(subject)}><X size={16} aria-hidden="true" /></button>
+                </div>
               );
             })}
           </div>

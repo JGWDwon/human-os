@@ -356,3 +356,89 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
   text-align: center;
   word-break: keep-all;
 }
+
+/* Study and review controls for tablet and split screen. */
+.hos-compact-timer-control { display:none; }
+.hos-resume-review { border-color:var(--hos-blue) !important; }
+.hos-resume-review h2 { overflow-wrap:anywhere; }
+.hos6-sidebar .hos6-nav button { min-height:48px; }
+.hos6-sidebar-tools button { min-height:48px; min-width:48px; }
+.hos-review-menu > summary { min-width:48px; min-height:48px; }
+.hos6-shell :is(button,summary,[role=button]):focus-visible {
+  outline:2px solid var(--hos-blue);
+  outline-offset:2px;
+}
+@media (min-width:761px) and (max-width:1050px) and (orientation:portrait) {
+  .hos6-shell .hos6-sidebar { width:136px; }
+  .hos6-shell.app-container { padding-left:152px; }
+  .hos6-shell .hos6-home-grid { grid-template-columns:minmax(0,1fr) !important; }
+  .hos6-sidebar .hos6-nav button { justify-content:flex-start; }
+  .hos6-sidebar .hos6-nav button > span { display:inline; }
+}
+@media (max-width:760px) {
+  .hos6-shell.app-container { padding-bottom:160px; }
+  .hos6-shell .hos6-sidebar {
+    position:fixed;
+    inset:auto 0 0;
+    width:100%;
+    box-sizing:border-box;
+    border-radius:12px 12px 0 0;
+    margin:0;
+    padding:4px 8px calc(4px + env(safe-area-inset-bottom));
+    flex-direction:row;
+    align-items:center;
+    gap:6px;
+    overflow:hidden;
+  }
+  .hos6-sidebar :is(.hos6-brand,.hos6-sidebar-caption) { display:none; }
+  .hos6-sidebar .hos6-nav {
+    display:flex;
+    overflow-x:auto;
+    gap:4px;
+    margin:0;
+    flex:1;
+    min-width:0;
+  }
+  .hos6-sidebar .hos6-nav button { min-height:52px; flex:none; padding:5px 8px; gap:4px; flex-direction:column; white-space:nowrap; font-size:11px; }
+  .hos6-sidebar .hos6-nav button svg { width:16px; height:16px; }
+  .hos6-sidebar .hos6-sidebar-foot { display:flex; padding:0; margin:0; }
+  .hos6-sidebar .hos6-sidebar-tools { display:flex; gap:2px; margin:0; }
+  .hos6-sidebar .hos6-sidebar-tools button { min-width:38px; min-height:48px; }
+  .hos-compact-timer-control {
+    position:fixed;
+    inset:auto 8px calc(67px + env(safe-area-inset-bottom));
+    padding:6px 9px;
+    background:var(--panel-bg);
+    border:1px solid var(--panel-border);
+    border-radius:10px;
+    z-index:19;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+  }
+  .hos6-shell .hos-compact-timer-control button { min-height:48px !important; }
+}
+
+@media (min-width:761px) and (max-width:1050px) and (orientation:portrait) {
+  .hos6-shell .hos6-sidebar { width:154px; }
+  .hos6-shell.app-container { padding-left:170px; }
+  .hos6-sidebar .hos6-nav button > span { white-space:nowrap; font-size:12px; }
+}
+@media (max-width:760px) {
+  .hos6-sidebar .hos6-sidebar-tools button { min-width:48px; }
+}
+
+
+.hos-subject-color-list { display:grid; gap:6px; }
+.hos-subject-color-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 48px max-content 48px;
+  align-items:center;
+  gap:6px;
+  padding:4px 0;
+}
+.hos-subject-color-row strong { overflow-wrap:anywhere; }
+.hos6-shell .hos-subject-color-row :is(input[type=color],button) { min-width:0; height:48px; }
+.hos6-shell .hos-subject-color-row input[type=color] { width:48px; padding:4px; cursor:pointer; }
+.hos6-shell .hos-subject-color-row button { padding:6px 8px; justify-content:center; }

@@ -67,7 +67,7 @@ function financeLog(focus, end) {
   return link?.cycle ? {...link, elapsedMs:Math.max(0, Math.min(end,focus.endTime)-link.startedAt)} : null;
 }
 
-export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSupplementary, goalHost, financeControls, onChooseFinance }) {
+export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSupplementary, goalHost, financeControls, onChooseFinance, financeResume }) {
   // Timer Mode: 'lecture' (🎧 강의 수강) | 'review' (📖 복습·자습) | 'meal' (🍱 식사 시간)
   const [activeTimerMode, setActiveTimerMode] = useState(() => {
     const saved = localStorage.getItem('human_os_timer_mode_v1');
@@ -180,20 +180,6 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   const effectiveModalBedType = modalBedDateType === 'auto' ? inferBedDateType(modalBedTime,modalWakeTime) : modalBedDateType;
   const pendingTimerStartRef = useRef(false);
   const selectedSubjectRef = useRef(selectedSubject);
-
-  // New day check on mount: prompt sleep input if not recorded and not on vacation
-  useEffect(() => {
-    const actualToday = getTodayStr();
-    const isVac = storage.isLegacyRestDay(actualToday);
-    const todayLog = storage.getDailyLogByDate(actualToday);
-    const hasSleep = !!(todayLog && todayLog.bedTime && todayLog.wakeTime);
-    if (!isVac && !hasSleep) {
-      if (todayLog?.bedTime) setModalBedTime(todayLog.bedTime);
-      if (todayLog?.wakeTime) setModalWakeTime(todayLog.wakeTime);
-      setModalBedDateType('auto');
-      setShowSleepModal(true);
-    }
-  }, []);
 
   const handleSelectSubject = (sub) => {
     if (!sub) return;
@@ -491,6 +477,23 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     setCustomDuration('');
   };
 
+  const saveFocusSegment = (state, end, reason) => {
+    if (!state.focusSegmentId || !state.segmentStartedAt) return false;
+    const minutes = Math.floor((end - state.segmentStartedAt) / 60000);
+    if (minutes < 1) return true;
+    const day = storage._dateToStr(new Date(end));
+    const clock = ts => new Date(ts).toTimeString().slice(0,5);
+    const startTime = clock(state.segmentStartedAt);
+    const endTime = clock(end);
+    if (!storage.getDailySessions(day).some(item => item.focusSegmentId === state.focusSegmentId)) {
+      storage.logStudySession(day,'focus',startTime,endTime,minutes,state.currentSubject,
+        state.currentActivityType,reason,Boolean(state.isCircuitBreaker),{focusSegmentId:state.focusSegmentId});
+    }
+    storage.addCustomPomodoroWithMinutes(day,endTime,minutes,startTime,state.currentSubject,
+      state.currentActivityType,reason,null,state.focusSegmentId);
+    return true;
+  };
+
   const [notifPermission, setNotifPermission] = useState('default');
 
   // Handle pending auto-log when timer completed in background/while app was closed
@@ -508,7 +511,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       const subjectToLog = timerState.currentSubject || selectedSubjectRef.current || localStorage.getItem('human_os_selected_subject_v1') || (storage.getSubjects()[0] || null);
       const activityTypeToLog = timerState.currentActivityType || (activeTimerMode === 'lecture' ? 'lecture' : 'review');
 
-      if (mins > 0) storage.addCustomPomodoroWithMinutes(actualToday, endTimeStr, mins, startTimeStr, subjectToLog, activityTypeToLog, 'completed', financeLog(timerState,targetEndTimeMs));
+      if (!saveFocusSegment(timerState,targetEndTimeMs,'completed') && mins > 0) storage.addCustomPomodoroWithMinutes(actualToday, endTimeStr, mins, startTimeStr, subjectToLog, activityTypeToLog, 'completed', financeLog(timerState,targetEndTimeMs));
       sessionStartTsRef.current = null;
       refreshData();
       window.dispatchEvent(new CustomEvent('xp-updated'));
@@ -628,6 +631,19 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   // Sync data on date change
   useEffect(() => {
     refreshData();
+    const sync = event => {
+      if (event.key && event.key !== 'human_os_timer_state_v1') return;
+      const state = readFocus();
+      if (state) setTimerState({
+        ...state, timeLeft:state.isRunning ? Math.max(0,Math.ceil((state.endTime-Date.now())/1000)) : state.timeLeft,
+      });
+    };
+    window.addEventListener('storage', sync);
+    window.addEventListener('study-day-cleared', refreshData);
+    return () => {
+      window.removeEventListener('storage', sync);
+      window.removeEventListener('study-day-cleared', refreshData);
+    };
   }, [selectedDate]);
 
   // Timer countdown ticker
@@ -639,11 +655,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
         if (remaining <= 0) {
           handleTimerComplete(false);
         } else {
-          setTimerState(prev => {
-            const nextState = { ...prev, timeLeft: remaining };
-            writeFocusState(nextState);
-            return nextState;
-          });
+          setTimerState(prev => ({ ...prev, timeLeft: remaining }));
         }
       }, 1000);
     } else {
@@ -783,6 +795,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
 
   const handleTimerComplete = async (isFromCatchUp = false) => {
     const now = Date.now();
+    const saved = readFocus();
+    if (!saved?.isRunning || saved.endTime !== timerState.endTime) return;
     if (isCompletingRef.current || (now - lastCompletedTimerTsRef.current < 4000)) return;
     isCompletingRef.current = true;
     lastCompletedTimerTsRef.current = now;
@@ -848,7 +862,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     const activityTypeToLog = timerState.currentActivityType || (activeTimerMode === 'lecture' ? 'lecture' : 'review');
     const isCircuitBreakerSession = !!timerState.isCircuitBreaker;
 
-    if (sessionStartTsRef.current && minutesCompleted > 0) {
+    const segmented = saveFocusSegment(timerState,targetEndTimeMs,'completed');
+    if (!segmented && sessionStartTsRef.current && minutesCompleted > 0) {
       const focusSecs = Math.round((targetEndTimeMs - sessionStartTsRef.current) / 1000);
       const focusMins = Math.max(1, Math.round(focusSecs / 60));
       const sStartStr = new Date(sessionStartTsRef.current).toTimeString().split(' ')[0].substring(0, 5);
@@ -857,7 +872,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     }
 
     sessionStartTsRef.current = null;
-    if (minutesCompleted > 0) storage.addCustomPomodoroWithMinutes(actualToday, endTimeStr, minutesCompleted, startTimeStr, subjectToLog, activityTypeToLog, 'completed', financeLog(timerState,targetEndTimeMs));
+    if (!segmented && minutesCompleted > 0) storage.addCustomPomodoroWithMinutes(actualToday, endTimeStr, minutesCompleted, startTimeStr, subjectToLog, activityTypeToLog, 'completed', financeLog(timerState,targetEndTimeMs));
     refreshData();
     window.dispatchEvent(new CustomEvent('xp-updated'));
     if (onUpdate) onUpdate();
@@ -893,21 +908,6 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       // Resuming existing paused session
       executeStartTimer();
     } else {
-      // Check if today's sleep is recorded (required unless today is vacation)
-      const actualToday = getTodayStr();
-      const isVac = storage.isLegacyRestDay(actualToday);
-      const todayLog = storage.getDailyLogByDate(actualToday);
-      const hasSleep = !!(todayLog && todayLog.bedTime && todayLog.wakeTime);
-
-      if (!isVac && !hasSleep) {
-        if (todayLog?.bedTime) setModalBedTime(todayLog.bedTime);
-        if (todayLog?.wakeTime) setModalWakeTime(todayLog.wakeTime);
-        setModalBedDateType('auto');
-        pendingTimerStartRef.current = true;
-        setShowSleepModal(true);
-        return;
-      }
-
       // Check if warmup is needed for first session of the day
       if (checkAndTriggerWarmupModal()) {
         return;
@@ -946,7 +946,10 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
 
   const executeStartTimer = async (chosenSubject = null, finance = null) => {
     if (restTimerState.isRunning || mealTimerState.isRunning) return '휴식 또는 식사를 먼저 종료해 주세요.';
-    if (timerState.isRunning) return '진행 중인 뽀모도로를 먼저 종료해 주세요.';
+    const savedFocus = readFocus();
+    if (timerState.isRunning || (savedFocus?.isRunning && savedFocus.endTime > Date.now())) {
+      return '진행 중인 뽀모도로를 먼저 종료해 주세요.';
+    }
     if (finance && timerState.isPaused && !timerState.financeSession) return '일시정지된 공부 타이머를 먼저 종료해 주세요.';
     const targetSubject = chosenSubject || timerState.currentSubject || selectedSubjectRef.current || selectedSubject || (storage.getSubjects()[0] || '');
     if (!finance && activeTimerMode === 'review' && isFinance(targetSubject)) {
@@ -1039,6 +1042,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     const nextState = financeState || {
       ...timerState,
       financeSession:undefined,
+      segmentStartedAt:startedAt,
+      focusSegmentId:crypto.randomUUID(),
       isRunning: true,
       isPaused: false,
       endTime,
@@ -1098,7 +1103,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     cancelNativeAlarm();
 
     // 만약 기존 세션이 실행 중이었고 1분 이상 진행되었다면 선 기록
-    if (timerState.isRunning && sessionStartTsRef.current) {
+    if (timerState.isRunning && !saveFocusSegment(timerState,Date.now(),'interrupted') && sessionStartTsRef.current) {
       const elapsedSeconds = timerState.duration - timerState.timeLeft;
       const minutesCompleted = Math.floor(elapsedSeconds / 60);
       if (minutesCompleted >= 1) {
@@ -1185,6 +1190,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     const nextState = {
       isRunning: true,
       isPaused: false,
+      segmentStartedAt:sessionStartTsRef.current,
+      focusSegmentId:crypto.randomUUID(),
       endTime,
       duration,
       timeLeft: duration,
@@ -1374,7 +1381,13 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     const now = new Date();
     const actualToday = getTodayStr();
     const nowStr = now.toTimeString().split(' ')[0].substring(0, 5);
-    if (sessionStartTsRef.current) {
+    const segmented = saveFocusSegment(timerState,now.getTime(),'completed_early');
+    if (segmented) {
+      sessionStartTsRef.current = null;
+      refreshData();
+      onUpdate?.();
+    }
+    if (!segmented && sessionStartTsRef.current) {
       const focusSecs = Math.round((Date.now() - sessionStartTsRef.current) / 1000);
       const focusMins = Math.max(1, Math.round(focusSecs / 60));
       const startStr = new Date(sessionStartTsRef.current).toTimeString().split(' ')[0].substring(0, 5);
@@ -1390,6 +1403,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       ...timerState,
       isRunning: false,
       isPaused: true,
+      timeLeft: Math.max(0,Math.ceil((timerState.endTime - now.getTime()) / 1000)),
       pauseReason: reason,
       restTimerMins: restMins,
       currentSubject: timerState.currentSubject || selectedSubjectRef.current
@@ -1399,7 +1413,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   };
 
   const handleOpenEarlyComplete = () => {
-    const elapsedSeconds = timerState.duration - timerState.timeLeft;
+    const remaining = timerState.isRunning ? Math.max(0,Math.ceil((timerState.endTime-Date.now())/1000)) : timerState.timeLeft;
+    const elapsedSeconds = timerState.duration - remaining;
     const minutesCompleted = Math.floor(elapsedSeconds / 60);
 
     if (minutesCompleted <= 0) {
@@ -1415,7 +1430,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     if (isCompletingRef.current) return;
     if (timerState.isRunning && timerState.endTime - Date.now() <= 1000) return; // Scheduled completion owns this boundary.
     
-    const elapsedSeconds = timerState.duration - timerState.timeLeft;
+    const remaining = timerState.isRunning ? Math.max(0,Math.ceil((timerState.endTime-Date.now())/1000)) : timerState.timeLeft;
+    const elapsedSeconds = timerState.duration - remaining;
     const minutesCompleted = Math.floor(elapsedSeconds / 60);
 
     if (minutesCompleted <= 0) {
@@ -1435,7 +1451,9 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     const subjectToLog = timerState.currentSubject || selectedSubjectRef.current || localStorage.getItem('human_os_selected_subject_v1') || (storage.getSubjects()[0] || null);
     const activityTypeToLog = timerState.currentActivityType || (activeTimerMode === 'lecture' ? 'lecture' : 'review');
 
-    if (sessionStartTsRef.current) {
+    const segmented = Boolean(timerState.focusSegmentId) &&
+      (!timerState.isRunning || saveFocusSegment(timerState,now.getTime(),endReason));
+    if (!segmented && sessionStartTsRef.current) {
       const focusSecs = Math.round((Date.now() - sessionStartTsRef.current) / 1000);
       const focusMins = Math.max(1, Math.round(focusSecs / 60));
       const sStartStr = new Date(sessionStartTsRef.current).toTimeString().split(' ')[0].substring(0, 5);
@@ -1445,7 +1463,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
 
 
 
-    storage.addCustomPomodoroWithMinutes(actualToday, endTimeStr, minutesCompleted, startTimeStr, subjectToLog, activityTypeToLog, endReason);
+    if (!segmented) storage.addCustomPomodoroWithMinutes(actualToday, endTimeStr, minutesCompleted, startTimeStr, subjectToLog, activityTypeToLog, endReason);
     refreshData();
     window.dispatchEvent(new CustomEvent('xp-updated'));
     if (onUpdate) onUpdate();
@@ -1572,6 +1590,12 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     endDate.setDate(endDate.getDate()+Math.floor((hours*60+minutesVal+mins)/1440));
     const endDateStr=new Date(endDate.getTime()-endDate.getTimezoneOffset()*60000).toISOString().slice(0,10);
     const startMinute=minute(selectedDate,customTime), endMinute=startMinute+mins;
+    const now = new Date();
+    const currentMinute = minute(getTodayStr(),now.toTimeString().slice(0,5));
+    if (endMinute > currentMinute) {
+      alert('아직 끝나지 않은 시간은 공부 기록에 넣을 수 없어요.');
+      return;
+    }
     const overlapping=[-1,0,1].some(delta=>{
       const day=new Date(Date.parse(endDateStr+'T00:00:00Z')+delta*86400000).toISOString().slice(0,10);
       return (storage.getPomodoroByDate(day)?.timestamps||[]).some(ts=>{try{const r=getSessionTimeRange(ts);const x=sessionInterval(day,r.startTime,r.endTime,'study');return Math.min(endMinute,x.end)>Math.max(startMinute,x.start);}catch{return false;}});
@@ -1976,7 +2000,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   className="btn btn-primary"
                   style={{ padding: '0.65rem 2rem', fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
                 >
-                  <Play size={20} /> {timerState.isPaused ? '재개' : '집중 시작'}
+                  <Play size={20} /> {timerState.isPaused ? '재개' : activeTimerMode === 'review' && isFinance(selectedSubject) && financeResume ? '재무 복습 이어하기' : '집중 시작'}
                 </button>
               ) : (
                 <button
@@ -2683,6 +2707,13 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
 
       </dialog>
       </section>
+      {['lecture','review'].includes(activeTimerMode) && <div className="hos-compact-timer-control">
+        <span>{timerState.isRunning ? formatTimeDisplay(timerState.timeLeft) : '공부 타이머'}</span>
+        <button type="button" className="btn btn-primary" onClick={timerState.isRunning ? handleOpenPauseModal : handleStartButtonClick}>
+          {timerState.isRunning ? '일시정지' : timerState.isPaused ? '재개' :
+            activeTimerMode === 'review' && isFinance(selectedSubject) && financeResume ? '재무 복습 이어하기' : '집중 시작'}
+        </button>
+      </div>}
       {goalHost && createPortal(
         <section className="glass-panel hos-goal-surface" aria-label="공부시간 목표">
           <div className="hos-metric-grid">

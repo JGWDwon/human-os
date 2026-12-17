@@ -96,3 +96,31 @@
 .finance-form output{display:flex;align-items:center;min-height:44px;color:var(--hos-blue);font-weight:700}
 .finance-reset{display:grid;gap:.6rem;padding:.8rem;border:1px solid var(--panel-border);border-radius:10px}
 .finance-review select option{background:var(--panel-bg);color:var(--text-primary)}
+
+.finance-workspace { display:grid; grid-template-columns:minmax(0,1fr); min-width:0; gap:12px; }
+.finance-queue { display:none; }
+.finance-nav-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.finance-return { display:flex; flex-wrap:wrap; gap:8px 16px; }
+.finance-notice { color:var(--hos-gold); margin:0; }
+.finance-mark-cards { display:none; }
+.finance-review :is(.finance-actions button,.finance-form select,.finance-table select,.finance-days button) { min-height:48px; }
+@media (min-width:1150px) {
+  .finance-workspace { grid-template-columns:minmax(175px,220px) minmax(0,1fr); align-items:start; }
+  .finance-queue { display:grid; gap:8px; position:sticky; top:12px; max-height:90vh; overflow:auto; }
+  .finance-queue h2 { margin:0 0 4px; }
+  .finance-queue button { display:grid; justify-items:start; text-align:left; min-height:48px; white-space:normal; }
+  .finance-queue button[aria-current] { border-color:var(--hos-blue); background:var(--hos-selected); }
+  .finance-queue button small { color:var(--text-secondary); }
+}
+@media (max-width:640px) { .finance-overview { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:640px), (max-width:900px) and (orientation:portrait) {
+  .finance-review .finance-table { display:none; }
+  .finance-mark-cards { display:grid; gap:8px; }
+  .finance-mark-cards > div { padding:10px; display:grid; gap:6px; background:var(--hos-subtle); border-radius:8px; }
+  .finance-mark-buttons { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+  .hos6-shell .finance-mark-buttons button { min-height:48px !important; justify-content:center; }
+  .finance-mark-buttons button[aria-pressed=true] { border-color:var(--hos-blue); color:var(--hos-blue); background:var(--hos-selected); }
+  .finance-mark-cards details > span { display:block; margin-top:3px; }
+  .finance-mark-cards summary { min-height:40px; display:list-item; align-content:center; cursor:pointer; }
+}
+.finance-queue strong,.finance-note { word-break:keep-all; overflow-wrap:anywhere; }

@@ -164,7 +164,6 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
   };
 
   useEffect(() => {
-    storage.migrateReviewsToSameDay();
     refreshData();
     window.addEventListener('cloud-sync-needed', refreshData);
     const handleSubs = () => setRegisteredSubjects(storage.getSubjects());
@@ -1478,6 +1477,12 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
                           opacity: (day.dateStr < todayStr && !rev.isCompleted && !rev.isSkipped) || rev.isSkipped ? 0.72 : 1
                         }}
                         onClick={() => isFinance(rev.subject) ? openFinance(rev.lectureId, rev.id) : rev.scoringEnabled ? setAchievementModalTarget(rev) : (rev.isSkipped ? handleUnskipReview(null, rev.lectureId, rev.id) : handleToggleReview(rev.lectureId, rev.id, rev.isCompleted))}
+                        role="button" tabIndex={0}
+                        onKeyDown={event => {
+                          if (event.target !== event.currentTarget || !['Enter',' '].includes(event.key)) return;
+                          event.preventDefault();
+                          event.currentTarget.click();
+                        }}
                         title={isFinance(rev.subject) ? "재무 복습 열기" : rev.scoringEnabled ? "복습 성취도 평가 및 완료" : "복습 완료 또는 완료 취소"}
                       >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.15rem' }}>

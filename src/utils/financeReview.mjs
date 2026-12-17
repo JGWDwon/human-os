@@ -106,6 +106,26 @@ export function writeFocusState(state, now = Date.now()) {
   window.dispatchEvent(new Event(FINANCE_EVENT));
 }
 
+export function financeResumeTarget(lectures, previous, now = Date.now()) {
+  const focus = readFocus();
+  const active = focusEnd(focus,now) ? focus.financeSession : null;
+  const finance = readFinance();
+  const lookup = (target, allowUnstarted = false) => {
+    if (!target) return null;
+    const lecture = lectures.find(item => item.id === target.lectureId && isFinance(item.subject));
+    const review = lecture?.reviews.find(item => item.id === target.reviewId);
+    const round = finance.find(item => item.id === lecture?.id)?.rounds[review?.id];
+    if (!review || review.isCompleted || review.isSkipped || round?.completedAt) return null;
+    if (!allowUnstarted && (!round || !round.timer.spent || !remaining(round.timer,now))) return null;
+    return {lectureId:lecture.id, reviewId:review.id, title:lecture.title,
+      day:review.dayOffset, date:review.targetDate, left:round ? remaining(round.timer,now) : baseMs(review.dayOffset),
+      active:active?.reviewId === review.id};
+  };
+  return lookup(active,true) || lookup(previous,true) || finance.toReversed().flatMap(record =>
+    Object.keys(record.rounds).reverse().map(reviewId => lookup({lectureId:record.id,reviewId})))
+    .find(Boolean) || null;
+}
+
 export function startFinanceFocus(lecture, review, focusDurationMs, now = Date.now()) {
   const previous = readFocus();
   if (focusEnd(previous,now)) return {error:'진행 중인 뽀모도로를 먼저 종료해 주세요.'};
@@ -118,7 +138,7 @@ export function startFinanceFocus(lecture, review, focusDurationMs, now = Date.n
     saved.timer = advanceTimer(saved.timer, null, now);
   }
   const durationMs = Math.min(round.timer.left,focusDurationMs);
-  if (!Number.isFinite(durationMs) || durationMs <= 0 || ['finished','expired'].includes(round.timer.status)) {
+  if (!Number.isFinite(durationMs) || durationMs <= 0 || round.timer.status === 'expired') {
     return {error:'종료된 타이머는 초기화해야 다시 시작할 수 있습니다.'};
   }
   const duration = Math.ceil(durationMs / 1000);

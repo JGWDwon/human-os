@@ -109,7 +109,7 @@ test('Day 7 two 30-minute linked sessions use identical epochs and never charge 
   assert.ok(startFinanceFocus(lecture,d7,half,second.endTime+11000).error);
 });
 
-test('shorter review remainder caps the main timer and finish cannot be re-armed',()=>{
+test('shorter review remainder caps the main timer and unsubmitted finish can resume',()=>{
   const {lecture}=fixture();
   const review=lecture.reviews[4];
   const start=1000;
@@ -126,7 +126,8 @@ test('shorter review remainder caps the main timer and finish cannot be re-armed
   let timer=readFinance()[0].rounds[review.id].timer;
   assert.equal(timer.status,'finished'); assert.equal(timer.spent,250);
   assert.equal(advanceTimer(timer,focus(5000),3000),timer);
-  assert.ok(startFinanceFocus(lecture,review,1000,3001).error);
+  assert.ok(startFinanceFocus(lecture,review,1000,3001).state)
+  writeFocusState({isRunning:false},3001);
   changeFinanceTimer(lecture,review,'reset',3001);
   timer=readFinance()[0].rounds[review.id].timer;
   assert.equal(timer.left,baseMs(30)); assert.equal(timer.spent,0);

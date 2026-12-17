@@ -19,6 +19,7 @@ const STORAGE_KEYS = {
   VACATIONS: 'human_os_vacations_v1',
   STUDY_SESSIONS: 'human_os_study_sessions_v1',
   SUBJECTS: 'human_os_subjects_v1',
+  SUBJECT_COLORS: 'human_os_subject_colors_v1',
   SUBJECT_REGISTRATIONS: 'human_os_subject_registrations_v1',
   DDAYS: 'human_os_ddays_v1',
   MEALS: 'human_os_meals_v1',
@@ -190,7 +191,17 @@ export const SUBJECT_COLORS = [
   '#84cc16', // 8: Lime
 ];
 
+const isHexSubjectColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+
+function loadSubjectColors() {
+  const raw = safeParse(localStorage.getItem(STORAGE_KEYS.SUBJECT_COLORS), {});
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  return Object.fromEntries(Object.entries(raw).filter(([name,value]) => name && isHexSubjectColor(value)));
+}
+
 export function getSubjectColor(subjectName, customSubjectsList = null) {
+  const colors = loadSubjectColors();
+  if (Object.hasOwn(colors, subjectName)) return colors[subjectName];
   if (!subjectName || subjectName === '기타/미지정' || subjectName === '일반') {
     return '#34d399'; // Default mint/emerald
   }
@@ -434,7 +445,7 @@ export const storage = {
     return data[dateStr];
   },
 
-  addCustomPomodoro(dateStr, timeStr, minutes = 25, startTimeStr = null, subject = null, activityType = 'review', endReason = null, financeSession = null) {
+  addCustomPomodoro(dateStr, timeStr, minutes = 25, startTimeStr = null, subject = null, activityType = 'review', endReason = null, financeSession = null, focusSegmentId = null) {
     const rawData = localStorage.getItem(STORAGE_KEYS.POMODORO);
     const data = safeParse(rawData, {});
     
@@ -449,6 +460,7 @@ export const storage = {
 
     // Deduplication safety check: Prevent logging duplicate session at the exact same minute
     const isDuplicate = data[dateStr].timestamps.some(ts => {
+      if (focusSegmentId || ts?.focusSegmentId) return !!focusSegmentId && ts?.focusSegmentId === focusSegmentId;
       const tsTime = typeof ts === 'string' ? ts : (ts.time || '');
       const tsMins = typeof ts === 'object' && ts.minutes ? ts.minutes : 25;
       if (financeSession?.sessionId || ts?.financeSession?.sessionId) return !!financeSession?.sessionId && ts?.financeSession?.sessionId === financeSession.sessionId;
@@ -483,6 +495,7 @@ export const storage = {
     data[dateStr].totalMinutes += minutes;
     data[dateStr].timestamps.push({
       ...(financeSession?.cycle ? {financeSession} : {}),
+      ...(focusSegmentId ? {focusSegmentId} : {}),
       time: fullTimeStr,
       minutes: minutes,
       startTime: calculatedStart,
@@ -507,8 +520,8 @@ export const storage = {
     return data[dateStr];
   },
 
-  addCustomPomodoroWithMinutes(dateStr, timeStr, minutes, startTimeStr = null, subject = null, activityType = 'review', endReason = null, financeSession = null) {
-    return this.addCustomPomodoro(dateStr, timeStr, minutes, startTimeStr, subject, activityType, endReason, financeSession);
+  addCustomPomodoroWithMinutes(dateStr, timeStr, minutes, startTimeStr = null, subject = null, activityType = 'review', endReason = null, financeSession = null, focusSegmentId = null) {
+    return this.addCustomPomodoro(dateStr, timeStr, minutes, startTimeStr, subject, activityType, endReason, financeSession, focusSegmentId);
   },
 
   getActivityStats(dateStr) {
@@ -553,6 +566,21 @@ export const storage = {
       this.deletePomodoroTimestamp(date,index);
   },
 
+  clearStudyDay(dateStr) {
+    const data = safeParse(localStorage.getItem(STORAGE_KEYS.POMODORO), {});
+    const original = data[dateStr];
+    for (const row of original?.timestamps || []) undoFinanceFocus(row?.financeSession);
+    delete data[dateStr];
+    localStorage.setItem(STORAGE_KEYS.POMODORO, JSON.stringify(data));
+    const sessions = safeParse(localStorage.getItem(STORAGE_KEYS.STUDY_SESSIONS), {});
+    if (Array.isArray(sessions[dateStr])) {
+      sessions[dateStr] = sessions[dateStr].filter(row => row.type !== 'focus' && row.type !== 'pause');
+      if (!sessions[dateStr].length) delete sessions[dateStr];
+      localStorage.setItem(STORAGE_KEYS.STUDY_SESSIONS, JSON.stringify(sessions));
+    }
+    this._dispatchSync();
+  },
+
   deletePomodoroTimestamp(dateStr, index) {
     const rawData = localStorage.getItem(STORAGE_KEYS.POMODORO);
     const data = safeParse(rawData, {});
@@ -582,15 +610,16 @@ export const storage = {
     const rawSessions = localStorage.getItem(STORAGE_KEYS.STUDY_SESSIONS);
     const studySessions = safeParse(rawSessions, {});
     if (studySessions[dateStr] && Array.isArray(studySessions[dateStr])) {
-      const timeStr = typeof removedItem === 'string' ? removedItem : (removedItem.time || '');
-      const timeOnly = timeStr.includes('T') ? timeStr.split('T')[1].substring(0, 5) : timeStr.substring(0, 5);
-      
-      const id = removedItem.financeSession?.sessionId;
-      const sIdx = studySessions[dateStr].findIndex(s => id
-        ? s.financeSessionId === id
-        : !s.financeSessionId && (s.startTime === timeOnly || s.endTime === timeOnly));
-      if (sIdx !== -1) {
-        studySessions[dateStr].splice(sIdx, 1);
+      const id = removedItem.financeSession?.sessionId || removedItem.focusSegmentId;
+      const matches = studySessions[dateStr].map((session, index) => ({session,index})).filter(({session}) => {
+        if (session.type !== 'focus') return false;
+        if (id) return session.financeSessionId === id || session.focusSegmentId === id;
+        return typeof removedItem === 'object' && !session.financeSessionId && !session.focusSegmentId &&
+          session.startTime === removedItem.startTime && session.endTime === removedItem.endTime &&
+          session.subject === removedItem.subject && session.activityType === removedItem.activityType;
+      });
+      if (matches.length === 1) {
+        studySessions[dateStr].splice(matches[0].index, 1);
         localStorage.setItem(STORAGE_KEYS.STUDY_SESSIONS, JSON.stringify(studySessions));
       }
     }
@@ -730,12 +759,13 @@ export const storage = {
       vacations: JSON.stringify(normalisedVacations),
       studySessions: localStorage.getItem(STORAGE_KEYS.STUDY_SESSIONS),
       subjects: localStorage.getItem(STORAGE_KEYS.SUBJECTS),
+      subjectColors: this.getSubjectColors(),
       ddays: localStorage.getItem(STORAGE_KEYS.DDAYS),
       selectedSubject: localStorage.getItem('human_os_selected_subject_v1'),
       meals: localStorage.getItem(STORAGE_KEYS.MEALS),
       dailyLogs: JSON.stringify(normalisedLogs),
       supplementarySlots: localStorage.getItem(STORAGE_KEYS.SUPPLEMENTARY_SLOTS),
-      theme: localStorage.getItem('dairy_theme'),
+      theme: localStorage.getItem('humanos_ui_theme_v12') || localStorage.getItem('dairy_theme'),
       profile: localStorage.getItem(STORAGE_KEYS.USER_PROFILE),
       analysisContext: {
         officialReleaseDate: '2026-12-14',
@@ -746,8 +776,13 @@ export const storage = {
     };
   },
 
-  importData(jsonData) {
+  importData(jsonData, { replace = false } = {}) {
     if (!jsonData || typeof jsonData !== 'object' || Array.isArray(jsonData)) return false;
+    if (Object.hasOwn(jsonData, 'subjectColors')) {
+      const colors = jsonData.subjectColors;
+      if (colors !== null && (!colors || typeof colors !== 'object' || Array.isArray(colors) ||
+        Object.entries(colors).some(([name,value]) => !name.trim() || !isHexSubjectColor(value)))) return false;
+    }
     if (Object.hasOwn(jsonData, 'financeReviews') && !validFinanceBackup(jsonData.financeReviews)) return false;
     const objectFields = ['quests','pomodoro','studySessions','meals','dailyLogs','profile'];
     const arrayFields = ['customQuests','diary','lectures','vacations','subjects','ddays','supplementarySlots','subjectRegistrations'];
@@ -758,9 +793,12 @@ export const storage = {
       } catch { return false; }
     };
     if (!objectFields.every(k => valid(jsonData[k], false)) || !arrayFields.every(k => valid(jsonData[k], true))) return false;
-    const keys = [FINANCE_KEY, ...Object.values(STORAGE_KEYS), 'human-os-custom-quests', 'human_os_selected_subject_v1', 'dairy_theme', 'human_os_scoring_enabled_at'];
+    const keys = [FINANCE_KEY, ...Object.values(STORAGE_KEYS), 'human-os-custom-quests', 'human_os_selected_subject_v1', 'dairy_theme', 'humanos_ui_theme_v12', 'human_os_scoring_enabled_at', 'human_os_timer_state_v1', 'human_os_rest_timer_v1', 'human_os_meal_timer_v1'];
     const before = keys.map(k => [k, localStorage.getItem(k)]);
     try {
+      if (replace) {
+        for (const key of keys) if (key !== STORAGE_KEYS.SETTINGS) localStorage.removeItem(key);
+      }
       return this._importDataUnchecked({ ...jsonData });
     } catch (error) {
       const failed = [];
@@ -818,6 +856,9 @@ export const storage = {
       localStorage.setItem(STORAGE_KEYS.STUDY_SESSIONS, JSON.stringify(parsedSessions));
     }
     if (jsonData.subjects) localStorage.setItem(STORAGE_KEYS.SUBJECTS, ensureString(jsonData.subjects));
+    if (Object.hasOwn(jsonData, 'subjectColors')) {
+      localStorage.setItem(STORAGE_KEYS.SUBJECT_COLORS, JSON.stringify(jsonData.subjectColors || {}));
+    }
     if (jsonData.ddays) localStorage.setItem(STORAGE_KEYS.DDAYS, ensureString(jsonData.ddays));
     if (jsonData.selectedSubject) localStorage.setItem('human_os_selected_subject_v1', ensureString(jsonData.selectedSubject));
     if (jsonData.meals) localStorage.setItem(STORAGE_KEYS.MEALS, ensureString(jsonData.meals));
@@ -831,7 +872,10 @@ export const storage = {
       })) : [];
       localStorage.setItem(STORAGE_KEYS.SUPPLEMENTARY_SLOTS, JSON.stringify(normalizedSlots));
     }
-    if (jsonData.theme) localStorage.setItem('dairy_theme', ensureString(jsonData.theme));
+    if (jsonData.theme) {
+      localStorage.setItem('dairy_theme', ensureString(jsonData.theme));
+      if (['light','dark'].includes(jsonData.theme)) localStorage.setItem('humanos_ui_theme_v12', jsonData.theme);
+    }
     
     if (jsonData.profile) {
       const localRaw = localStorage.getItem(STORAGE_KEYS.USER_PROFILE);
@@ -916,7 +960,7 @@ export const storage = {
     }
     // Scan existing lectures to pre-populate with user's actual subjects
     const lectures = this.getLectures();
-    const existing = new Set(['세화', '행소', '재무', '원가']);
+    const existing = new Set(lectures.length || localStorage.getItem(STORAGE_KEYS.POMODORO) ? ['세화','행소','재무','원가'] : ['일반 공부']);
     lectures.forEach(l => {
       if (l.subject && l.subject.trim()) existing.add(l.subject.trim());
     });
@@ -960,6 +1004,21 @@ export const storage = {
     this.saveSubjects(list);
   },
 
+  getSubjectColors() {
+    return loadSubjectColors();
+  },
+
+  saveSubjectColor(name, color) {
+    if (!this.getSubjects().includes(name) || (color !== null && !isHexSubjectColor(color))) return false;
+    const colors = loadSubjectColors();
+    if (color === null) delete colors[name];
+    else Object.defineProperty(colors, name, {value:color.toLowerCase(), writable:true, enumerable:true, configurable:true});
+    localStorage.setItem(STORAGE_KEYS.SUBJECT_COLORS, JSON.stringify(colors));
+    this._dispatchSync();
+    window.dispatchEvent(new CustomEvent('subjects-updated'));
+    return true;
+  },
+
   getSubjectColor(name, customList = null) {
     return getSubjectColor(name, customList || this.getSubjects());
   },
@@ -967,11 +1026,7 @@ export const storage = {
   // Custom D-Days Management (1차, 2차 시험 등)
   getDDays() {
     const raw = localStorage.getItem(STORAGE_KEYS.DDAYS);
-    const fallback = [
-      { id: 'd1', label: '1차 시험', targetDate: '2027-02-28' },
-      { id: 'd2', label: '2차 시험', targetDate: '2027-06-27' }
-    ];
-    return safeParse(raw, fallback);
+    return safeParse(raw, []);
   },
 
   saveDDays(ddays) {
@@ -1395,6 +1450,7 @@ export const storage = {
     now.setDate(now.getDate() + weekOffset * 7);
 
     // Sun to Sat calendar week matching timetable and insights
+    const latestDate = this._dateToStr(refDate);
     const dayOfWeek = now.getDay();
     const sunday = new Date(now);
     sunday.setDate(now.getDate() - dayOfWeek);
@@ -1411,7 +1467,8 @@ export const storage = {
       const d = new Date(sunday);
       d.setDate(sunday.getDate() + i);
       const ds = new Date(d.getTime() - (d.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
-      const dayMins = pomoData[ds]?.totalMinutes || 0;
+      const rawMinutes = pomoData[ds]?.totalMinutes;
+      const dayMins = ds <= latestDate && Number.isFinite(rawMinutes) && rawMinutes >= 0 ? rawMinutes : 0;
       const isVac = this.isLegacyRestDay(ds);
 
       weeklyMinutes += dayMins;
@@ -2090,7 +2147,7 @@ export const storage = {
     if (isFinance(subject)) {
       const date = new Date(baseDateStr + 'T12:00:00');
       date.setDate(date.getDate() + offset - 1);
-      return this._dateToStr(date);
+      return this.getAdjustedTargetDate(this._dateToStr(date));
     }
     if (offset === 1) {
       // 1일차 복습: 공부한 당일 시작
@@ -2138,8 +2195,18 @@ export const storage = {
     };
 
     lectures.push(newLecture);
-    localStorage.setItem(STORAGE_KEYS.LECTURES, JSON.stringify(lectures));
-    this._dispatchSync();
+    const vacations = this.getVacations();
+    const activeDayOff = vacations.find(item => item.reviewOnly && item.startDate === dateStr && Array.isArray(item.reviewMoves));
+    if (activeDayOff) {
+      const potential = newLecture.reviews[0];
+      if (potential.targetDate !== dateStr) activeDayOff.reviewMoves.push({
+        lectureId:newLecture.id, reviewId:potential.id, from:dateStr, to:potential.targetDate,
+      });
+      this._saveVacationChange(vacations, lectures, true);
+    } else {
+      localStorage.setItem(STORAGE_KEYS.LECTURES, JSON.stringify(lectures));
+      this._dispatchSync();
+    }
     return newLecture;
   },
 
@@ -2148,9 +2215,18 @@ export const storage = {
     let updatedLecture = null;
     const nextLectures = lectures.map(lec => {
       if (lec.id === lectureId) {
+        const nextSubject = subject === undefined ? lec.subject : (subject || '').trim() || '기타';
+        const finance = readFinance().find(record => record.id === lec.id);
+        const hasProgress = lec.reviews.some(r => r.isCompleted || r.isSkipped) ||
+          Boolean(finance?.patterns.length || Object.keys(finance?.rounds || {}).length);
+        const changedMode = isFinance(lec.subject) !== isFinance(nextSubject);
         updatedLecture = {
           ...lec,
-          ...(subject !== undefined ? { subject: (subject || '').trim() || '기타' } : {}),
+          subject: nextSubject,
+          ...(changedMode && !hasProgress ? {
+            scoringEnabled: !isFinance(nextSubject) && this.isSubjectScoringEnabled(nextSubject),
+            reviews: lec.reviews.map(r => ({...r, targetDate:this.getTargetDateForReview(lec.dateAdded,r.dayOffset,nextSubject)})),
+          } : {}),
           ...(title !== undefined && title.trim() ? { title: title.trim() } : {})
         };
         return updatedLecture;
