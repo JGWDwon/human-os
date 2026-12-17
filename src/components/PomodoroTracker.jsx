@@ -5,6 +5,7 @@ import { FocusClock, StudyMetric } from './WorkspaceUI';
 import { useState, useEffect, useRef, useMemo, useImperativeHandle } from 'react';
 import { Plus, CalendarDays, Trash2, Clock, Play, Pause, RotateCcw, Bell, Check, BookOpen, Target, X, UtensilsCrossed, Headphones, Moon, Sun, Edit2, Bookmark, CheckSquare, Square, ExternalLink, Sparkles, Zap } from 'lucide-react';
 import { isFinance, isLinkedFocus, readFocus, startFinanceFocus, writeFocusState } from '../utils/financeReview.mjs';
+import { MEAL_PRESETS } from '../utils/mealPresets.mjs';
 import { storage, getSubjectColor, calculateSleepDuration } from '../utils/storage';
 import mushroomImg from '../assets/mushroom.png';
 import bell2Sound from '../assets/bell2.mp3';
@@ -2260,10 +2261,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                 }}
               />
               <div style={{ display: 'flex', justifyContent: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                {[
-                  { label: '🐔 닭가슴살,계란찜,아몬드', value: '닭가슴살,계란찜,아몬드' },
-                  { label: '🍝 닭가슴살,알리오올리오', value: '닭가슴살,알리오올리오' }
-                ].map((preset) => {
+                {MEAL_PRESETS.map((preset) => {
                   const isSelected = mealMenuInput === preset.value;
                   return (
                     <button

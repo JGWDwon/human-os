@@ -1080,7 +1080,7 @@ export const storage = {
     all[dateStr].sort((a, b) => a.startTime.localeCompare(b.startTime));
     localStorage.setItem(STORAGE_KEYS.MEALS, JSON.stringify(all));
     this._dispatchSync();
-    window.dispatchEvent(new CustomEvent('meals-updated'));
+    window.dispatchEvent(new CustomEvent('meals-updated', { detail: { kind: 'meal', date: dateStr, mealId: newMeal.id } }));
     return newMeal;
   },
 
@@ -1103,18 +1103,21 @@ export const storage = {
     if (!all[dateStr]) return null;
     const idx = all[dateStr].findIndex(m => m.id === mealId);
     if (idx === -1) return null;
-    all[dateStr][idx] = {
+    const previousMenu = all[dateStr][idx].menu;
+    const updated = {
       ...all[dateStr][idx],
       ...updates,
       updatedAt: Date.now()
     };
+    all[dateStr][idx] = updated;
     if (updates.startTime) {
       all[dateStr].sort((a, b) => a.startTime.localeCompare(b.startTime));
     }
     localStorage.setItem(STORAGE_KEYS.MEALS, JSON.stringify(all));
     this._dispatchSync();
-    window.dispatchEvent(new CustomEvent('meals-updated'));
-    return all[dateStr][idx];
+    const detail = previousMenu !== updated.menu ? { kind: 'meal', date: dateStr, mealId } : undefined;
+    window.dispatchEvent(new CustomEvent('meals-updated', { detail }));
+    return updated;
   },
 
   getWeeklyMealMinutes(sundayDateStr) {

@@ -1,7 +1,7 @@
 import { FINANCE_EVENT, financeResumeTarget } from './utils/financeReview.mjs';
 import { Sun, Moon } from 'lucide-react';
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { Settings, BarChart2, Zap, Trophy, Download, Upload, X, Sparkles, BookOpen, Target, RotateCw, Bookmark, Shield } from 'lucide-react';
+import { Settings, BarChart2, Zap, Trophy, Download, Upload, X, BookOpen, Target, RotateCw, Bookmark, Shield } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { demoTarget } from './utils/financeDemo';
 import PomodoroTracker from './components/PomodoroTracker';
@@ -31,6 +31,7 @@ function App() {
   const recovery = useRecovery(activeView === 'recovery');
   const openRecovery = (target, rules) => {
     setRecoveryEntry(target === 'settings' ? { view: 'settings' } : { guide: target, rules });
+    if (rules?.length) recovery.recordOpened(rules);
     setActiveView('recovery');
     window.scrollTo(0, 0);
   };
@@ -94,7 +95,7 @@ function App() {
 
   const [goalHost, setGoalHost] = useState(null);
   const [dailyHost, setDailyHost] = useState(null);
-  const [coachJump, setCoachJump] = useState(0);
+  const [settingsVisited, setSettingsVisited] = useState(false);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [selectedDate, setSelectedDate] = useState(() => {
     const d = new Date();
@@ -272,14 +273,12 @@ function App() {
             <button aria-label="나의 공부방" title="나의 공부방" aria-current={activeView === 'main' ? 'page' : undefined} onClick={() => setActiveView('main')}><Target size={20}/><span>나의 공부방</span></button>
             <button aria-label="에빙하우스 복습" title="에빙하우스 복습" aria-current={['ebbinghaus','finance-review'].includes(activeView) ? 'page' : undefined} onClick={showReviewPlanner}><BookOpen size={20}/><span>에빙하우스 복습</span></button>
             <button aria-label="보충 슬롯" title="보충 슬롯" onClick={() => setShowSupplementaryModal(true)}><Bookmark size={20}/><span>보충 슬롯</span>{pendingSlotsCount > 0 && <strong className="hos6-count">{pendingSlotsCount}</strong>}</button>
-            <button aria-label="성장 리포트" title="성장 리포트" aria-current={activeView === 'insights' ? 'page' : undefined} onClick={() => setActiveView('insights')}><BarChart2 size={20}/><span>성장 리포트</span></button>
-            {relayEnabled && <button aria-label="PC에서 분석하기" title="PC에서 분석하기" aria-current={activeView === 'coach' ? 'page' : undefined} onClick={() => {setActiveView('coach'); setCoachJump(v => v + 1);}}><Sparkles size={20}/><span>PC에서 분석하기</span></button>}
             <button aria-label="회복지원" title="회복지원" aria-description={recovery.deferredRules.length ? '나중에 보기로 보낸 안내가 있습니다.' : undefined} aria-current={activeView === 'recovery' ? 'page' : undefined} onClick={() => {
               if (activeView === 'recovery') return;
               openRecovery(recovery.deferredRules[0], recovery.deferredRules);
               recovery.clearDeferred();
             }}><Shield size={20}/><span>회복지원</span>{recovery.deferredRules.length > 0 && <i className="recovery-pending" aria-hidden="true" />}</button>
-            <button aria-label="환경 설정" title="환경 설정" aria-current={activeView === 'settings' ? 'page' : undefined} onClick={() => setActiveView('settings')}><Settings size={20}/><span>환경 설정</span></button>
+            <button aria-label="성장 리포트" title="성장 리포트" aria-current={activeView === 'insights' ? 'page' : undefined} onClick={() => setActiveView('insights')}><BarChart2 size={20}/><span>성장 리포트</span></button>
           </nav>
           <div className="hos6-sidebar-foot">
             <div className="hos6-sidebar-tools" role="group" aria-label="화면 도구">
@@ -294,6 +293,10 @@ function App() {
                 <RotateCw size={18} aria-hidden="true" />
                 {updateAvailable && <span className="hos6-update-dot" aria-hidden="true" />}
               </button>
+              <button type="button" aria-label="환경 설정" title="환경 설정" aria-current={activeView === 'settings' ? 'page' : undefined}
+                onClick={() => { setSettingsVisited(true); setActiveView('settings'); window.scrollTo(0, 0); }}>
+                <Settings size={19} aria-hidden="true" />
+              </button>
             </div>
           </div>
         </aside>
@@ -301,7 +304,7 @@ function App() {
           <div className="hos6-header-top">
             <div>
               <p className="hos6-eyebrow">MY LEARNING SPACE</p>
-              <h1>{({main:'나의 공부방',ebbinghaus:'에빙하우스 복습','finance-review':'재무 복습',insights:'성장 리포트',settings:'환경 설정',coach:'PC에서 분석하기',recovery:'회복지원'})[activeView]}</h1>
+              <h1>{({main:'나의 공부방',ebbinghaus:'에빙하우스 복습','finance-review':'재무 복습',insights:'성장 리포트',settings:'환경 설정',recovery:'회복지원'})[activeView]}</h1>
               <p className="hos6-date">{todayFormatted}</p>
             </div>
             {activeView === 'main' && <div className="hos-goal-host" ref={setGoalHost} />}
@@ -329,7 +332,8 @@ function App() {
           : <EbbinghausPlanner key={reviewEntry ? 'weekly' : 'planner'} onClose={() => setActiveView('main')} onOpenFinance={openFinanceReview} weeklyEntry={reviewEntry} />
         ) : activeView === 'recovery' ? (
           <RecoverySystem recovery={recovery} entry={recoveryEntry} />
-        ) : activeView === 'settings' ? (
+        ) : null}
+        {settingsVisited && <div hidden={activeView !== 'settings'}>
           <div className="glass-panel animate-fade-in hos-settings" style={{ marginBottom: '1rem', background: "var(--hos-subtle)", border: '1px solid var(--accent-secondary)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
               <h3 style={{ margin: 0, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -337,6 +341,10 @@ function App() {
               </h3>
               <button onClick={() => setActiveView('main')} className="btn btn-secondary" style={{ padding: '0.4rem 0.8rem' }}>닫기</button>
             </div>
+
+            {relayEnabled && <section className="hos-settings-pc" aria-label="PC에서 분석하기">
+              <Suspense fallback={<p>PC 연결 준비 중…</p>}><RelayPanel /></Suspense>
+            </section>}
 
             {/* 최신 업데이트 및 캐시 갱신 */}
             <div style={{
@@ -469,7 +477,7 @@ function App() {
               </div>
             </div>
           </div>
-        ) : null}
+        </div>}
 
         { /* ========================================================================= */
           /* MAIN VIEW: 1:1 SIDE-BY-SIDE (타이머 & 캘린더 한눈에 보기) */
@@ -506,7 +514,6 @@ function App() {
               <div className="hos-daily-host" ref={setDailyHost} />
 
             </div></div>
-            {relayEnabled && <div hidden={activeView !== 'coach'}><section className="hos6-coach" aria-label="AI 코칭 및 PC 연결"><Suspense fallback={<p>PC 연결 준비 중…</p>}><RelayPanel openRequest={coachJump} /></Suspense></section></div>}
           </>
         }
 

@@ -31,12 +31,13 @@ export const GUIDE_LIBRARY = [
     action: '오늘을 평가하는 일은 잠시 미루고, 쉬기와 가벼운 공부 중 가까운 쪽을 골라요.' },
 ];
 
-export const RULE_LABELS = { wake: '기상 시각', sleep: '취침~기상 구간', study: '같은 과목 연속 공부' };
+export const RULE_LABELS = { wake: '기상 시각', sleep: '취침~기상 구간', meal: '등록 식단 외 식사', study: '같은 과목 연속 공부' };
 
 export function conditionFact(rule, condition) {
   if (condition.measurement == null) return '';
   if (rule === 'wake') return `기상 ${condition.measurement}`;
   if (rule === 'sleep') return `취침~기상 ${durationText(condition.measurement)}`;
+  if (rule === 'meal') return `등록 식단 외 식사 ${condition.measurement}건`;
   return `${condition.subject} ${durationText(condition.measurement)}`;
 }
 import { durationText } from '../utils/recovery.mjs';

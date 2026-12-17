@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
-import { ArrowRight, Clipboard, Shield } from 'lucide-react';
+import { ArrowRight, Clipboard, Settings } from 'lucide-react';
 import { RULES, durationText } from '../utils/recovery.mjs';
 import RecoveryDiagram from './RecoveryDiagrams.jsx';
 import RecoverySettings from './RecoverySettings.jsx';
+import RecoveryStudyChart from './RecoveryStudyChart.jsx';
 import { GUIDE_LIBRARY, RULE_LABELS, conditionFact } from './recoveryGuides.js';
 
-const VIEWS = [['guide', '상황별 대응'], ['library', '원칙과 개념도'], ['settings', '안내 설정']];
+const VIEWS = [['library', '원칙과 개념도'], ['settings', '안내 설정'], ['guide', '상황별 대응']];
 const CONDITION_LABELS = { matched: '기준 벗어남', clear: '기준 내', unknown: '미확인', disabled: '안내 꺼짐' };
 
 function CoachDraft({ guide }) {
@@ -39,27 +40,32 @@ function CoachDraft({ guide }) {
   );
 }
 
-function TodayConditions({ recovery, openSettings }) {
-  const { evaluation, settings, meals } = recovery;
+function TodayConditions({ recovery, selectGuide }) {
+  const { evaluation, settings } = recovery;
   return (
     <section className="glass-panel recovery-panel">
       <div className="recovery-panel-heading">
         <h2>오늘 기록에서 확인한 내용</h2>
-        <button type="button" className="recovery-text-button" onClick={openSettings}>{settings.enabled ? '기준 설정' : '기록 기반 안내 설정'}</button>
+        {!settings.enabled && <small>자동 안내 꺼짐</small>}
       </div>
       <dl className="recovery-observations">
         {RULES.map(rule => {
           const item = evaluation[rule];
           const status = item.state === 'unknown' && !item.configured ? '기준 미설정' : CONDITION_LABELS[item.state];
           const fact = conditionFact(rule, item);
-          const threshold = item.configured && item.state !== 'disabled'
+          const threshold = rule !== 'meal' && item.configured && item.state !== 'disabled'
             ? rule === 'wake' ? `기준 ${item.threshold}` : `기준 ${durationText(item.threshold)}` : '';
+          const displayStatus = rule === 'meal' && item.state === 'clear' ? '등록 식단' : status;
           return <div key={rule}>
             <dt>{RULE_LABELS[rule]}</dt>
-            <dd><strong data-state={item.state}>{status}</strong>{[fact, threshold].filter(Boolean).length > 0 && <small>{[fact, threshold].filter(Boolean).join(' · ')}</small>}</dd>
+            <dd>
+              <strong data-state={item.state}>{displayStatus}</strong>
+              {(fact || threshold) && <small>{[fact, threshold].filter(Boolean).join(' · ')}</small>}
+              {item.state === 'matched' && <button type="button" className="recovery-text-button"
+                aria-label={`${RULE_LABELS[rule]} 대응법 보기`} onClick={() => selectGuide(rule, [rule])}>대응법 보기</button>}
+            </dd>
           </div>;
         })}
-        <div><dt>식사</dt><dd><strong>{meals ? `기록 ${meals}건` : '미기록'}</strong><small>상황은 직접 선택할 수 있어요.</small></dd></div>
       </dl>
     </section>
   );
@@ -70,8 +76,7 @@ function GuidePanel({ guide, guides, selectGuide, recovery, fromNotice }) {
   const facts = fromNotice.filter(rule => recovery.evaluation[rule].state === 'matched')
     .map(rule => conditionFact(rule, recovery.evaluation[rule]));
   return (
-    <div className="recovery-guide-grid">
-      <section className="glass-panel recovery-panel recovery-situations">
+    <section className="glass-panel recovery-panel recovery-situations">
         <h2>지금 어떤 일이 있었나요?</h2>
         <div className="recovery-choices" aria-label="상황 선택">
           {guides.map(item => <button key={item.id} type="button" className="btn btn-secondary"
@@ -90,27 +95,24 @@ function GuidePanel({ guide, guides, selectGuide, recovery, fromNotice }) {
           </div>
           <CoachDraft key={guide.id} guide={guide} />
         </>}
-      </section>
-      <div className="glass-panel recovery-panel recovery-visual"><RecoveryDiagram type={guide?.graph} /></div>
-    </div>
+    </section>
   );
 }
 
 function Library() {
   return (
-    <div className="recovery-library">
-      <section className="glass-panel recovery-panel recovery-principles">
+    <section className="glass-panel recovery-panel recovery-principles">
         <h2>변수가 생겼을 때 기억할 세 가지</h2>
         <ul>
           <li>영향을 받은 일정만 조정해요.</li>
           <li>이미 마친 공부는 그대로 두고, 하루 전체에 대한 평가는 잠시 미뤄요.</li>
           <li>가벼운 공부와 휴식 중 지금 가능한 쪽을 골라요.</li>
         </ul>
-      </section>
-      <div className="glass-panel recovery-panel"><RecoveryDiagram /></div>
-      <div className="glass-panel recovery-panel"><RecoveryDiagram type="carryover" /></div>
-      <div className="glass-panel recovery-panel"><RecoveryDiagram type="schedule" /></div>
-    </div>
+      <div className="recovery-library-concepts">
+        <RecoveryDiagram type="carryover" />
+        <RecoveryDiagram type="schedule" />
+      </div>
+    </section>
   );
 }
 
@@ -120,20 +122,25 @@ export default function RecoverySystem({ recovery, entry }) {
   const [fromNotice, setFromNotice] = useState(entry?.rules || []);
   const guides = [...GUIDE_LIBRARY, ...recovery.settings.custom].filter(guide => !recovery.settings.hiddenGuides.includes(guide.id));
   const guide = guides.find(item => item.id === selected);
-  const selectGuide = id => { setSelected(id); setFromNotice([]); };
+  const manualGuides = guides.filter(item => !RULES.includes(item.id));
+  const selectGuide = (id, rules = []) => {
+    setSelected(id);
+    setFromNotice(rules);
+    if (rules.length) recovery.recordOpened(rules);
+  };
   return (
     <div className="hos-recovery">
-      <div className="recovery-intro">
-        <span className="recovery-shield"><Shield size={24} aria-hidden="true" /></span>
-        <div><h2>바뀐 일정만 다시 정해요</h2><p>이미 마친 공부는 남아 있어요. 지금 할 일이나 휴식 하나를 골라요.</p></div>
-      </div>
       <nav className="recovery-tabs" aria-label="회복지원 메뉴">
         {VIEWS.map(([id, text]) => <button className="btn btn-secondary" type="button" key={id}
-          aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}>{text}</button>)}
+          aria-label={id === 'settings' ? text : undefined} title={id === 'settings' ? text : undefined}
+          aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}>
+          {id === 'settings' ? <Settings size={19} aria-hidden="true" /> : text}
+        </button>)}
       </nav>
       {view === 'guide' && <>
-        <GuidePanel guide={guide} guides={guides} selectGuide={selectGuide} recovery={recovery} fromNotice={fromNotice} />
-        <TodayConditions recovery={recovery} openSettings={() => setView('settings')} />
+        <TodayConditions recovery={recovery} selectGuide={selectGuide} />
+        <GuidePanel guide={guide} guides={manualGuides} selectGuide={selectGuide} recovery={recovery} fromNotice={fromNotice} />
+        <RecoveryStudyChart comparison={recovery.comparison} />
       </>}
       {view === 'library' && <Library />}
       {view === 'settings' && <RecoverySettings settings={recovery.settings} changeSettings={recovery.changeSettings} />}

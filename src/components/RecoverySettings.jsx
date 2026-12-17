@@ -14,8 +14,8 @@ function GuideEditor({ guides, settings, commit }) {
   const action = settings.edits[guide.id] || guide.action;
   const hideable = !custom && !RULES.includes(guide.id);
   return (
-    <section className="glass-panel recovery-panel">
-      <h2>대응법 관리</h2>
+    <details className="recovery-details recovery-guide-editor">
+      <summary>대응법 관리</summary>
       <form className="recovery-form" key={guide.id + action} onSubmit={async event => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
@@ -66,7 +66,7 @@ function GuideEditor({ guides, settings, commit }) {
           {settings.custom.length >= 8 && <small>내 대응법은 8개까지 저장할 수 있어요.</small>}
         </form>
       </details>
-    </section>
+    </details>
   );
 }
 
@@ -90,7 +90,7 @@ export default function RecoverySettings({ settings, changeSettings }) {
     <div className="recovery-settings">
       <section className="glass-panel recovery-panel">
         <h2>기록 기반 안내</h2>
-        <p>기준에 맞는 기록을 저장하면 공부방에 짧게 안내해요. 안내를 꺼도 상황별 대응법을 볼 수 있어요.</p>
+        <p>기준에 맞는 기록을 저장하면 공부방에서 짧게 안내해요.</p>
         <form className="recovery-form" key={settingsKey} onSubmit={event => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
@@ -102,28 +102,36 @@ export default function RecoverySettings({ settings, changeSettings }) {
           }));
         }}>
           <label className="recovery-check recovery-main-toggle"><input name="enabled" type="checkbox" defaultChecked={settings.enabled} /> 기록 기반 안내 사용</label>
-          <div className="recovery-rule-setting">
-            <label className="recovery-check"><input name="wake" type="checkbox" defaultChecked={settings.wake} /> {RULE_LABELS.wake} 안내</label>
-            <label>평소 기상 범위의 마지막 시각<input name="wakeLimit" type="time" defaultValue={settings.wakeLimit} /></label>
-          </div>
-          <div className="recovery-rule-setting">
-            <label className="recovery-check"><input name="sleep" type="checkbox" defaultChecked={settings.sleep} /> {RULE_LABELS.sleep} 안내</label>
-            <label>취침~기상 최소 구간 (분)<input name="sleepMin" type="number" min="1" max="1439" defaultValue={settings.sleepMin ?? ''} placeholder="예 420" /></label>
-          </div>
-          <div className="recovery-rule-setting">
-            <label className="recovery-check"><input name="study" type="checkbox" defaultChecked={settings.study} /> {RULE_LABELS.study} 안내</label>
-            <div className="recovery-setting-pair">
-              <label>안내 기준 (분)<input name="studyMin" type="number" min="1" max="720" required defaultValue={settings.studyMin} /></label>
-              <label>새 구간으로 보는 공백 (분)<input name="gapMin" type="number" min="1" max="720" required defaultValue={settings.gapMin} /></label>
+          <div className="recovery-rule-list">
+            <div className="recovery-rule-setting">
+              <label className="recovery-check"><input name="wake" type="checkbox" defaultChecked={settings.wake} /> {RULE_LABELS.wake} 안내</label>
+              <label>평소 기상 범위의 마지막 시각<input name="wakeLimit" type="time" defaultValue={settings.wakeLimit} /></label>
             </div>
-            <small>저장한 집중 기록만 계산해요. 공백 시간은 공부시간에서 빼요.</small>
+            <div className="recovery-rule-setting">
+              <label className="recovery-check"><input name="sleep" type="checkbox" defaultChecked={settings.sleep} /> {RULE_LABELS.sleep} 안내</label>
+              <label>취침~기상 최소 구간 (분)<input name="sleepMin" type="number" min="1" max="1439" defaultValue={settings.sleepMin ?? ''} placeholder="예 420" /></label>
+            </div>
+            <div className="recovery-rule-setting">
+              <label className="recovery-check"><input name="study" type="checkbox" defaultChecked={settings.study} /> {RULE_LABELS.study} 안내</label>
+              <div className="recovery-setting-pair">
+                <label>안내 기준 (분)<input name="studyMin" type="number" min="1" max="720" required defaultValue={settings.studyMin} /></label>
+                <label>새 구간으로 보는 공백 (분)<input name="gapMin" type="number" min="1" max="720" required defaultValue={settings.gapMin} /></label>
+              </div>
+              <small>짧은 휴식은 같은 구간으로 이어지고, 실제 공부시간에서는 빠져요.</small>
+            </div>
+            <div className="recovery-rule-setting">
+              <label className="recovery-check"><input name="meal" type="checkbox" defaultChecked={settings.meal} /> {RULE_LABELS.meal} 안내</label>
+              <small>식사 타이머의 빠른 선택 메뉴를 등록 식단으로 사용해요.</small>
+            </div>
           </div>
-          <p className="recovery-local-note">안내와 내 대응법은 이 기기에 저장돼요. 학습 JSON 백업에는 포함되지 않아요.</p>
-          <button type="submit" className="btn btn-primary" disabled={busy}>안내 설정 저장</button>
+          <p className="recovery-local-note">안내 기록과 내 대응법은 이 기기에만 저장돼요.</p>
+          <div className="recovery-actions">
+            <button type="submit" className="btn btn-primary" disabled={busy}>안내 설정 저장</button>
+            <div className="recovery-form-status" role="status">{status}</div>
+          </div>
         </form>
+        <GuideEditor guides={[...GUIDE_LIBRARY, ...settings.custom]} settings={settings} commit={commit} />
       </section>
-      <GuideEditor guides={[...GUIDE_LIBRARY, ...settings.custom]} settings={settings} commit={commit} />
-      <div className="recovery-form-status" role="status">{status}</div>
     </div>
   );
 }

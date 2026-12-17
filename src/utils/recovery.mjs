@@ -1,9 +1,11 @@
 import { minute, sessionInterval, sleepInterval, unionMinutes } from './time-model.mjs';
+import { mealSource } from './mealPresets.mjs';
 
-export const RULES = ['wake', 'sleep', 'study'];
+export const RULES = ['wake', 'sleep', 'meal', 'study'];
 export const RECOVERY_RECORD_EVENT = 'humanos-recovery-record-changed';
 export const DAILY_LOG_EVENT = 'daily-logs-updated';
 export const CURRENT_RECORD_WINDOW = 10;
+export const RECOVERY_COMPARISON_MINUTES = 120;
 
 const DAY = 1440;
 const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -11,7 +13,7 @@ const ACTIVITY = ['lecture', 'review'];
 const STATE = { unknown: 'unknown', disabled: 'disabled', matched: 'matched', clear: 'clear' };
 
 export const DEFAULT_RECOVERY = {
-  enabled: false, wake: true, sleep: true, study: false, wakeLimit: '', sleepMin: null,
+  enabled: false, wake: true, sleep: true, meal: true, study: true, wakeLimit: '', sleepMin: null,
   studyMin: 180, gapMin: 120, edits: {}, custom: [], hiddenGuides: [],
 };
 
@@ -134,11 +136,13 @@ export function latestStudyRun(records, today, nowMinute, gapMin) {
     id: first.sourceId || first.key, latest: latest.rows.filter(row => row.end === end) };
 }
 
-export function evaluateRecovery({ date, nowMinute, log, records, settings }) {
+export function evaluateRecovery({ date, nowMinute, log, records, meals = [], settings }) {
   const configured = { wake: CLOCK.test(settings.wakeLimit), sleep: settings.sleepMin !== null, study: true };
   const sleep = readSleepInterval(date, log, nowMinute);
+  const wake = CLOCK.test(log?.wakeTime) && (!log.wakeDate || log.wakeDate === date) &&
+    minute(date, log.wakeTime) <= nowMinute ? log.wakeTime : null;
   const classifiers = {
-    wake: { measurement: sleep?.wakeTime, threshold: settings.wakeLimit, over: true },
+    wake: { measurement: wake, threshold: settings.wakeLimit, over: true },
     sleep: { measurement: sleep?.minutes, threshold: settings.sleepMin, over: false },
   };
   const study = latestStudyRun(records, date, nowMinute, settings.gapMin);
@@ -151,8 +155,20 @@ export function evaluateRecovery({ date, nowMinute, log, records, settings }) {
       state = (over ? measurement > threshold : measurement < threshold) ? STATE.matched : STATE.clear;
     }
     result[rule] = { state, measurement, threshold, configured: configured[rule],
-      key: sleep && JSON.stringify([rule, date, sleep.start, sleep.end]) };
+      key: rule === 'wake' ? wake && JSON.stringify([rule, date, wake]) :
+        sleep && JSON.stringify([rule, date, sleep.start, sleep.end]) };
   }
+  const identifiedMeals = meals.filter(meal => meal?.id && CLOCK.test(meal.endTime) &&
+    minute(date, meal.endTime) <= nowMinute && mealSource(meal.menu) !== 'unknown');
+  const outside = identifiedMeals.filter(meal => mealSource(meal.menu) === 'outside').sort((a, b) =>
+    b.endTime.localeCompare(a.endTime) || (b.timestamp || 0) - (a.timestamp || 0));
+  const meal = outside[0];
+  result.meal = {
+    state: !settings.enabled || !settings.meal ? STATE.disabled :
+      meal ? STATE.matched : identifiedMeals.length ? STATE.clear : STATE.unknown,
+    measurement: outside.length || null, configured: true, outside,
+    key: meal && JSON.stringify(['meal', date, meal.id]),
+  };
   result.study = {
     state: !settings.enabled || !settings.study ? STATE.disabled :
       !study ? STATE.unknown : study.minutes >= settings.studyMin ? STATE.matched : STATE.clear,
@@ -166,10 +182,30 @@ export function evaluateRecovery({ date, nowMinute, log, records, settings }) {
 export function matchingNotices(evaluation, event, date, nowMinute) {
   if (event.date !== date) return [];
   if (event.kind === 'sleep') return ['wake', 'sleep'].filter(rule => evaluation[rule].state === STATE.matched);
+  if (event.kind === 'meal' && evaluation.meal.state === STATE.matched) {
+    const meal = evaluation.meal.outside[0];
+    if (meal?.id === event.mealId && nowMinute - minute(date, meal.endTime) <= CURRENT_RECORD_WINDOW) return ['meal'];
+  }
   const study = evaluation.study.study;
   if (event.kind === 'study' && evaluation.study.state === STATE.matched &&
       nowMinute - study.end <= CURRENT_RECORD_WINDOW && CLOCK.test(event.endTime) &&
       study.latest.some(row => row.date === event.date && row.end === minute(event.date, event.endTime) &&
         row.subject === event.subject && row.minutes === event.minutes)) return ['study'];
   return [];
+}
+
+export function compareRecoveryStudy(events, records, date, nowMinute) {
+  if (!events.length) return [];
+  const intervals = studyBlocks(records, date, nowMinute).flatMap(block => block.rows.filter(row => row.valid)
+    .map(row => ({ start: row.end - row.minutes, end: row.end })));
+  const span = RECOVERY_COMPARISON_MINUTES;
+  const sum = (start, end) => unionMinutes(intervals.filter(row => row.end > start && row.start < end)
+    .map(row => ({ start: Math.max(start, row.start), end: Math.min(end, row.end) })));
+  return events.filter(event => event.minute <= nowMinute && nowMinute - event.minute < DAY * 30)
+    .sort((a, b) => b.minute - a.minute).slice(0, 8)
+    .map(event => ({
+      ...event,
+      before: sum(event.minute - span, event.minute),
+      after: nowMinute >= event.minute + span ? sum(event.minute, event.minute + span) : null,
+    }));
 }

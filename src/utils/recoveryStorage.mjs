@@ -36,7 +36,11 @@ export function readRecovery(store = localStorage) {
   let raw;
   try { raw = JSON.parse(store.getItem(RECOVERY_KEY) || '{}'); } catch { raw = {}; }
   const seen = (Array.isArray(raw?.seen) ? raw.seen : []).filter(key => typeof key === 'string').slice(-120);
-  return { settings: normalizeSettings(raw?.settings), seen };
+  const events = (Array.isArray(raw?.events) ? raw.events : []).filter(event =>
+    Number.isSafeInteger(event?.minute) && typeof event.date === 'string' &&
+    Array.isArray(event.items) && event.items.length && event.items.every(item =>
+      RULES.includes(item?.rule) && typeof item.key === 'string')).slice(-120);
+  return { settings: normalizeSettings(raw?.settings), seen, events };
 }
 
 export function saveRecoverySettings(update, store = localStorage, locks = globalThis.navigator?.locks) {
@@ -61,7 +65,31 @@ export async function claimRecoveryNotices(evaluate, store = localStorage, locks
       known.add(item.key);
       return true;
     });
-    if (fresh.length) store.setItem(RECOVERY_KEY, JSON.stringify({ ...current, seen: [...known].slice(-120) }));
+    if (fresh.length) {
+      const events = [...current.events];
+      const latest = events.at(-1);
+      const [{ date, minute }] = fresh;
+      if (Number.isSafeInteger(minute)) {
+        const items = fresh.map(({ key, rule }) => ({ key, rule }));
+        if (latest?.minute === minute && latest.date === date) {
+          events[events.length - 1] = { ...latest, items: [...latest.items, ...items] };
+        } else {
+          events.push({ date, minute, items, opened: false });
+        }
+      }
+      store.setItem(RECOVERY_KEY, JSON.stringify({ ...current, seen: [...known].slice(-120), events: events.slice(-120) }));
+    }
     return fresh;
   });
+}
+
+export function markRecoveryOpened(keys, store = localStorage, locks = globalThis.navigator?.locks) {
+  const write = () => {
+    const current = readRecovery(store);
+    if (!current.events.some(event => !event.opened && event.items.some(item => keys.includes(item.key)))) return;
+    const events = current.events.map(event => event.items.some(item => keys.includes(item.key))
+      ? { ...event, opened: true } : event);
+    store.setItem(RECOVERY_KEY, JSON.stringify({ ...current, events }));
+  };
+  return locks ? locks.request(LOCK, write) : Promise.resolve().then(write);
 }

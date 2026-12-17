@@ -1,31 +1,40 @@
 import { useCallback, useEffect, useState } from 'react';
 import { storage } from './storage.js';
 import { readPomodoroRecords } from './recordCoverage.js';
-import { DAILY_LOG_EVENT, RECOVERY_RECORD_EVENT, evaluateRecovery, matchingNotices, recoveryClock } from './recovery.mjs';
-import { RECOVERY_KEY, RECOVERY_SETTINGS_EVENT, claimRecoveryNotices, readRecovery, saveRecoverySettings } from './recoveryStorage.mjs';
+import { DAILY_LOG_EVENT, RECOVERY_RECORD_EVENT, compareRecoveryStudy, evaluateRecovery, matchingNotices, recoveryClock } from './recovery.mjs';
+import { RECOVERY_KEY, RECOVERY_SETTINGS_EVENT, claimRecoveryNotices, markRecoveryOpened, readRecovery, saveRecoverySettings } from './recoveryStorage.mjs';
 
 const RECORD_KEYS = [RECOVERY_KEY, 'human_os_daily_logs_v1', 'human_os_pomodoro_v1', 'human_os_meals_v1'];
 
-function readSnapshot(settings = readRecovery().settings) {
-  const time = recoveryClock(new Date());
+function evaluateAt(time, settings, records) {
   const meals = storage.getMealsByDate(time.date);
-  const evaluation = evaluateRecovery({
-    ...time, settings,
-    log: storage.getDailyLogByDate(time.date),
-    records: settings.enabled && settings.study ? readPomodoroRecords(localStorage) : {},
+  return evaluateRecovery({
+    ...time, settings, meals: Array.isArray(meals) ? meals : [],
+    log: storage.getDailyLogByDate(time.date), records,
   });
-  return { ...time, settings, evaluation, meals: Array.isArray(meals) ? meals.length : 0 };
+}
+
+function readSnapshot(includeComparison = false) {
+  const { settings, events } = readRecovery();
+  const time = recoveryClock(new Date());
+  const records = ((settings.enabled && settings.study) || (includeComparison && events.length))
+    ? readPomodoroRecords(localStorage) : {};
+  return { ...time, settings, evaluation: evaluateAt(time, settings, records),
+    comparison: includeComparison ? compareRecoveryStudy(events, records, time.date, time.nowMinute) : [] };
 }
 
 export default function useRecovery(open) {
-  const [snapshot, setSnapshot] = useState(readSnapshot);
+  const [snapshot, setSnapshot] = useState(() => readSnapshot(open));
   const [claims, setClaims] = useState([]);
   const [deferred, setDeferred] = useState([]);
 
-  const refresh = useCallback(() => setSnapshot(readSnapshot()), []);
+  const refresh = useCallback(() => setSnapshot(readSnapshot(open)), [open]);
 
   useEffect(() => {
-    if (open) refresh();
+    refresh();
+    if (!open) return undefined;
+    const id = setInterval(refresh, 60_000);
+    return () => clearInterval(id);
   }, [open, refresh]);
 
   useEffect(() => {
@@ -36,9 +45,12 @@ export default function useRecovery(open) {
       if (settings.enabled || !detail?.kind) refresh();
       if (!settings.enabled || !detail?.kind) return;
       claimRecoveryNotices(current => {
-        const { evaluation, date, nowMinute } = readSnapshot(current);
+        const time = recoveryClock(new Date());
+        const { date, nowMinute } = time;
+        const records = current.study && detail.kind === 'study' ? readPomodoroRecords(localStorage) : {};
+        const evaluation = evaluateAt(time, current, records);
         return matchingNotices(evaluation, detail, date, nowMinute)
-          .map(rule => ({ rule, key: evaluation[rule].key, date }));
+          .map(rule => ({ rule, key: evaluation[rule].key, date, minute: nowMinute }));
       }).then(fresh => {
         if (alive && fresh.length) {
           refresh();
@@ -81,6 +93,11 @@ export default function useRecovery(open) {
     dismiss();
   };
   const clearDeferred = () => setDeferred([]);
+  const recordOpened = async rules => {
+    const keys = rules.map(rule => snapshot.evaluation[rule]?.key).filter(Boolean);
+    try { await markRecoveryOpened(keys); window.dispatchEvent(new Event(RECOVERY_SETTINGS_EVENT)); }
+    catch { /* The guide still opens. */ }
+  };
   const changeSettings = async update => {
     const result = await saveRecoverySettings(update);
     if (!result.enabled) { dismiss(); clearDeferred(); }
@@ -88,5 +105,5 @@ export default function useRecovery(open) {
     return result;
   };
 
-  return { ...snapshot, noticeRules, deferredRules, dismiss, defer, clearDeferred, changeSettings };
+  return { ...snapshot, noticeRules, deferredRules, dismiss, defer, clearDeferred, changeSettings, recordOpened };
 }
