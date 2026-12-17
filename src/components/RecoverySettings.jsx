@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { RULES } from '../utils/recovery.mjs';
+import { allowRecoveryNotifications } from '../utils/recoveryNotifications';
 import { GUIDE_LIBRARY, RULE_LABELS } from './recoveryGuides.js';
 
 function valueOrNull(form, key) {
@@ -72,6 +73,7 @@ function GuideEditor({ guides, settings, commit }) {
 
 export default function RecoverySettings({ settings, changeSettings }) {
   const [status, setStatus] = useState('');
+  const [notificationStatus, setNotificationStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const commit = async update => {
     setBusy(true);
@@ -85,12 +87,18 @@ export default function RecoverySettings({ settings, changeSettings }) {
     } finally { setBusy(false); }
   };
   const settingsKey = [settings.enabled, ...RULES.map(rule => settings[rule]), settings.wakeLimit,
-    settings.sleepMin, settings.studyMin, settings.gapMin].join('|');
+    settings.sleepMin, settings.studyMin, settings.gapMin, settings.expectedPercent].join('|');
+  const allowAlerts = async () => {
+    try {
+      setNotificationStatus(await allowRecoveryNotifications() ? '기기 알림을 사용할 수 있어요.' :
+        '기기 알림 권한이 꺼져 있어요. 앱 안에서 안내를 확인할 수 있어요.');
+    } catch { setNotificationStatus('앱 안에서 안내를 확인할 수 있어요.'); }
+  };
   return (
     <div className="recovery-settings">
       <section className="glass-panel recovery-panel">
         <h2>기록 기반 안내</h2>
-        <p>기준에 맞는 기록을 저장하면 공부방에서 짧게 안내해요.</p>
+        <p>기준에 맞는 기록을 확인하면 회복지원이 자동으로 켜져요.</p>
         <form className="recovery-form" key={settingsKey} onSubmit={event => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
@@ -99,6 +107,7 @@ export default function RecoverySettings({ settings, changeSettings }) {
             ...Object.fromEntries(RULES.map(rule => [rule, form.has(rule)])),
             wakeLimit: form.get('wakeLimit'), sleepMin: valueOrNull(form, 'sleepMin'),
             studyMin: valueOrNull(form, 'studyMin'), gapMin: valueOrNull(form, 'gapMin'),
+            expectedPercent: valueOrNull(form, 'expectedPercent'),
           }));
         }}>
           <label className="recovery-check recovery-main-toggle"><input name="enabled" type="checkbox" defaultChecked={settings.enabled} /> 기록 기반 안내 사용</label>
@@ -124,12 +133,19 @@ export default function RecoverySettings({ settings, changeSettings }) {
               <small>식사 타이머의 빠른 선택 메뉴를 등록 식단으로 사용해요.</small>
             </div>
           </div>
+          <label className="recovery-forecast-setting">점선 예상치 · 평소 공부시간의 비율 (%)
+            <input name="expectedPercent" type="number" min="0" max="100" required defaultValue={settings.expectedPercent} />
+          </label>
           <p className="recovery-local-note">안내 기록과 내 대응법은 이 기기에만 저장돼요.</p>
           <div className="recovery-actions">
             <button type="submit" className="btn btn-primary" disabled={busy}>안내 설정 저장</button>
             <div className="recovery-form-status" role="status">{status}</div>
           </div>
         </form>
+        <div className="recovery-actions">
+          <button type="button" className="btn btn-secondary" onClick={allowAlerts}>기기 알림 허용</button>
+          <div className="recovery-form-status" role="status">{notificationStatus}</div>
+        </div>
         <GuideEditor guides={[...GUIDE_LIBRARY, ...settings.custom]} settings={settings} commit={commit} />
       </section>
     </div>

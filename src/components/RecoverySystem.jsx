@@ -6,7 +6,6 @@ import RecoverySettings from './RecoverySettings.jsx';
 import RecoveryStudyChart from './RecoveryStudyChart.jsx';
 import { GUIDE_LIBRARY, RULE_LABELS, conditionFact } from './recoveryGuides.js';
 
-const VIEWS = [['library', '원칙과 개념도'], ['settings', '안내 설정'], ['guide', '상황별 대응']];
 const CONDITION_LABELS = { matched: '기준 벗어남', clear: '기준 내', unknown: '미확인', disabled: '안내 꺼짐' };
 
 function CoachDraft({ guide }) {
@@ -71,16 +70,17 @@ function TodayConditions({ recovery, selectGuide }) {
   );
 }
 
-function GuidePanel({ guide, guides, selectGuide, recovery, fromNotice }) {
+function GuidePanel({ guide, guides, beginManual, recovery, fromNotice }) {
   const action = guide && (recovery.settings.edits[guide.id] || guide.action);
   const facts = fromNotice.filter(rule => recovery.evaluation[rule].state === 'matched')
     .map(rule => conditionFact(rule, recovery.evaluation[rule]));
   return (
     <section className="glass-panel recovery-panel recovery-situations">
         <h2>지금 어떤 일이 있었나요?</h2>
+        <p>상황을 고르면 회복지원이 켜져요.</p>
         <div className="recovery-choices" aria-label="상황 선택">
           {guides.map(item => <button key={item.id} type="button" className="btn btn-secondary"
-            aria-pressed={guide?.id === item.id} onClick={() => selectGuide(item.id)}>{item.label || item.title}</button>)}
+            aria-pressed={guide?.id === item.id} onClick={() => beginManual(item.id)}>{item.label || item.title}</button>)}
         </div>
         {guide && <>
           <div className="recovery-selected" aria-live="polite">
@@ -120,6 +120,7 @@ export default function RecoverySystem({ recovery, entry }) {
   const [view, setView] = useState(entry?.view || 'guide');
   const [selected, setSelected] = useState(entry?.guide);
   const [fromNotice, setFromNotice] = useState(entry?.rules || []);
+  const [message, setMessage] = useState('');
   const guides = [...GUIDE_LIBRARY, ...recovery.settings.custom].filter(guide => !recovery.settings.hiddenGuides.includes(guide.id));
   const guide = guides.find(item => item.id === selected);
   const manualGuides = guides.filter(item => !RULES.includes(item.id));
@@ -128,19 +129,43 @@ export default function RecoverySystem({ recovery, entry }) {
     setFromNotice(rules);
     if (rules.length) recovery.recordOpened(rules);
   };
+  const beginManual = async id => {
+    selectGuide(id);
+    try { await recovery.beginManual(id); setMessage(''); }
+    catch { setMessage('회복지원을 켜지 못했어요. 다시 시도해 주세요.'); }
+  };
+  const endRecovery = async () => {
+    try {
+      await recovery.end();
+      setSelected(null);
+      setFromNotice([]);
+      setMessage('');
+    } catch { setMessage('종료 상태를 저장하지 못했어요. 다시 시도해 주세요.'); }
+  };
   return (
     <div className="hos-recovery">
       <nav className="recovery-tabs" aria-label="회복지원 메뉴">
-        {VIEWS.map(([id, text]) => <button className="btn btn-secondary" type="button" key={id}
-          aria-label={id === 'settings' ? text : undefined} title={id === 'settings' ? text : undefined}
-          aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}>
-          {id === 'settings' ? <Settings size={19} aria-hidden="true" /> : text}
-        </button>)}
+        <button className="btn btn-secondary" type="button" aria-current={view === 'guide' ? 'page' : undefined}
+          onClick={() => setView('guide')}>상황별 대응</button>
+        <div className="recovery-tabs-right">
+          <button className="btn btn-secondary" type="button" aria-current={view === 'library' ? 'page' : undefined}
+            onClick={() => setView('library')}>원칙과 개념도</button>
+          <button className="btn btn-secondary" type="button" aria-label="안내 설정" title="안내 설정"
+            aria-current={view === 'settings' ? 'page' : undefined} onClick={() => setView('settings')}>
+            <Settings size={19} aria-hidden="true" />
+          </button>
+        </div>
       </nav>
+      {recovery.active && <div className="recovery-active-row">
+        <strong role="status">회복지원 작동 중</strong>
+        <span>{recovery.active.source === 'manual' ? '수동으로 시작' : '기록에서 자동 감지'}</span>
+        <button type="button" className="btn btn-secondary" onClick={endRecovery}>회복지원 종료</button>
+      </div>}
+      {message && <small role="status">{message}</small>}
       {view === 'guide' && <>
         <TodayConditions recovery={recovery} selectGuide={selectGuide} />
-        <GuidePanel guide={guide} guides={manualGuides} selectGuide={selectGuide} recovery={recovery} fromNotice={fromNotice} />
-        <RecoveryStudyChart comparison={recovery.comparison} />
+        <GuidePanel guide={guide} guides={manualGuides} beginManual={beginManual} recovery={recovery} fromNotice={fromNotice} />
+        <RecoveryStudyChart comparison={recovery.comparison} expectedPercent={recovery.settings.expectedPercent} />
       </>}
       {view === 'library' && <Library />}
       {view === 'settings' && <RecoverySettings settings={recovery.settings} changeSettings={recovery.changeSettings} />}

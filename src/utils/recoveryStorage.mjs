@@ -1,4 +1,5 @@
 import { DEFAULT_RECOVERY, RULES } from './recovery.mjs';
+import { minute } from './time-model.mjs';
 
 export const RECOVERY_KEY = 'human_os_recovery_v1';
 export const RECOVERY_SETTINGS_EVENT = 'humanos-recovery-settings-changed';
@@ -9,6 +10,14 @@ function boundedInteger(value, min, max, fallback) {
 }
 
 const clip = (value, length) => typeof value === 'string' ? value.trim().slice(0, length) : '';
+
+function isDate(date) {
+  try { minute(date, '00:00'); return true; } catch { return false; }
+}
+
+function exclusive(locks, write) {
+  return locks ? locks.request(LOCK, write) : Promise.resolve().then(write);
+}
 
 export function normalizeSettings(raw) {
   const source = raw || {};
@@ -22,11 +31,12 @@ export function normalizeSettings(raw) {
     .map(row => ({ id: row.id, title: clip(row.title, 36), action: clip(row.action, 180) }))
     .filter(row => row.title && row.action);
   return {
-    enabled: source.enabled === true, ...flags,
-    wakeLimit: /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(source.wakeLimit) ? source.wakeLimit : '',
-    sleepMin: boundedInteger(source.sleepMin, 1, 1439, null),
+    enabled: typeof source.enabled === 'boolean' ? source.enabled : DEFAULT_RECOVERY.enabled, ...flags,
+    wakeLimit: Object.hasOwn(source, 'wakeLimit') ? (/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(source.wakeLimit) ? source.wakeLimit : '') : DEFAULT_RECOVERY.wakeLimit,
+    sleepMin: Object.hasOwn(source, 'sleepMin') ? boundedInteger(source.sleepMin, 1, 1439, null) : DEFAULT_RECOVERY.sleepMin,
     studyMin: boundedInteger(source.studyMin, 1, 720, DEFAULT_RECOVERY.studyMin),
     gapMin: boundedInteger(source.gapMin, 1, 720, DEFAULT_RECOVERY.gapMin),
+    expectedPercent: boundedInteger(source.expectedPercent, 0, 100, DEFAULT_RECOVERY.expectedPercent),
     edits, custom, hiddenGuides: [...new Set(Array.isArray(source.hiddenGuides) ? source.hiddenGuides
       .filter(key => /^[a-z-]{1,30}$/.test(key)).slice(0, 20) : [])],
   };
@@ -37,10 +47,13 @@ export function readRecovery(store = localStorage) {
   try { raw = JSON.parse(store.getItem(RECOVERY_KEY) || '{}'); } catch { raw = {}; }
   const seen = (Array.isArray(raw?.seen) ? raw.seen : []).filter(key => typeof key === 'string').slice(-120);
   const events = (Array.isArray(raw?.events) ? raw.events : []).filter(event =>
-    Number.isSafeInteger(event?.minute) && typeof event.date === 'string' &&
-    Array.isArray(event.items) && event.items.length && event.items.every(item =>
+    Number.isSafeInteger(event?.minute) && isDate(event.date) &&
+    Array.isArray(event.items) && (event.items.length || event.manual === true) && event.items.every(item =>
       RULES.includes(item?.rule) && typeof item.key === 'string')).slice(-120);
-  return { settings: normalizeSettings(raw?.settings), seen, events };
+  const saved = raw?.active;
+  const active = isDate(saved?.date) && ['automatic', 'manual'].includes(saved.source) &&
+    typeof saved.guide === 'string' ? saved : null;
+  return { settings: normalizeSettings(raw?.settings), seen, events, active };
 }
 
 export function saveRecoverySettings(update, store = localStorage, locks = globalThis.navigator?.locks) {
@@ -50,13 +63,11 @@ export function saveRecoverySettings(update, store = localStorage, locks = globa
     store.setItem(RECOVERY_KEY, JSON.stringify({ ...previous, settings }));
     return settings;
   };
-  return locks ? locks.request(LOCK, write) : Promise.resolve().then(write);
+  return exclusive(locks, write);
 }
 
 export async function claimRecoveryNotices(evaluate, store = localStorage, locks = globalThis.navigator?.locks) {
-  // Only offer an inline notice when its claim can be serialized across tabs.
-  if (!locks) return [];
-  return locks.request(LOCK, () => {
+  return exclusive(locks, () => {
     const current = readRecovery(store);
     if (!current.settings.enabled) return [];
     const known = new Set(current.seen);
@@ -69,17 +80,44 @@ export async function claimRecoveryNotices(evaluate, store = localStorage, locks
       const events = [...current.events];
       const latest = events.at(-1);
       const [{ date, minute }] = fresh;
-      if (Number.isSafeInteger(minute)) {
+      let active = current.active;
+      if (Number.isSafeInteger(minute) && isDate(date)) {
         const items = fresh.map(({ key, rule }) => ({ key, rule }));
         if (latest?.minute === minute && latest.date === date) {
           events[events.length - 1] = { ...latest, items: [...latest.items, ...items] };
         } else {
           events.push({ date, minute, items, opened: false });
         }
+        active = { date, guide: fresh[0].rule, source: 'automatic' };
       }
-      store.setItem(RECOVERY_KEY, JSON.stringify({ ...current, seen: [...known].slice(-120), events: events.slice(-120) }));
+      store.setItem(RECOVERY_KEY, JSON.stringify({ ...current, active, seen: [...known].slice(-120), events: events.slice(-120) }));
     }
     return fresh;
+  });
+}
+
+export function startManualRecovery({ date, nowMinute }, guide, store = localStorage, locks = globalThis.navigator?.locks) {
+  return exclusive(locks, () => {
+    const current = readRecovery(store);
+    const active = { date, guide, source: 'manual' };
+    const events = [...current.events];
+    if (!events.some(event => event.date === date && event.manual)) {
+      const last = events.at(-1);
+      if (last?.date === date && last.minute === nowMinute) {
+        events[events.length - 1] = { ...last, manual: true, opened: true };
+      } else {
+        events.push({ date, minute: nowMinute, items: [], manual: true, opened: true });
+      }
+    }
+    store.setItem(RECOVERY_KEY, JSON.stringify({ ...current, active, events: events.slice(-120) }));
+    return active;
+  });
+}
+
+export function stopRecovery(date, store = localStorage, locks = globalThis.navigator?.locks) {
+  return exclusive(locks, () => {
+    const current = readRecovery(store);
+    if (current.active?.date === date) store.setItem(RECOVERY_KEY, JSON.stringify({ ...current, active: null }));
   });
 }
 
@@ -91,5 +129,5 @@ export function markRecoveryOpened(keys, store = localStorage, locks = globalThi
       ? { ...event, opened: true } : event);
     store.setItem(RECOVERY_KEY, JSON.stringify({ ...current, events }));
   };
-  return locks ? locks.request(LOCK, write) : Promise.resolve().then(write);
+  return exclusive(locks, write);
 }

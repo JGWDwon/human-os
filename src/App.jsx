@@ -30,14 +30,14 @@ function App() {
   const [recoveryEntry, setRecoveryEntry] = useState(null);
   const recovery = useRecovery(activeView === 'recovery');
   const openRecovery = (target, rules) => {
-    setRecoveryEntry(target === 'settings' ? { view: 'settings' } : { guide: target, rules });
+    setRecoveryEntry(previous => ({ revision: (previous?.revision || 0) + 1,
+      ...(target === 'settings' ? { view: 'settings' } : { guide: target, rules }) }));
     if (rules?.length) recovery.recordOpened(rules);
     setActiveView('recovery');
     window.scrollTo(0, 0);
   };
   const recoveryNotice = recovery.noticeRules.length > 0
     ? <RecoveryNotice recovery={recovery} onOpen={openRecovery} /> : null;
-  const sleepNotice = recovery.noticeRules.some(rule => rule === 'wake' || rule === 'sleep');
   const [financeTarget,setFinanceTarget] = useState(demoTarget);
   const financeControls = useRef(null);
   const [reviewEntry,setReviewEntry] = useState(null);
@@ -273,11 +273,14 @@ function App() {
             <button aria-label="나의 공부방" title="나의 공부방" aria-current={activeView === 'main' ? 'page' : undefined} onClick={() => setActiveView('main')}><Target size={20}/><span>나의 공부방</span></button>
             <button aria-label="에빙하우스 복습" title="에빙하우스 복습" aria-current={['ebbinghaus','finance-review'].includes(activeView) ? 'page' : undefined} onClick={showReviewPlanner}><BookOpen size={20}/><span>에빙하우스 복습</span></button>
             <button aria-label="보충 슬롯" title="보충 슬롯" onClick={() => setShowSupplementaryModal(true)}><Bookmark size={20}/><span>보충 슬롯</span>{pendingSlotsCount > 0 && <strong className="hos6-count">{pendingSlotsCount}</strong>}</button>
-            <button aria-label="회복지원" title="회복지원" aria-description={recovery.deferredRules.length ? '나중에 보기로 보낸 안내가 있습니다.' : undefined} aria-current={activeView === 'recovery' ? 'page' : undefined} onClick={() => {
+            <button aria-label="회복지원" title="회복지원" aria-description={recovery.active ? '회복지원 작동 중' : undefined} aria-current={activeView === 'recovery' ? 'page' : undefined} onClick={() => {
               if (activeView === 'recovery') return;
-              openRecovery(recovery.deferredRules[0], recovery.deferredRules);
+              const guide = recovery.deferredRules[0] || recovery.active?.guide;
+              const rules = recovery.deferredRules.length ? recovery.deferredRules :
+                guide && recovery.active?.source === 'automatic' ? [guide] : [];
+              openRecovery(guide, rules);
               recovery.clearDeferred();
-            }}><Shield size={20}/><span>회복지원</span>{recovery.deferredRules.length > 0 && <i className="recovery-pending" aria-hidden="true" />}</button>
+            }}><Shield size={20}/><span>회복지원</span>{recovery.active && <i className="recovery-pending" aria-hidden="true" />}</button>
             <button aria-label="성장 리포트" title="성장 리포트" aria-current={activeView === 'insights' ? 'page' : undefined} onClick={() => setActiveView('insights')}><BarChart2 size={20}/><span>성장 리포트</span></button>
           </nav>
           <div className="hos6-sidebar-foot">
@@ -314,6 +317,7 @@ function App() {
             <button type="button" className="hos-exam-card" onClick={() => setShowDDayModal(true)}><Target size={22}/>{!dDays.length && <span>D-day 설정</span>}{dDays.map((d,idx)=><div key={d.id || idx}><span className="hos-label">{d.label}</span><strong>{calcDDay(d.targetDate) || '-'}</strong></div>)}</button>
           </div>
         </header>
+        {recoveryNotice}
 
         {/* MAIN VIEWS & CONTENT AREA */}
         {/* ========================================================================= */}
@@ -331,7 +335,7 @@ function App() {
             onStop={(lectureId,reviewId,now) => financeControls.current?.stop(lectureId,reviewId,now)} />
           : <EbbinghausPlanner key={reviewEntry ? 'weekly' : 'planner'} onClose={() => setActiveView('main')} onOpenFinance={openFinanceReview} weeklyEntry={reviewEntry} />
         ) : activeView === 'recovery' ? (
-          <RecoverySystem recovery={recovery} entry={recoveryEntry} />
+          <RecoverySystem key={recoveryEntry?.revision} recovery={recovery} entry={recoveryEntry} />
         ) : null}
         {settingsVisited && <div hidden={activeView !== 'settings'}>
           <div className="glass-panel animate-fade-in hos-settings" style={{ marginBottom: '1rem', background: "var(--hos-subtle)", border: '1px solid var(--accent-secondary)' }}>
@@ -495,7 +499,6 @@ function App() {
                   onUpdate={triggerRefresh} 
                   onOpenSupplementary={() => setShowSupplementaryModal(true)} 
                 />
-                {activeView === 'main' && (!sleepNotice || selectedDate !== recovery.date) && recoveryNotice}
 
               </div>
               
@@ -508,8 +511,7 @@ function App() {
               </section>}
               <section className="glass-panel hos-home-review"><div><h2>오늘의 복습</h2><p>오늘 예정된 복습 {storage.getReviewsForDate().filter(r=>!r.isCompleted&&!r.isSkipped).length}개 남음</p></div><button className="btn btn-secondary" onClick={()=>setActiveView('ebbinghaus')}>복습 열기</button></section>
 
-                <ForestPixelMap refreshTrigger={refreshTrigger} selectedDate={selectedDate} onDateSelect={handleDateSelect} dailyHost={dailyHost}
-                  recoveryNotice={activeView === 'main' && sleepNotice && selectedDate === recovery.date ? recoveryNotice : null} />
+                <ForestPixelMap refreshTrigger={refreshTrigger} selectedDate={selectedDate} onDateSelect={handleDateSelect} dailyHost={dailyHost} />
               </div>
               <div className="hos-daily-host" ref={setDailyHost} />
 

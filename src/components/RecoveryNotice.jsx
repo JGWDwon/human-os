@@ -9,7 +9,7 @@ export default function RecoveryNotice({ recovery, onOpen }) {
     <section className="recovery-notice" aria-label="회복지원 안내">
       <div className="recovery-notice-copy" role="status">
         <Shield size={18} aria-hidden="true" />
-        <div><strong>회복지원</strong><p>{facts.join(' · ')}</p></div>
+        <div><strong>회복지원이 자동으로 켜졌어요</strong><p>{facts.join(' · ')}</p></div>
       </div>
       <div className="recovery-notice-actions">
         <button type="button" className="btn btn-secondary" onClick={() => onOpen(firstRule, noticeRules)}>대응법 보기</button>

@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { storage } from './storage.js';
 import { readPomodoroRecords } from './recordCoverage.js';
-import { DAILY_LOG_EVENT, RECOVERY_RECORD_EVENT, compareRecoveryStudy, evaluateRecovery, matchingNotices, recoveryClock } from './recovery.mjs';
-import { RECOVERY_KEY, RECOVERY_SETTINGS_EVENT, claimRecoveryNotices, markRecoveryOpened, readRecovery, saveRecoverySettings } from './recoveryStorage.mjs';
+import { DAILY_LOG_EVENT, RECOVERY_RECORD_EVENT, evaluateRecovery, matchingNotices, recoveryClock, recoveryStudyDays } from './recovery.mjs';
+import { RECOVERY_KEY, RECOVERY_SETTINGS_EVENT, claimRecoveryNotices, markRecoveryOpened, readRecovery,
+  saveRecoverySettings, startManualRecovery, stopRecovery } from './recoveryStorage.mjs';
+import { notifyRecovery } from './recoveryNotifications';
 
 const RECORD_KEYS = [RECOVERY_KEY, 'human_os_daily_logs_v1', 'human_os_pomodoro_v1', 'human_os_meals_v1'];
 
@@ -15,22 +17,26 @@ function evaluateAt(time, settings, records) {
 }
 
 function readSnapshot(includeComparison = false) {
-  const { settings, events } = readRecovery();
+  const { settings, events, active } = readRecovery();
   const time = recoveryClock(new Date());
   const records = ((settings.enabled && settings.study) || (includeComparison && events.length))
     ? readPomodoroRecords(localStorage) : {};
   return { ...time, settings, evaluation: evaluateAt(time, settings, records),
-    comparison: includeComparison ? compareRecoveryStudy(events, records, time.date, time.nowMinute) : [] };
+    active: active?.date === time.date ? active : null,
+    comparison: includeComparison ? recoveryStudyDays(events, records, time.date, settings.expectedPercent) : [] };
 }
 
 export default function useRecovery(open) {
+  const includeComparison = useRef(open);
+  const mounted = useRef(false);
   const [snapshot, setSnapshot] = useState(() => readSnapshot(open));
   const [claims, setClaims] = useState([]);
   const [deferred, setDeferred] = useState([]);
 
-  const refresh = useCallback(() => setSnapshot(readSnapshot(open)), [open]);
+  const refresh = useCallback(() => setSnapshot(readSnapshot(includeComparison.current)), []);
 
   useEffect(() => {
+    includeComparison.current = open;
     refresh();
     if (!open) return undefined;
     const id = setInterval(refresh, 60_000);
@@ -38,23 +44,25 @@ export default function useRecovery(open) {
   }, [open, refresh]);
 
   useEffect(() => {
-    let alive = true;
+    mounted.current = true;
     let midnight;
     const update = ({ detail } = {}) => {
-      const settings = readRecovery().settings;
-      if (settings.enabled || !detail?.kind) refresh();
-      if (!settings.enabled || !detail?.kind) return;
+      refresh();
+      if (!detail?.kind || !readRecovery().settings.enabled) return;
       claimRecoveryNotices(current => {
         const time = recoveryClock(new Date());
         const { date, nowMinute } = time;
-        const records = current.study && detail.kind === 'study' ? readPomodoroRecords(localStorage) : {};
+        const reviewingToday = detail.kind === 'today';
+        const records = current.study && (reviewingToday || detail.kind === 'study') ? readPomodoroRecords(localStorage) : {};
         const evaluation = evaluateAt(time, current, records);
-        return matchingNotices(evaluation, detail, date, nowMinute)
+        const rules = matchingNotices(evaluation, reviewingToday ? { ...detail, date } : detail, date, nowMinute);
+        return rules
           .map(rule => ({ rule, key: evaluation[rule].key, date, minute: nowMinute }));
       }).then(fresh => {
-        if (alive && fresh.length) {
+        if (mounted.current && fresh.length) {
           refresh();
           setClaims(previous => [...previous.filter(item => !fresh.some(next => next.rule === item.rule)), ...fresh]);
+          void notifyRecovery();
         }
       }).catch(() => { /* The sidebar still shows the current conditions if claiming a notice fails. */ });
     };
@@ -71,8 +79,9 @@ export default function useRecovery(open) {
       midnight = setTimeout(() => { refresh(); scheduleDateRefresh(); }, +next - Date.now());
     };
     scheduleDateRefresh();
+    update({ detail: { kind: 'today' } });
     return () => {
-      alive = false;
+      mounted.current = false;
       clearTimeout(midnight);
       events.forEach(event => window.removeEventListener(event, update));
       window.removeEventListener('storage', onStorage);
@@ -101,9 +110,19 @@ export default function useRecovery(open) {
   const changeSettings = async update => {
     const result = await saveRecoverySettings(update);
     if (!result.enabled) { dismiss(); clearDeferred(); }
-    window.dispatchEvent(new Event(RECOVERY_SETTINGS_EVENT));
+    window.dispatchEvent(new CustomEvent(RECOVERY_SETTINGS_EVENT, { detail: { kind: 'today' } }));
     return result;
   };
+  const beginManual = async guide => {
+    await startManualRecovery(recoveryClock(new Date()), guide);
+    window.dispatchEvent(new Event(RECOVERY_SETTINGS_EVENT));
+  };
+  const end = async () => {
+    await stopRecovery(recoveryClock(new Date()).date);
+    dismiss();
+    clearDeferred();
+    window.dispatchEvent(new Event(RECOVERY_SETTINGS_EVENT));
+  };
 
-  return { ...snapshot, noticeRules, deferredRules, dismiss, defer, clearDeferred, changeSettings, recordOpened };
+  return { ...snapshot, noticeRules, deferredRules, dismiss, defer, clearDeferred, changeSettings, recordOpened, beginManual, end };
 }

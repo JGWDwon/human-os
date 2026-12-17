@@ -1,11 +1,11 @@
 import { minute, sessionInterval, sleepInterval, unionMinutes } from './time-model.mjs';
 import { mealSource } from './mealPresets.mjs';
+import { recordedMinutes } from './recordCoverage.js';
 
 export const RULES = ['wake', 'sleep', 'meal', 'study'];
 export const RECOVERY_RECORD_EVENT = 'humanos-recovery-record-changed';
 export const DAILY_LOG_EVENT = 'daily-logs-updated';
 export const CURRENT_RECORD_WINDOW = 10;
-export const RECOVERY_COMPARISON_MINUTES = 120;
 
 const DAY = 1440;
 const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -13,8 +13,8 @@ const ACTIVITY = ['lecture', 'review'];
 const STATE = { unknown: 'unknown', disabled: 'disabled', matched: 'matched', clear: 'clear' };
 
 export const DEFAULT_RECOVERY = {
-  enabled: false, wake: true, sleep: true, meal: true, study: true, wakeLimit: '', sleepMin: null,
-  studyMin: 180, gapMin: 120, edits: {}, custom: [], hiddenGuides: [],
+  enabled: true, wake: true, sleep: true, meal: true, study: true, wakeLimit: '09:00', sleepMin: 420,
+  studyMin: 180, gapMin: 120, expectedPercent: 70, edits: {}, custom: [], hiddenGuides: [],
 };
 
 export function durationText(minutes) {
@@ -182,30 +182,46 @@ export function evaluateRecovery({ date, nowMinute, log, records, meals = [], se
 export function matchingNotices(evaluation, event, date, nowMinute) {
   if (event.date !== date) return [];
   if (event.kind === 'sleep') return ['wake', 'sleep'].filter(rule => evaluation[rule].state === STATE.matched);
-  if (event.kind === 'meal' && evaluation.meal.state === STATE.matched) {
-    const meal = evaluation.meal.outside[0];
-    if (meal?.id === event.mealId && nowMinute - minute(date, meal.endTime) <= CURRENT_RECORD_WINDOW) return ['meal'];
-  }
+  const meal = evaluation.meal.outside[0];
+  const freshMeal = evaluation.meal.state === STATE.matched && nowMinute - minute(date, meal.endTime) <= CURRENT_RECORD_WINDOW;
+  if (event.kind === 'meal') return freshMeal && meal.id === event.mealId ? ['meal'] : [];
   const study = evaluation.study.study;
-  if (event.kind === 'study' && evaluation.study.state === STATE.matched &&
-      nowMinute - study.end <= CURRENT_RECORD_WINDOW && CLOCK.test(event.endTime) &&
+  const freshStudy = evaluation.study.state === STATE.matched && nowMinute - study.end <= CURRENT_RECORD_WINDOW;
+  if (event.kind === 'today') return [
+    ...['wake', 'sleep'].filter(rule => evaluation[rule].state === STATE.matched),
+    ...(freshMeal ? ['meal'] : []), ...(freshStudy ? ['study'] : []),
+  ];
+  if (event.kind === 'study' && freshStudy && CLOCK.test(event.endTime) &&
       study.latest.some(row => row.date === event.date && row.end === minute(event.date, event.endTime) &&
         row.subject === event.subject && row.minutes === event.minutes)) return ['study'];
   return [];
 }
 
-export function compareRecoveryStudy(events, records, date, nowMinute) {
-  if (!events.length) return [];
-  const intervals = studyBlocks(records, date, nowMinute).flatMap(block => block.rows.filter(row => row.valid)
-    .map(row => ({ start: row.end - row.minutes, end: row.end })));
-  const span = RECOVERY_COMPARISON_MINUTES;
-  const sum = (start, end) => unionMinutes(intervals.filter(row => row.end > start && row.start < end)
-    .map(row => ({ start: Math.max(start, row.start), end: Math.min(end, row.end) })));
-  return events.filter(event => event.minute <= nowMinute && nowMinute - event.minute < DAY * 30)
-    .sort((a, b) => b.minute - a.minute).slice(0, 8)
-    .map(event => ({
-      ...event,
-      before: sum(event.minute - span, event.minute),
-      after: nowMinute >= event.minute + span ? sum(event.minute, event.minute + span) : null,
-    }));
+export function recoveryStudyDays(events, records, today, expectedPercent) {
+  const byDate = new Map();
+  for (const event of events) {
+    if (event.date > today) continue;
+    const day = byDate.get(event.date) || { date: event.date, minute: event.minute, rules: [], opened: false, manual: false };
+    day.minute = Math.min(day.minute, event.minute);
+    day.rules = [...new Set([...day.rules, ...event.items.map(item => item.rule)])];
+    day.opened ||= Boolean(event.opened);
+    day.manual ||= event.manual === true;
+    byDate.set(event.date, day);
+  }
+  const from = dateAt(minute(today, '00:00') - DAY * 29);
+  const candidates = Object.keys(records).filter(date =>
+    !byDate.has(date) && recordedMinutes(records, date, today).recorded).sort().reverse();
+  return [...byDate.values()].filter(day => day.date >= from)
+    .sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8).map(day => {
+      const since = dateAt(minute(day.date, '00:00') - DAY * 30);
+      const baselineDate = candidates.find(date => date < day.date && date >= since);
+      const baseline = baselineDate ? recordedMinutes(records, baselineDate, today).minutes : null;
+      const actual = recordedMinutes(records, day.date, today);
+      return {
+        ...day, baselineDate, baseline,
+        expected: baseline === null ? null : Math.round(baseline * expectedPercent / 100),
+        actual: actual.recorded ? actual.minutes : null,
+        ongoing: day.date === today,
+      };
+    });
 }

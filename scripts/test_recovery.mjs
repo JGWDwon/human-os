@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { storage } from '../src/utils/storage.js';
-import { DEFAULT_RECOVERY, compareRecoveryStudy, evaluateRecovery, latestStudyRun, matchingNotices, readSleepInterval,
+import { DEFAULT_RECOVERY, evaluateRecovery, latestStudyRun, matchingNotices, readSleepInterval, recoveryStudyDays,
   DAILY_LOG_EVENT, RECOVERY_RECORD_EVENT } from '../src/utils/recovery.mjs';
-import { RECOVERY_KEY, claimRecoveryNotices, markRecoveryOpened, readRecovery, saveRecoverySettings } from '../src/utils/recoveryStorage.mjs';
+import { RECOVERY_KEY, claimRecoveryNotices, markRecoveryOpened, readRecovery, saveRecoverySettings, startManualRecovery, stopRecovery } from '../src/utils/recoveryStorage.mjs';
 import { MEAL_PRESETS, mealSource } from '../src/utils/mealPresets.mjs';
 import { minute } from '../src/utils/time-model.mjs';
 import { encodeSnapshot, decodeSnapshot } from '../src/utils/relayCodec.mjs';
@@ -189,20 +189,65 @@ test('notice detection history is local, groups simultaneous rules and marks an 
   assert.deepEqual(readRecovery(store).events, [{
     date, minute:nowMinute, opened:true, items:[{ rule:'wake', key:'w' }, { rule:'sleep', key:'s' }],
   }]);
+  assert.deepEqual(readRecovery(store).active, { date, guide:'sleep', source:'automatic' });
 });
 
-test('before and after windows clip sessions, avoid overlaps and leave an unfinished window pending', () => {
-  const t = minute(date, '15:00');
-  const notice = { date, minute:t, items:[{ rule:'study' }], opened:true };
-  const records = { [date]: { timestamps: [
-    row('12:30','13:30',60), row('14:45','15:30',45), row('15:15','15:45',30,'행소'),
-    row('16:50','17:20',30), row('17:45','18:15',30), row('15:55','16:00',25),
-  ] } };
-  assert.deepEqual(compareRecoveryStudy([notice], records, date, nowMinute),
-    [{ ...notice, before:45, after:55 }]);
-  assert.equal(compareRecoveryStudy([notice], records, date, minute(date,'16:59'))[0].after, null);
-  assert.equal(compareRecoveryStudy([notice], {}, date, nowMinute)[0].after, 0);
-  assert.deepEqual(compareRecoveryStudy([{ ...notice, minute:t - 31 * 1440 }], records, date, nowMinute), []);
+test('the daily chart uses the nearest recorded day without a variable and labels the projection separately', () => {
+  const notice = { date, minute:minute(date, '15:00'), items:[{ rule:'study' }], opened:true };
+  const previous = { date:yesterday, minute:minute(yesterday, '11:00'), items:[{ rule:'meal' }] };
+  const records = {
+    '2026-12-13': { totalMinutes:390 }, '2026-12-15': { totalMinutes:420 },
+    [yesterday]: { totalMinutes:180 }, [date]: { totalMinutes:330 }, '2026-12-18': { totalMinutes:900 },
+  };
+  const [today, completed] = recoveryStudyDays([notice, previous], records, date, 70);
+  assert.deepEqual([today.baselineDate, today.baseline, today.expected, today.actual, today.ongoing],
+    ['2026-12-15', 420, 294, 330, true]);
+  assert.deepEqual([completed.baselineDate, completed.actual, completed.ongoing], ['2026-12-15', 180, false]);
+  assert.equal(today.opened, true);
+  assert.equal(recoveryStudyDays([notice], records, date, 0)[0].expected, 0);
+  assert.equal(recoveryStudyDays([notice], {}, date, 70)[0].actual, null);
+  assert.equal(recoveryStudyDays([notice], { [date]: { totalMinutes:0 } }, date, 70)[0].actual, 0);
+});
+
+test('several triggers on one date create one chart day and old activity does not create a graph point', () => {
+  const events = [
+    { date, minute:nowMinute, items:[{ rule:'meal' }], opened:false },
+    { date, minute:nowMinute - 180, items:[{ rule:'wake' }], opened:true },
+    { date, minute:nowMinute - 180, items:[], manual:true, opened:true },
+    { date:'2026-11-16', minute:minute('2026-11-16','09:00'), items:[{ rule:'study' }] },
+  ];
+  const results = recoveryStudyDays(events, { [yesterday]: { totalMinutes:300 } }, date, 70);
+  assert.equal(results.length, 1);
+  assert.equal(results[0].minute, nowMinute - 180);
+  assert.deepEqual(results[0].rules, ['meal','wake']);
+  assert.equal(results[0].manual, true);
+  assert.equal(results[0].opened, true);
+});
+
+test('manual recovery activates even with automatic detection off and ending it keeps its graph history', async () => {
+  const store = memoryStore();
+  const locks = serialLock();
+  assert.equal(readRecovery(store).settings.enabled, true);
+  await saveRecoverySettings(previous => ({ ...previous, enabled:false }), store, locks);
+  const active = await startManualRecovery({ date, nowMinute }, 'body', store, locks);
+  assert.deepEqual(active, { date, guide:'body', source:'manual' });
+  assert.equal(readRecovery(store).settings.enabled, false);
+  await startManualRecovery({ date, nowMinute:nowMinute+2 }, 'delay', store, locks);
+  assert.equal(readRecovery(store).events.length, 1);
+  assert.equal(readRecovery(store).active.guide, 'delay');
+  await stopRecovery(date, store, locks);
+  assert.equal(readRecovery(store).active, null);
+  assert.equal(readRecovery(store).events[0].manual, true);
+});
+
+test('fresh automatic detection activates without Web Locks and does not repeat a stopped alert', async () => {
+  const store = memoryStore();
+  const items = [{ rule:'wake', date, minute:nowMinute, key:'wake-one' }];
+  assert.deepEqual(await claimRecoveryNotices(() => items, store, null), items);
+  assert.equal(readRecovery(store).active.source, 'automatic');
+  await stopRecovery(date, store, null);
+  assert.deepEqual(await claimRecoveryNotices(() => items, store, null), []);
+  assert.equal(readRecovery(store).active, null);
 });
 
 test('learning backup and Relay retain JSON 1.5, exclude recovery and do not reset local settings on restore', async () => {
@@ -225,6 +270,7 @@ test('learning backup and Relay retain JSON 1.5, exclude recovery and do not res
   assert.equal(readRecovery(store).events[0].items[0].key, 'local-only');
   assert.ok(store.getItem(RECOVERY_KEY));
   store.clear();
-  assert.equal(readRecovery(store).settings.enabled, false);
+  assert.equal(readRecovery(store).settings.enabled, true);
+  assert.equal(readRecovery(store).active, null);
   assert.deepEqual(readRecovery(store).settings.custom, []);
 });
