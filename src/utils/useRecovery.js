@@ -26,7 +26,7 @@ function readSnapshot(includeComparison = false) {
   const comparison = includeComparison ? recoveryStudyDays(events, records, time.date, settings.expectedPercent, settings.expectedByGuide) : [];
   return { ...time, settings, evaluation: evaluateAt(time, settings, records),
     active: active?.date === time.date ? active : null,
-    timeline: includeComparison ? recoveryStudyTimeline(comparison, records, time.date, 14) : [] };
+    timeline: includeComparison ? recoveryStudyTimeline(comparison, records, time.date, 14, settings.dailyDeclinePercent) : [] };
 }
 
 export default function useRecovery(open) {

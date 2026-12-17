@@ -88,7 +88,7 @@ export default function RecoverySettings({ settings, changeSettings }) {
   };
   const forecastGuides = [...GUIDE_LIBRARY, ...settings.custom];
   const settingsKey = JSON.stringify([settings.enabled, ...RULES.map(rule => settings[rule]), settings.wakeLimit,
-    settings.sleepMin, settings.studyMin, settings.gapMin, settings.expectedPercent, settings.expectedByGuide]);
+    settings.sleepMin, settings.studyMin, settings.gapMin, settings.expectedPercent, settings.dailyDeclinePercent, settings.expectedByGuide]);
   const allowAlerts = async () => {
     try {
       setNotificationStatus(await allowRecoveryNotifications() ? '기기 알림을 사용할 수 있어요.' :
@@ -109,6 +109,7 @@ export default function RecoverySettings({ settings, changeSettings }) {
             wakeLimit: form.get('wakeLimit'), sleepMin: valueOrNull(form, 'sleepMin'),
             studyMin: valueOrNull(form, 'studyMin'), gapMin: valueOrNull(form, 'gapMin'),
             expectedPercent: valueOrNull(form, 'expectedPercent'),
+            dailyDeclinePercent: valueOrNull(form, 'dailyDeclinePercent'),
             expectedByGuide: Object.fromEntries(forecastGuides.map(guide => [
               guide.id, valueOrNull(form, `forecast-${guide.id}`),
             ]).filter(([, percent]) => percent !== null)),
@@ -140,9 +141,12 @@ export default function RecoverySettings({ settings, changeSettings }) {
           <label className="recovery-forecast-setting">기본 점선 예상치 (%)
             <input name="expectedPercent" type="number" min="0" max="100" required defaultValue={settings.expectedPercent} />
           </label>
+          <label className="recovery-forecast-setting">변수가 없는 다음 날의 감소율 (%)
+            <input name="dailyDeclinePercent" type="number" min="1" max="100" required defaultValue={settings.dailyDeclinePercent} />
+          </label>
           <details className="recovery-details">
             <summary>변수별 점선 예상치 설정</summary>
-            <p>빈칸은 기본값을 사용해요. 같은 날 변수가 겹치면 가장 낮게 설정한 비율을 적용해요.</p>
+            <p>빈칸은 기본값을 사용해요. 첫 변수에 평소 공부시간의 비율을 적용하고, 이후 변수일에는 전날 예상치에 비율을 적용해요. 같은 날 변수가 겹치면 가장 낮은 비율을 써요.</p>
             <div className="recovery-forecast-grid">
               {forecastGuides.map(guide => <label key={guide.id}>{guide.label || guide.title} (%)
                 <input type="number" min="0" max="100" name={`forecast-${guide.id}`}

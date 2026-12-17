@@ -234,8 +234,38 @@ test('the timeline keeps all three requested normal and variable sequences in ca
     assert.deepEqual(series.map(day => day.date), dates);
     assert.deepEqual(series.map(day => day.kind), dates.map((_, index) => pair.includes(index) ? 'variable' : 'normal'));
     assert.deepEqual(series.map(day => day.actual), [400, 410, 420, 430]);
-    assert.equal(series[pair[1]].expected, pair[1] === 2 ? 200 : pair[0] === 1 ? 210 : 205);
+    const forecast = pair[1] === 2 ? [null, 200, 100, 90] : pair[0] === 1
+      ? [null, 200, 180, 90] : [null, null, 205, 103];
+    assert.deepEqual(series.map(day => day.expected), forecast);
   }
+});
+
+test('the no-recovery projection continues through missing records and carries into shorter ranges', () => {
+  const dates = ['2026-12-13', '2026-12-14', '2026-12-15', yesterday, date];
+  const records = { [dates[0]]:{ totalMinutes:420 }, [dates[1]]:{ totalMinutes:330 },
+    [yesterday]:{ totalMinutes:360 }, [date]:{ totalMinutes:410 } };
+  const events = [
+    { date:dates[1], minute:minute(dates[1], '09:00'), items:[{ rule:'wake' }], opened:false },
+    { date:yesterday, minute:minute(yesterday, '09:00'), items:[{ rule:'meal' }], opened:true },
+  ];
+  const comparison = recoveryStudyDays(events, records, date, 70, { wake:80, meal:90 });
+  const full = recoveryStudyTimeline(comparison, records, date, 5, 10);
+  assert.deepEqual(full.map(day => day.expected), [null, 336, 302, 272, 245]);
+  assert.equal(full[1].forecastBaselineDate, dates[0]);
+  assert.equal(full[2].kind, 'missing');
+  assert.equal(full[2].actual, null);
+  assert.deepEqual(full.map(day => day.afterRecovery), [false, false, false, true, true]);
+  assert.deepEqual(recoveryStudyTimeline(comparison, records, date, 2, 10), full.slice(-2));
+});
+
+test('the two revised lecture guides replace legacy text once and keep other and later edits', async () => {
+  const store = memoryStore();
+  store.setItem(RECOVERY_KEY, JSON.stringify({ settings:{ edits:{
+    unexpected:'예전 안내', delay:'이전 계획', body:'내 몸아픔 문구',
+  } } }));
+  assert.deepEqual(readRecovery(store).settings.edits, { body:'내 몸아픔 문구' });
+  await saveRecoverySettings(previous => ({ ...previous, edits:{ ...previous.edits, delay:'다시 편집한 안내' } }), store, null);
+  assert.deepEqual(readRecovery(store).settings.edits, { body:'내 몸아픔 문구', delay:'다시 편집한 안내' });
 });
 
 test('separate automatic and manual forecast percentages use the lowest in a combined day', async () => {

@@ -128,15 +128,16 @@ export default function RecoverySystem({ recovery, entry, onOpenSupplementary })
     setReasonEditor(null);
     if (rules.length) recovery.recordOpened(rules);
   };
-  const beginManual = async (id, reason) => {
+  const beginManual = async (id, reason, submittedEditor) => {
     try {
       await recovery.beginManual(id, reason);
-      selectGuide(id);
+      if (submittedEditor) setReasonEditor(current => current === submittedEditor ? null : current);
       setMessage('');
     }
     catch { setMessage('회복지원을 켜지 못했어요. 다시 시도해 주세요.'); }
   };
   const chooseManual = id => {
+    selectGuide(id);
     if (REASON_GUIDES.includes(id)) setReasonEditor({ guide: id, value: savedReason(id) });
     else void beginManual(id);
   };
@@ -177,12 +178,12 @@ export default function RecoverySystem({ recovery, entry, onOpenSupplementary })
           <div><h2 id="recovery-manual-title">수동 입력</h2><p>지금 있었던 일을 고르면 회복지원을 시작할 수 있어요.</p></div>
           <div className="recovery-choices" aria-label="상황 선택">
             {manualGuides.map(item => <button key={item.id} type="button" className="btn btn-secondary"
-              aria-pressed={(reasonEditor?.guide || manualGuide?.id) === item.id}
+              aria-pressed={manualGuide?.id === item.id}
               onClick={() => chooseManual(item.id)}>{item.label || item.title}</button>)}
           </div>
           {reasonEditor && <form className="recovery-form recovery-reason" onSubmit={event => {
             event.preventDefault();
-            void beginManual(reasonEditor.guide, reasonEditor.value);
+            void beginManual(reasonEditor.guide, reasonEditor.value, reasonEditor);
           }}>
             <label>{manualGuides.find(item => item.id === reasonEditor.guide)?.label} 사유 (선택)
               <input maxLength={160} value={reasonEditor.value}
@@ -197,7 +198,7 @@ export default function RecoverySystem({ recovery, entry, onOpenSupplementary })
           </>}
         </section>
         <RecoveryStudyChart timeline={recovery.timeline} guides={guides} expectedPercent={recovery.settings.expectedPercent}
-          expectedByGuide={recovery.settings.expectedByGuide} />
+          expectedByGuide={recovery.settings.expectedByGuide} dailyDeclinePercent={recovery.settings.dailyDeclinePercent} />
       </>}
       {view === 'library' && <Library />}
       {view === 'settings' && <RecoverySettings settings={recovery.settings} changeSettings={recovery.changeSettings} />}

@@ -15,7 +15,8 @@ const STATE = { unknown: 'unknown', disabled: 'disabled', matched: 'matched', cl
 
 export const DEFAULT_RECOVERY = {
   enabled: true, wake: true, sleep: true, meal: true, study: true, wakeLimit: '09:00', sleepMin: 420,
-  studyMin: 180, gapMin: 120, expectedPercent: 70, expectedByGuide: {}, edits: {}, custom: [], hiddenGuides: [],
+  studyMin: 180, gapMin: 120, expectedPercent: 70, expectedByGuide: {}, dailyDeclinePercent: 10,
+  edits: {}, custom: [], hiddenGuides: [],
 };
 
 export function durationText(minutes) {
@@ -234,15 +235,35 @@ export function recoveryStudyDays(events, records, today, expectedPercent, expec
     });
 }
 
-export function recoveryStudyTimeline(comparison, records, today, count) {
+export function recoveryStudyTimeline(comparison, records, today, count, dailyDeclinePercent = DEFAULT_RECOVERY.dailyDeclinePercent) {
   const variables = new Map(comparison.map(day => [day.date, day]));
   const end = minute(today, '00:00');
-  return Array.from({ length: count }, (_, index) => {
-    const date = dateAt(end - (count - 1 - index) * DAY);
+  const visibleStart = end - (count - 1) * DAY;
+  const chronological = [...comparison].sort((a, b) => a.date.localeCompare(b.date));
+  const first = chronological.find(day => day.baseline !== null);
+  const firstUse = chronological.find(day => day.opened || day.manual)?.date;
+  const start = first ? Math.min(visibleStart, minute(first.date, '00:00')) : visibleStart;
+  let forecast = null;
+  const timeline = [];
+  for (let time = start; time <= end; time += DAY) {
+    const date = dateAt(time);
     const variable = variables.get(date);
-    if (variable) return { ...variable, kind: 'variable' };
     const entry = recordedMinutes(records, date, today);
-    return { date, kind: entry.recorded ? 'normal' : 'missing', actual: entry.recorded ? entry.minutes : null,
-      expected: null, ongoing: date === today };
-  });
+    const forecastPercent = variable ? variable.percent : 100 - dailyDeclinePercent;
+    const startingForecast = date === first?.date;
+    if (startingForecast) {
+      forecast = first.baseline * forecastPercent / 100;
+    } else if (forecast !== null) {
+      forecast *= forecastPercent / 100;
+    }
+    if (time < visibleStart) continue;
+    timeline.push({
+      ...variable, date, kind: variable ? 'variable' : entry.recorded ? 'normal' : 'missing',
+      actual: entry.recorded ? entry.minutes : null, ongoing: date === today,
+      expected: forecast === null ? null : Math.round(forecast),
+      forecastPercent, forecastBaselineDate: startingForecast ? first.baselineDate : null,
+      afterRecovery: Boolean(firstUse && date >= firstUse),
+    });
+  }
+  return timeline;
 }

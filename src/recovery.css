@@ -84,6 +84,8 @@
 .recovery-study-lines svg { display: block; width: 100%; height: clamp(118px, 16vw, 148px); }
 .recovery-study-lines svg path { fill: none; vector-effect: non-scaling-stroke; }
 .recovery-point-actual { fill: var(--hos-blue); }
+.recovery-reference-line { stroke: var(--text-muted); stroke-width: 2; }
+.recovery-point-reference { fill: var(--text-muted); }
 .recovery-point-expected { fill: var(--hos-red); }
 .recovery-chart-days { display: grid; text-align: center; }
 .recovery-chart-days button { display: grid; gap: 2px; padding: 6px 1px; border: 1px solid transparent; border-radius: 7px; background: none; color: var(--text-primary); font: inherit; font-size: .81rem; cursor: pointer; }
@@ -97,6 +99,7 @@
 .recovery-study-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0 0 4px; font-size: .84rem; }
 .recovery-study-legend > span { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .recovery-study-legend > span::before { content: ""; flex: 0 0 16px; border-top: 3px solid var(--hos-blue); }
+.recovery-study-legend > span[data-line=reference]::before { border-top-color: var(--text-muted); }
 .recovery-study-legend > span[data-line=expected]::before { border-top: 2px dashed var(--hos-red); }
 .hos-settings-group { padding: 0 12px 8px; margin-bottom: 14px; border: 1px solid var(--panel-border); border-radius: 8px; background: var(--hos-subtle); }
 .hos-settings-group summary { min-height: 44px; align-content: center; cursor: pointer; font-weight: 700; }

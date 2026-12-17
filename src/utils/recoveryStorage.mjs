@@ -4,6 +4,7 @@ import { minute } from './time-model.mjs';
 export const RECOVERY_KEY = 'human_os_recovery_v1';
 export const RECOVERY_SETTINGS_EVENT = 'humanos-recovery-settings-changed';
 const LOCK = 'humanos-recovery-local';
+const LECTURE_GUIDE_COPY_VERSION = 1;
 
 function boundedInteger(value, min, max, fallback) {
   return Number.isInteger(value) && value >= min && value <= max ? value : fallback;
@@ -26,6 +27,10 @@ export function normalizeSettings(raw) {
   const edits = Object.fromEntries(Object.entries(source.edits || {})
     .filter(([key]) => /^[a-z-]{1,30}$/.test(key))
     .map(([key, value]) => [key, clip(value, 180)]).filter(([, value]) => value));
+  if (source.lectureGuideCopyVersion !== LECTURE_GUIDE_COPY_VERSION) {
+    delete edits.unexpected;
+    delete edits.delay;
+  }
   const custom = (Array.isArray(source.custom) ? source.custom : []).slice(0, 8)
     .filter(row => /^local-[a-z0-9-]{1,42}$/.test(row?.id))
     .map(row => ({ id: row.id, title: clip(row.title, 36), action: clip(row.action, 180) }))
@@ -40,6 +45,8 @@ export function normalizeSettings(raw) {
     studyMin: boundedInteger(source.studyMin, 1, 720, DEFAULT_RECOVERY.studyMin),
     gapMin: boundedInteger(source.gapMin, 1, 720, DEFAULT_RECOVERY.gapMin),
     expectedPercent: boundedInteger(source.expectedPercent, 0, 100, DEFAULT_RECOVERY.expectedPercent),
+    dailyDeclinePercent: boundedInteger(source.dailyDeclinePercent, 1, 100, DEFAULT_RECOVERY.dailyDeclinePercent),
+    lectureGuideCopyVersion: LECTURE_GUIDE_COPY_VERSION,
     expectedByGuide, edits, custom, hiddenGuides: [...new Set(Array.isArray(source.hiddenGuides) ? source.hiddenGuides
       .filter(key => /^[a-z-]{1,30}$/.test(key)).slice(0, 20) : [])],
   };
