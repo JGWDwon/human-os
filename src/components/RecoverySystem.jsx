@@ -1,0 +1,142 @@
+import { useRef, useState } from 'react';
+import { ArrowRight, Clipboard, Shield } from 'lucide-react';
+import { RULES, durationText } from '../utils/recovery.mjs';
+import RecoveryDiagram from './RecoveryDiagrams.jsx';
+import RecoverySettings from './RecoverySettings.jsx';
+import { GUIDE_LIBRARY, RULE_LABELS, conditionFact } from './recoveryGuides.js';
+
+const VIEWS = [['guide', '상황별 대응'], ['library', '원칙과 개념도'], ['settings', '안내 설정']];
+const CONDITION_LABELS = { matched: '기준 벗어남', clear: '기준 내', unknown: '미확인', disabled: '안내 꺼짐' };
+
+function CoachDraft({ guide }) {
+  const [question, setQuestion] = useState(`Human-OS 회복지원 상담입니다.
+발생한 상황: ${guide.title}
+현재 직접 확인한 사실: [필요할 때만 입력]
+
+지금 할 행동 하나와, 쉬거나 다시 확인할 조건을 알려주세요. 확인되지 않은 원인은 단정하지 말아 주세요.`);
+  const [status, setStatus] = useState('');
+  const field = useRef(null);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(question);
+      setStatus('질문 초안을 복사했어요.');
+    } catch {
+      field.current?.focus();
+      field.current?.select();
+      setStatus('초안을 선택했어요. 기기의 복사 기능을 사용해 주세요.');
+    }
+  };
+  return (
+    <details className="recovery-details">
+      <summary>멘탈코치에게 질문</summary>
+      <div className="recovery-form">
+        <p>초안을 확인하고 복사해 사용 중인 ChatGPT 멘탈코치에 붙여 넣으세요.</p>
+        <label>질문 초안<textarea ref={field} value={question} onChange={event => setQuestion(event.target.value)} rows={6} /></label>
+        <button type="button" className="btn btn-secondary" onClick={copy} disabled={!question.trim()}><Clipboard size={16} aria-hidden="true" /> 질문 초안 복사</button>
+        <div role="status">{status}</div>
+      </div>
+    </details>
+  );
+}
+
+function TodayConditions({ recovery, openSettings }) {
+  const { evaluation, settings, meals } = recovery;
+  return (
+    <section className="glass-panel recovery-panel">
+      <div className="recovery-panel-heading">
+        <h2>오늘 기록에서 확인한 내용</h2>
+        <button type="button" className="recovery-text-button" onClick={openSettings}>{settings.enabled ? '기준 설정' : '기록 기반 안내 설정'}</button>
+      </div>
+      <dl className="recovery-observations">
+        {RULES.map(rule => {
+          const item = evaluation[rule];
+          const status = item.state === 'unknown' && !item.configured ? '기준 미설정' : CONDITION_LABELS[item.state];
+          const fact = conditionFact(rule, item);
+          const threshold = item.configured && item.state !== 'disabled'
+            ? rule === 'wake' ? `기준 ${item.threshold}` : `기준 ${durationText(item.threshold)}` : '';
+          return <div key={rule}>
+            <dt>{RULE_LABELS[rule]}</dt>
+            <dd><strong data-state={item.state}>{status}</strong>{[fact, threshold].filter(Boolean).length > 0 && <small>{[fact, threshold].filter(Boolean).join(' · ')}</small>}</dd>
+          </div>;
+        })}
+        <div><dt>식사</dt><dd><strong>{meals ? `기록 ${meals}건` : '미기록'}</strong><small>상황은 직접 선택할 수 있어요.</small></dd></div>
+      </dl>
+    </section>
+  );
+}
+
+function GuidePanel({ guide, guides, selectGuide, recovery, fromNotice }) {
+  const action = guide && (recovery.settings.edits[guide.id] || guide.action);
+  const facts = fromNotice.filter(rule => recovery.evaluation[rule].state === 'matched')
+    .map(rule => conditionFact(rule, recovery.evaluation[rule]));
+  return (
+    <div className="recovery-guide-grid">
+      <section className="glass-panel recovery-panel recovery-situations">
+        <h2>지금 어떤 일이 있었나요?</h2>
+        <div className="recovery-choices" aria-label="상황 선택">
+          {guides.map(item => <button key={item.id} type="button" className="btn btn-secondary"
+            aria-pressed={guide?.id === item.id} onClick={() => selectGuide(item.id)}>{item.label || item.title}</button>)}
+        </div>
+        {guide && <>
+          <div className="recovery-selected" aria-live="polite">
+            {facts.length > 0 && <p className="recovery-observed"><strong>확인한 기록</strong> {facts.join(' · ')}</p>}
+            <h3>{guide.title}</h3>
+            {guide.principle && <p>{guide.principle}</p>}
+            <div className="recovery-next">
+              <ArrowRight size={18} aria-hidden="true" />
+              <div><strong>지금 할 일 하나</strong><p>{action}</p></div>
+            </div>
+            {guide.recheck && <small>{guide.recheck}</small>}
+          </div>
+          <CoachDraft key={guide.id} guide={guide} />
+        </>}
+      </section>
+      <div className="glass-panel recovery-panel recovery-visual"><RecoveryDiagram type={guide?.graph} /></div>
+    </div>
+  );
+}
+
+function Library() {
+  return (
+    <div className="recovery-library">
+      <section className="glass-panel recovery-panel recovery-principles">
+        <h2>변수가 생겼을 때 기억할 세 가지</h2>
+        <ul>
+          <li>영향을 받은 일정만 조정해요.</li>
+          <li>이미 마친 공부는 그대로 두고, 하루 전체에 대한 평가는 잠시 미뤄요.</li>
+          <li>가벼운 공부와 휴식 중 지금 가능한 쪽을 골라요.</li>
+        </ul>
+      </section>
+      <div className="glass-panel recovery-panel"><RecoveryDiagram /></div>
+      <div className="glass-panel recovery-panel"><RecoveryDiagram type="carryover" /></div>
+      <div className="glass-panel recovery-panel"><RecoveryDiagram type="schedule" /></div>
+    </div>
+  );
+}
+
+export default function RecoverySystem({ recovery, entry }) {
+  const [view, setView] = useState(entry?.view || 'guide');
+  const [selected, setSelected] = useState(entry?.guide);
+  const [fromNotice, setFromNotice] = useState(entry?.rules || []);
+  const guides = [...GUIDE_LIBRARY, ...recovery.settings.custom].filter(guide => !recovery.settings.hiddenGuides.includes(guide.id));
+  const guide = guides.find(item => item.id === selected);
+  const selectGuide = id => { setSelected(id); setFromNotice([]); };
+  return (
+    <div className="hos-recovery">
+      <div className="recovery-intro">
+        <span className="recovery-shield"><Shield size={24} aria-hidden="true" /></span>
+        <div><h2>바뀐 일정만 다시 정해요</h2><p>이미 마친 공부는 남아 있어요. 지금 할 일이나 휴식 하나를 골라요.</p></div>
+      </div>
+      <nav className="recovery-tabs" aria-label="회복지원 메뉴">
+        {VIEWS.map(([id, text]) => <button className="btn btn-secondary" type="button" key={id}
+          aria-current={view === id ? 'page' : undefined} onClick={() => setView(id)}>{text}</button>)}
+      </nav>
+      {view === 'guide' && <>
+        <GuidePanel guide={guide} guides={guides} selectGuide={selectGuide} recovery={recovery} fromNotice={fromNotice} />
+        <TodayConditions recovery={recovery} openSettings={() => setView('settings')} />
+      </>}
+      {view === 'library' && <Library />}
+      {view === 'settings' && <RecoverySettings settings={recovery.settings} changeSettings={recovery.changeSettings} />}
+    </div>
+  );
+}

@@ -1,5 +1,6 @@
 import { undoFinanceFocus, FINANCE_KEY, financeBackup, isFinance, readFinance, validFinanceBackup } from './financeReview.mjs';
 import { inferBedDateType } from './time-model.mjs';
+import { DAILY_LOG_EVENT, RECOVERY_RECORD_EVENT } from './recovery.mjs';
 function financeCompletion(round, review, localDate) {
   if (!round?.completedAt) return {};
   const completedDate = localDate(new Date(round.completedAt));
@@ -442,6 +443,7 @@ export const storage = {
     this.addXP(-minutes);
     
     this._dispatchSync();
+    window.dispatchEvent(new CustomEvent(RECOVERY_RECORD_EVENT));
     return data[dateStr];
   },
 
@@ -516,6 +518,9 @@ export const storage = {
     this.addXP(minutes);
 
     this._dispatchSync();
+    window.dispatchEvent(new CustomEvent(RECOVERY_RECORD_EVENT, {
+      detail: { kind: 'study', date: dateStr, endTime: timeStr, minutes, subject }
+    }));
     
     return data[dateStr];
   },
@@ -579,6 +584,7 @@ export const storage = {
       localStorage.setItem(STORAGE_KEYS.STUDY_SESSIONS, JSON.stringify(sessions));
     }
     this._dispatchSync();
+    window.dispatchEvent(new CustomEvent(RECOVERY_RECORD_EVENT));
   },
 
   deletePomodoroTimestamp(dateStr, index) {
@@ -625,6 +631,7 @@ export const storage = {
     }
 
     this._dispatchSync();
+    window.dispatchEvent(new CustomEvent(RECOVERY_RECORD_EVENT));
     return data[dateStr];
   },
 
@@ -898,6 +905,7 @@ export const storage = {
     if (jsonData.subjectRegistrations != null) localStorage.setItem(STORAGE_KEYS.SUBJECT_REGISTRATIONS, ensureString(jsonData.subjectRegistrations));
     else if (jsonData.subjects || jsonData.lectures || Object.hasOwn(jsonData, 'scoringEnabledAt')) localStorage.removeItem(STORAGE_KEYS.SUBJECT_REGISTRATIONS);
     this._dispatchSync();
+    window.dispatchEvent(new CustomEvent(RECOVERY_RECORD_EVENT));
     return true;
   },
 
@@ -1193,7 +1201,11 @@ export const storage = {
     all[dateStr] = nextLog;
     localStorage.setItem(STORAGE_KEYS.DAILY_LOGS, JSON.stringify(all));
     this._dispatchSync();
-    window.dispatchEvent(new CustomEvent('daily-logs-updated', { detail: { date: dateStr, log: all[dateStr] } }));
+    const sleepUpdated = sleepChanged && ['bedTime', 'wakeTime', 'bedDateType', 'bedDate', 'wakeDate']
+      .some(key => existing[key] !== nextLog[key]);
+    window.dispatchEvent(new CustomEvent(DAILY_LOG_EVENT, {
+      detail: { date: dateStr, log: nextLog, kind: sleepUpdated ? 'sleep' : undefined }
+    }));
     return all[dateStr];
   },
 

@@ -21,7 +21,7 @@ const changeDayBy = (dateStr, delta) => {
   return getLocalDateString(target);
 };
 
-export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSelect, dailyHost }) {
+export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSelect, dailyHost, recoveryNotice }) {
   const todayStr = getLocalDateString();
   const [history, setHistory] = useState([]);
   const [stats, setStats] = useState({ totalTrees: 0, totalDays: 0 });
@@ -467,6 +467,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
           </div></details>
           {dailyLog?.bedTime && dailyLog?.wakeTime && !sleepDur && <small role="alert">취침·기상 시각을 확인하세요.</small>}
         </div>
+        {recoveryNotice}
 
         {/* 오늘의 성취도 (상 / 중 / 하 3단계 버튼) */}
         <div>

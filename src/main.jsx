@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import baseStyles from './index.css?inline'
 import appStyles from './stage6.css?inline'
 import financeStyles from './finance-review.css?inline'
+import recoveryStyles from './recovery.css?inline'
 import App from './App.jsx'
 import { seedFinanceDemo } from './utils/financeDemo'
 
@@ -11,7 +12,7 @@ import { parseBridgeConfig } from './utils/relayCodec.mjs'
 
 // Keep the WebView UI and its styles in the same versioned bundle.
 const styles = document.createElement('style');
-styles.textContent = baseStyles + '\n' + appStyles + '\n' + financeStyles;
+styles.textContent = [baseStyles, appStyles, financeStyles, recoveryStyles].join('\n');
 document.head.appendChild(styles);
 
 const relayRequested = new URLSearchParams(location.search).get('pc-relay') === '1';

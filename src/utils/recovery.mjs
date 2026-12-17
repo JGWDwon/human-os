@@ -1,0 +1,175 @@
+import { minute, sessionInterval, sleepInterval, unionMinutes } from './time-model.mjs';
+
+export const RULES = ['wake', 'sleep', 'study'];
+export const RECOVERY_RECORD_EVENT = 'humanos-recovery-record-changed';
+export const DAILY_LOG_EVENT = 'daily-logs-updated';
+export const CURRENT_RECORD_WINDOW = 10;
+
+const DAY = 1440;
+const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+const ACTIVITY = ['lecture', 'review'];
+const STATE = { unknown: 'unknown', disabled: 'disabled', matched: 'matched', clear: 'clear' };
+
+export const DEFAULT_RECOVERY = {
+  enabled: false, wake: true, sleep: true, study: false, wakeLimit: '', sleepMin: null,
+  studyMin: 180, gapMin: 120, edits: {}, custom: [], hiddenGuides: [],
+};
+
+export function durationText(minutes) {
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  return [hours && `${hours}시간`, (remainder || !hours) && `${remainder}분`].filter(Boolean).join(' ');
+}
+
+export function recoveryClock(now) {
+  const date = new Date(+now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  return { date, nowMinute: minute(date, now.toTimeString().slice(0, 5)) };
+}
+
+function dateAt(value) {
+  return new Date(value * 60000).toISOString().slice(0, 10);
+}
+
+export function readSleepInterval(date, log, nowMinute) {
+  try {
+    if (!CLOCK.test(log?.bedTime) || !CLOCK.test(log?.wakeTime)) return null;
+    const interval = sleepInterval(date, log.bedTime, log.wakeTime, log.bedDateType);
+    if ((log.wakeDate != null && log.wakeDate !== date) ||
+        (log.bedDate != null && log.bedDate !== dateAt(interval.start)) ||
+        interval.end > nowMinute) return null;
+    return { ...interval, minutes: interval.end - interval.start, wakeTime: log.wakeTime };
+  } catch {
+    return null;
+  }
+}
+
+function focusRecord(date, row, nowMinute) {
+  if (row?.activityType && !ACTIVITY.includes(row.activityType)) return null;
+  const dayStart = minute(date, '00:00');
+  const declaredTime = typeof row === 'string' ? row : row?.time;
+  const clock = typeof declaredTime === 'string' && declaredTime.startsWith(date + 'T')
+    ? declaredTime.slice(11, 16) : '';
+  const explicitEnd = row?.endTime || clock;
+  const knownEnd = CLOCK.test(explicitEnd) ? minute(date, explicitEnd) : null;
+  if (knownEnd !== null && knownEnd > nowMinute) return null;
+  let interval;
+  try {
+    interval = sessionInterval(date, row?.startTime, explicitEnd, 'study');
+  } catch {
+    // An old row without usable times may contain study minutes at any point before its end.
+    return { start: dayStart - (knownEnd === dayStart ? DAY : 0),
+      end: knownEnd ?? Math.min(dayStart + DAY, nowMinute), valid: false };
+  }
+  const { start, end } = interval;
+  const identity = row.focusSegmentId || row.financeSession?.sessionId;
+  const sourceId = typeof identity === 'string' && identity ? identity : '';
+  const subject = typeof row.subject === 'string' ? row.subject.trim() : '';
+  const key = JSON.stringify([date, start, end, subject, row.activityType, row.minutes]);
+  // Segment saves round actual minutes down while displayed clock values truncate seconds.
+  const validDuration = row.minutes === end - start ||
+    (sourceId && row.minutes === end - start - 1);
+  return { start, end, subject, valid: Boolean(subject && ACTIVITY.includes(row.activityType) &&
+    Number.isInteger(row.minutes) && row.minutes > 0 && validDuration &&
+    CLOCK.test(row.endTime) && (!clock || clock === row.endTime) &&
+    (declaredTime == null || declaredTime.startsWith?.(date + 'T'))),
+  minutes: row.minutes, sourceId, key, date };
+}
+
+function studyBlocks(records, today, nowMinute) {
+  const rows = [];
+  const identities = new Map();
+  const exact = new Set();
+  for (const [date, day] of Object.entries(records || {})) {
+    if (date > today) continue;
+    try { minute(date, '00:00'); } catch { continue; }
+    for (const raw of Array.isArray(day?.timestamps) ? day.timestamps : []) {
+      const row = focusRecord(date, raw, nowMinute);
+      if (!row) continue;
+      if (row.valid && row.sourceId) {
+        const earlier = identities.get(row.sourceId);
+        if (earlier?.key === row.key) continue;
+        if (earlier) { earlier.valid = false; row.valid = false; }
+        identities.set(row.sourceId, row);
+      }
+      if (row.valid && exact.has(row.key)) continue;
+      if (row.valid) exact.add(row.key);
+      rows.push(row);
+    }
+  }
+  rows.sort((a, b) => a.start - b.start || a.end - b.end || (a.key || '').localeCompare(b.key || ''));
+  const blocks = [];
+  for (const row of rows) {
+    const last = blocks.at(-1);
+    if (last && row.start < last.end) {
+      last.valid = last.valid && row.valid && last.subject === row.subject;
+      last.end = Math.max(last.end, row.end);
+      last.rows.push(row);
+    } else {
+      blocks.push({ ...row, rows: [row] });
+    }
+  }
+  return blocks;
+}
+
+export function latestStudyRun(records, today, nowMinute, gapMin) {
+  const blocks = studyBlocks(records, today, nowMinute);
+  const latest = blocks.pop();
+  const midnight = minute(today, '00:00');
+  if (!latest || latest.end < midnight || (latest.end === midnight && !latest.rows.some(row => row.date === today))) return null;
+  if (!latest.valid) return null;
+  let start = latest.start;
+  const rows = [...latest.rows];
+  while (blocks.length) {
+    const before = blocks.pop();
+    if (start - before.end >= gapMin) break;
+    if (!before.valid) return null;
+    if (before.subject !== latest.subject) break;
+    start = before.start;
+    rows.unshift(...before.rows);
+  }
+  const first = rows[0];
+  const end = latest.end;
+  const minutes = unionMinutes(rows.map(row => ({ start: row.end - row.minutes, end: row.end })));
+  return { subject: latest.subject, minutes, elapsed: end - start, end, start,
+    id: first.sourceId || first.key, latest: latest.rows.filter(row => row.end === end) };
+}
+
+export function evaluateRecovery({ date, nowMinute, log, records, settings }) {
+  const configured = { wake: CLOCK.test(settings.wakeLimit), sleep: settings.sleepMin !== null, study: true };
+  const sleep = readSleepInterval(date, log, nowMinute);
+  const classifiers = {
+    wake: { measurement: sleep?.wakeTime, threshold: settings.wakeLimit, over: true },
+    sleep: { measurement: sleep?.minutes, threshold: settings.sleepMin, over: false },
+  };
+  const study = latestStudyRun(records, date, nowMinute, settings.gapMin);
+  const result = {};
+  for (const rule of ['wake', 'sleep']) {
+    const { measurement, threshold, over } = classifiers[rule];
+    let state = STATE.unknown;
+    if (!settings.enabled || !settings[rule]) state = STATE.disabled;
+    else if (configured[rule] && measurement != null) {
+      state = (over ? measurement > threshold : measurement < threshold) ? STATE.matched : STATE.clear;
+    }
+    result[rule] = { state, measurement, threshold, configured: configured[rule],
+      key: sleep && JSON.stringify([rule, date, sleep.start, sleep.end]) };
+  }
+  result.study = {
+    state: !settings.enabled || !settings.study ? STATE.disabled :
+      !study ? STATE.unknown : study.minutes >= settings.studyMin ? STATE.matched : STATE.clear,
+    measurement: study?.minutes, subject: study?.subject, elapsed: study?.elapsed,
+    threshold: settings.studyMin, configured: true, study,
+    key: study && JSON.stringify(['study', study.id]),
+  };
+  return result;
+}
+
+export function matchingNotices(evaluation, event, date, nowMinute) {
+  if (event.date !== date) return [];
+  if (event.kind === 'sleep') return ['wake', 'sleep'].filter(rule => evaluation[rule].state === STATE.matched);
+  const study = evaluation.study.study;
+  if (event.kind === 'study' && evaluation.study.state === STATE.matched &&
+      nowMinute - study.end <= CURRENT_RECORD_WINDOW && CLOCK.test(event.endTime) &&
+      study.latest.some(row => row.date === event.date && row.end === minute(event.date, event.endTime) &&
+        row.subject === event.subject && row.minutes === event.minutes)) return ['study'];
+  return [];
+}
