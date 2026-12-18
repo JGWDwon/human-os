@@ -4,7 +4,7 @@ import { minute, sessionInterval } from '../utils/time-model.mjs';
 import { FocusClock, StudyMetric } from './WorkspaceUI';
 import { useState, useEffect, useRef, useMemo, useImperativeHandle } from 'react';
 import { Plus, CalendarDays, Trash2, Clock, Play, Pause, RotateCcw, Bell, Check, BookOpen, Target, X, UtensilsCrossed, Headphones, Moon, Sun, Edit2, Bookmark, CheckSquare, Square, ExternalLink, Sparkles, Zap } from 'lucide-react';
-import { financeCompletionSoundOwner, isFinance, isLinkedFocus, readFocus, startFinanceFocus, writeFocusState } from '../utils/financeReview.mjs';
+import { financeCompletionSoundOwner, isPatternReviewSubject, isLinkedFocus, readFocus, startFinanceFocus, writeFocusState } from '../utils/financeReview.mjs';
 import MealPresetPicker from './MealPresetPicker';
 import { storage, getSubjectColor, calculateSleepDuration } from '../utils/storage';
 import mushroomImg from '../assets/mushroom.png';
@@ -396,8 +396,10 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     };
   });
 
-  const activeFinanceReturn = financeResume?.active && timerState.isRunning && timerState.timeLeft > 0 &&
-    isLinkedFocus(timerState,financeResume.lectureId,financeResume.reviewId) ? financeResume : null;
+  const selectedFinanceResume = financeResume?.[selectedSubject];
+  const activeFinanceReturn = timerState.isRunning && timerState.timeLeft > 0
+    ? Object.values(financeResume || {}).find(target => target?.active &&
+      isLinkedFocus(timerState,target.lectureId,target.reviewId)) : null;
 
   const handleSwitchMode = (mode) => {
     if (restTimerState.isRunning && mode !== 'rest') { alert('휴식을 먼저 종료해주세요.'); return; }
@@ -408,7 +410,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     }
     if (mode === activeTimerMode) return;
     if (timerState.isRunning && timerState.financeSession && mode === 'lecture') {
-      alert('진행 중인 재무 복습을 먼저 일시정지하거나 완료해주세요.');
+      alert('진행 중인 ' + timerState.currentSubject + ' 복습을 먼저 일시정지하거나 완료해주세요.');
       return;
     }
 
@@ -694,6 +696,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   };
 
   const playSound = async (type = 'complete') => {
+    if (import.meta.env.VITE_FINANCE_LOCAL_PREVIEW === '1' &&
+      ['localhost','127.0.0.1'].includes(location.hostname)) return;
     if (type === 'complete') {
       const now = Date.now();
       if (now - lastBellPlayTsRef.current < 2500) {
@@ -884,9 +888,10 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
 
   const handleStartButtonClick = () => {
     if (timerState.isRunning || mealTimerState.isRunning || restTimerState.isRunning) return;
+    const targetSubject = timerState.financeSession ? timerState.currentSubject : selectedSubjectRef.current || selectedSubject;
     if (activeTimerMode === 'review' && (timerState.financeSession ||
-        (!timerState.isPaused && isFinance(selectedSubjectRef.current || selectedSubject)))) {
-      onChooseFinance();
+        (!timerState.isPaused && isPatternReviewSubject(targetSubject)))) {
+      onChooseFinance(targetSubject);
       return;
     }
     if (timerState.isPaused) {
@@ -937,9 +942,9 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     }
     if (finance && timerState.isPaused && !timerState.financeSession) return '일시정지된 공부 타이머를 먼저 종료해 주세요.';
     const targetSubject = chosenSubject || timerState.currentSubject || selectedSubjectRef.current || selectedSubject || (storage.getSubjects()[0] || '');
-    if (!finance && activeTimerMode === 'review' && isFinance(targetSubject)) {
+    if (!finance && activeTimerMode === 'review' && isPatternReviewSubject(targetSubject)) {
       setShowSubjectConfirmModal(false);
-      onChooseFinance();
+      onChooseFinance(targetSubject);
       return;
     }
     handleSelectSubject(targetSubject);
@@ -1523,7 +1528,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     if (owner === 'timer') return; // the scheduled focus completion owns the bell at the deadline
     const cancelled = stopFinanceSession(lectureId,reviewId,finishedAt);
     if (owner === 'recent') return;
-    await notifyFinanceCompletion(cancelled,()=>playSound('complete'));
+    const subject = storage.getLectures().find(lecture => lecture.id === lectureId)?.subject;
+    await notifyFinanceCompletion(cancelled,()=>playSound('complete'),subject);
   };
 
   useImperativeHandle(financeControls, () => ({
@@ -1609,7 +1615,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   const handleDeleteTimestamp = (index) => {
     const link = todayData.timestamps?.[index]?.financeSession;
     const linked = link?.cycle;
-    if (window.confirm(linked ? "이 기록을 삭제할까요? 재무 복습 타이머가 초기화되지 않았다면 이 시간만큼 실제 집중도 줄어들어요." : "이 기록을 삭제하시겠습니까?")) {
+    if (window.confirm(linked ? "이 기록을 삭제할까요? 복습 타이머가 초기화되지 않았다면 이 시간만큼 실제 집중도 줄어들어요." : "이 기록을 삭제하시겠습니까?")) {
       storage.deletePomodoroTimestamp(selectedDate, index);
       refreshData();
       window.dispatchEvent(new CustomEvent('xp-updated'));
@@ -1995,7 +2001,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   className="btn btn-primary"
                   style={{ padding: '0.65rem 2rem', fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
                 >
-                  <Play size={20} /> {timerState.isPaused ? '재개' : activeTimerMode === 'review' && isFinance(selectedSubject) && financeResume ? '재무 복습 이어하기' : '집중 시작'}
+                  <Play size={20} /> {timerState.isPaused ? '재개' : activeTimerMode === 'review' && selectedFinanceResume ? selectedSubject + ' 복습 이어하기' : '집중 시작'}
                 </button>
               ) : (
                 <button
@@ -2027,9 +2033,9 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               </button>
             </div>
 
-            {activeFinanceReturn && <button type="button" className="btn btn-primary hos-finance-return" onClick={onChooseFinance}>
+            {activeFinanceReturn && <button type="button" className="btn btn-primary hos-finance-return" onClick={() => onChooseFinance(activeFinanceReturn.subject)}>
               <BookOpen size={19} aria-hidden="true" />
-              <span>재무 복습 돌아가기<small>{activeFinanceReturn.title} · Day {activeFinanceReturn.day}</small></span>
+              <span>{activeFinanceReturn.subject} 복습 돌아가기<small>{activeFinanceReturn.title} · Day {activeFinanceReturn.day}</small></span>
             </button>}
 
             {/* Preset Selector (기본 30분 단일 선택 + 직접 입력) */}
@@ -2682,10 +2688,10 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       </section>
       {['lecture','review'].includes(activeTimerMode) && <div className="hos-compact-timer-control">
         <span>{timerState.isRunning ? formatTimeDisplay(timerState.timeLeft) : '공부 타이머'}</span>
-        {activeFinanceReturn && <button type="button" className="btn btn-primary hos-finance-return-compact" onClick={onChooseFinance} aria-label="진행 중인 재무 복습 열기">재무 복습</button>}
+        {activeFinanceReturn && <button type="button" className="btn btn-primary hos-finance-return-compact" onClick={() => onChooseFinance(activeFinanceReturn.subject)} aria-label={'진행 중인 ' + activeFinanceReturn.subject + ' 복습 열기'}>{activeFinanceReturn.subject} 복습</button>}
         <button type="button" className="btn btn-primary" onClick={timerState.isRunning ? handleOpenPauseModal : handleStartButtonClick}>
           {timerState.isRunning ? '일시정지' : timerState.isPaused ? '재개' :
-            activeTimerMode === 'review' && isFinance(selectedSubject) && financeResume ? '재무 복습 이어하기' : '집중 시작'}
+            activeTimerMode === 'review' && selectedFinanceResume ? selectedSubject + ' 복습 이어하기' : '집중 시작'}
         </button>
       </div>}
       {goalHost && createPortal(

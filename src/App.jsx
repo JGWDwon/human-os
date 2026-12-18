@@ -1,4 +1,4 @@
-import { FINANCE_EVENT, financeResumeTarget } from './utils/financeReview.mjs';
+import { FINANCE_EVENT, PATTERN_SUBJECTS, financeResumeTarget } from './utils/financeReview.mjs';
 import { Sun, Moon } from 'lucide-react';
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Settings, BarChart2, Zap, Trophy, Download, Upload, X, BookOpen, Target, RotateCw, Bookmark, Shield } from 'lucide-react';
@@ -23,6 +23,7 @@ import { Share } from '@capacitor/share';
 
 const RelayPanel = lazy(() => import('./components/RelayPanel.jsx'));
 const relayEnabled = import.meta.env.VITE_HUMANOS_RELAY_ENABLED === '1';
+const reviewResumeKeys = {'재무':'human_os_last_finance_review', '원가':'human_os_last_cost_review'};
 
 function App() {
   const [theme, setTheme] = useState(() => { try { return localStorage.getItem('humanos_ui_theme_v12') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } });
@@ -42,9 +43,11 @@ function App() {
   const [financeTarget,setFinanceTarget] = useState(demoTarget);
   const financeControls = useRef(null);
   const [reviewEntry,setReviewEntry] = useState(null);
-  const [lastFinanceReview, setLastFinanceReview] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('human_os_last_finance_review') || 'null'); } catch { return null; }
-  });
+  const [lastFinanceReview, setLastFinanceReview] = useState(() => Object.fromEntries(
+    PATTERN_SUBJECTS.map(subject => {
+      try { return [subject, JSON.parse(localStorage.getItem(reviewResumeKeys[subject]) || 'null')]; }
+      catch { return [subject, null]; }
+    })));
   const [, setFinanceRevision] = useState(0);
   useEffect(() => {
     const refresh = () => setFinanceRevision(value => value + 1);
@@ -55,19 +58,25 @@ function App() {
       window.removeEventListener('storage', refresh);
     };
   }, []);
-  const resumeFinance = activeView === 'main' ? financeResumeTarget(storage.getLectures(), lastFinanceReview) : null;
+  const patternLectures = activeView === 'main' ? storage.getLectures() : [];
+  const resumeFinance = Object.fromEntries(PATTERN_SUBJECTS.map(subject => [
+    subject, financeResumeTarget(patternLectures, lastFinanceReview[subject], Date.now(), subject)
+  ]));
   const rememberFinance = (lectureId, reviewId) => {
+    const subject = storage.getLectures().find(item => item.id === lectureId)?.subject;
+    if (!reviewResumeKeys[subject]) return;
     const target = {lectureId, reviewId};
-    setLastFinanceReview(target);
-    localStorage.setItem('human_os_last_finance_review', JSON.stringify(target));
+    setLastFinanceReview(previous => ({...previous,[subject]:target}));
+    localStorage.setItem(reviewResumeKeys[subject], JSON.stringify(target));
   };
-  const showWeeklyFinance = () => {
-    setReviewEntry({subject:'재무'});
+  const showWeeklyFinance = subject => {
+    setReviewEntry({subject});
     setActiveView('ebbinghaus');
   };
-  const chooseFinanceFromHome = () => {
-    if (!resumeFinance) return showWeeklyFinance();
-    openFinanceReview(resumeFinance.lectureId, resumeFinance.reviewId, {subject:'재무', weekStart:reviewWeekStart(resumeFinance.date)});
+  const chooseFinanceFromHome = subject => {
+    const target = resumeFinance[subject];
+    if (!target) return showWeeklyFinance(subject);
+    openFinanceReview(target.lectureId, target.reviewId, {subject, weekStart:reviewWeekStart(target.date)});
   };
   const reviewWeekStart = date => {
     const d = new Date(date + 'T00:00:00');
@@ -80,7 +89,7 @@ function App() {
     window.scrollTo(0,0);
   };
   const returnToWeeklyReview = () => {
-    setReviewEntry(previous => previous || {subject:'재무'});
+    setReviewEntry(previous => previous || {subject:financeLecture?.subject || '재무'});
     setActiveView('ebbinghaus');
   };
   const openFinanceReview = (lectureId,reviewId,entry) => {
@@ -308,7 +317,7 @@ function App() {
           <div className="hos6-header-top">
             <div>
               <p className="hos6-eyebrow">MY LEARNING SPACE</p>
-              <h1>{({main:'나의 공부방',ebbinghaus:'에빙하우스 복습','finance-review':'재무 복습',insights:'성장 리포트',settings:'환경 설정',recovery:'회복지원'})[activeView]}</h1>
+              <h1>{({main:'나의 공부방',ebbinghaus:'에빙하우스 복습','finance-review':(financeLecture?.subject || '재무') + ' 복습',insights:'성장 리포트',settings:'환경 설정',recovery:'회복지원'})[activeView]}</h1>
               <p className="hos6-date">{todayFormatted}</p>
             </div>
             {activeView === 'main' && <div className="hos-goal-host" ref={setGoalHost} />}
@@ -330,7 +339,7 @@ function App() {
           financeLecture ? <FinanceReview key={financeTarget.lectureId + ':' + financeTarget.reviewId}
             lecture={financeLecture} initialReviewId={financeTarget.reviewId} onClose={returnToWeeklyReview}
             onHome={() => setActiveView('main')} onSelectRound={rememberFinance}
-            onOpenRound={(lectureId,reviewId,date) => openFinanceReview(lectureId,reviewId,{subject:'재무',weekStart:reviewWeekStart(date)})}
+            onOpenRound={(lectureId,reviewId,date) => openFinanceReview(lectureId,reviewId,{subject:storage.getLectures().find(item => item.id === lectureId)?.subject,weekStart:reviewWeekStart(date)})}
             onStart={(lecture,review) => financeControls.current?.start(lecture,review)}
             onReset={(...args) => financeControls.current?.reset(...args)}
             onComplete={(lectureId,reviewId,now) => financeControls.current?.complete(lectureId,reviewId,now)}

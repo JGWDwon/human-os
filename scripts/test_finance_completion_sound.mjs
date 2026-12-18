@@ -23,6 +23,9 @@ test('native finance finish waits for focus alarm cancellation and uses the exis
   assert.equal(calls[1][1].sound,'bell2');
   assert.equal(calls[2][1].notifications[0].id,1015);
   assert.equal(calls[3][1].notifications[0].sound,'bell2');
+  calls.length=0;
+  await notifyFinanceCompletion(undefined,bell,'원가');
+  assert.equal(calls[2][1].notifications[0].title,'원가 복습 완료');
 });
 
 test('denied native permission and a web browser play the same local bell once',async()=>{

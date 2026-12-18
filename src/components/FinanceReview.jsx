@@ -7,7 +7,8 @@ import {
   remaining, setTimerAction, updateFinance,
 } from '../utils/financeReview.mjs';
 import { storage } from '../utils/storage';
-import { catalog } from '../utils/financeCatalog.mjs';
+import { catalog as financeCatalog } from '../utils/financeCatalog.mjs';
+import { costCatalog } from '../utils/costCatalog.mjs';
 import FinanceGuide from './FinanceGuide';
 
 const lessons = {
@@ -27,6 +28,8 @@ const btn = 'btn btn-secondary';
 const savedProgress = {'미진입':'아직 시작 안 함', '진행 중':'풀던 부분이 있음', '완료':'끝까지 풀었음'};
 
 export default function FinanceReview({lecture, initialReviewId, onClose, onHome, onSelectRound, onOpenRound, onStart, onStop, onReset, onComplete}) {
+  const subject = lecture.subject;
+  const catalog = subject === '원가' ? costCatalog : financeCatalog;
   const [reviewId,setReviewId] = useState(initialReviewId);
   const [now,setNow] = useState(Date.now);
   const [,setRevision] = useState(0);
@@ -153,18 +156,18 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
   };
   return (
     <div className="finance-workspace">
-    <section className="glass-panel finance-review" aria-label="재무 전용 복습">
+    <section className="glass-panel finance-review" aria-label={subject + ' 전용 복습'}>
       <nav className="finance-return" aria-label="복습 화면 나가기">
         <button className="finance-back" type="button" onClick={onHome}>나의 공부방</button>
         <button className="finance-back" type="button" onClick={onClose}><ArrowLeft size={17} aria-hidden="true" />에빙하우스 복습 돌아가기</button>
       </nav>
       <header className="finance-heading">
-        <div><p>재무 · 1471430</p><h2>{lecture.title}</h2></div>
+        <div><p>{subject} · 1471430</p><h2>{lecture.title}</h2></div>
         <button className={btn + ' finance-guide-button'} type="button" aria-expanded={Boolean(guide)}
           onClick={() => setGuide(guide ? null : {section:'days', version:0})}><BookOpen size={17} aria-hidden="true" />학습 가이드</button>
       </header>
-      {guide && <FinanceGuide key={guide.version} initialSection={guide.section} headingRef={guideHeading} />}
-      <nav className="finance-days" aria-label="재무 복습일">
+      {guide && <FinanceGuide key={guide.version} subject={subject} initialSection={guide.section} headingRef={guideHeading} />}
+      <nav className="finance-days" aria-label={subject + ' 복습일'}>
         {lecture.reviews.filter(item => FINANCE_DAYS.includes(item.dayOffset)).map(item =>
           <button key={item.id} type="button" className={btn} aria-current={item.id === reviewId ? 'step' : undefined}
             onClick={() => {setResetId(null);setReviewId(item.id);onSelectRound(lecture.id,item.id);setNotice('');}}>Day {item.dayOffset}
@@ -173,8 +176,8 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
       </nav>
       <p className="finance-note"><strong>Day {round.day} · {review.targetDate}</strong> {lessons[round.day]}</p>
       <div className="finance-overview">
-        <section className="finance-tile" aria-label="재무 복습 타이머">
-          <div className="finance-clock"><div><h3>재무 복습 타이머</h3><output aria-label="재무 남은 시간" data-started-at={linked ? round.timer.since : undefined}>{fmt(remainingMs)}</output></div>
+        <section className="finance-tile" aria-label={subject + ' 복습 타이머'}>
+          <div className="finance-clock"><div><h3>{subject} 복습 타이머</h3><output aria-label={subject + ' 남은 시간'} data-started-at={linked ? round.timer.since : undefined}>{fmt(remainingMs)}</output></div>
             <div><div>{done ? '복습 기록 완료' : round.timer.since !== null && remainingMs > 0 ? '집중 시간 차감 중' : labels[round.timer.status]}</div>
               <small>뽀모도로 {linked ? '집중 중' : '집중 중 아님'} · 실제 집중 {fmt(round.timer.spent + round.timer.left - remainingMs,true)}</small>
               {linked && <output className="finance-focus-time" aria-label="뽀모도로 남은 시간" data-started-at={focus.financeSession.startedAt}>{fmt(focusLeft)}</output>}</div></div>

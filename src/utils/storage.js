@@ -1,4 +1,4 @@
-import { undoFinanceFocus, FINANCE_KEY, financeBackup, isFinance, readFinance, validFinanceBackup } from './financeReview.mjs';
+import { undoFinanceFocus, FINANCE_KEY, financeBackup, isPatternReviewSubject, isPatternReviewLecture, readFinance, validFinanceBackup } from './financeReview.mjs';
 import { inferBedDateType } from './time-model.mjs';
 import { DAILY_LOG_EVENT, RECOVERY_RECORD_EVENT } from './recovery.mjs';
 import { RECOVERY_KEY, RECOVERY_SETTINGS_EVENT } from './recoveryStorage.mjs';
@@ -2139,8 +2139,9 @@ export const storage = {
     const finance = new Map(readFinance().map(record => [record.id, record.rounds]));
     const scoreFields = ['score14','verdict14','score14CalculatedAt','score14Breakdown'];
     return parsed.filter(lec => lec && typeof lec === "object").map(lec => {
-      const financeRounds = isFinance(lec.subject) ? finance.get(lec.id) : null;
-      const enabled = lec.scoringEnabled === true && this.isSubjectScoringEnabled(lec.subject);
+      const patternReview = isPatternReviewLecture(lec);
+      const financeRounds = patternReview ? finance.get(lec.id) : null;
+      const enabled = !patternReview && lec.scoringEnabled === true && this.isSubjectScoringEnabled(lec.subject);
       return {
         ...(enabled ? lec : archive(lec, scoreFields)),
         scoringEnabled: enabled,
@@ -2204,8 +2205,8 @@ export const storage = {
   },
 
   // Get target review date: 1일차 is same day (당일 시작), 4/7/14/30 are spaced by non-vacation days
-  getTargetDateForReview(baseDateStr, offset, subject) {
-    if (isFinance(subject)) {
+  getTargetDateForReview(baseDateStr, offset, subject, patternReview = isPatternReviewSubject(subject)) {
+    if (patternReview) {
       const date = new Date(baseDateStr + 'T12:00:00');
       date.setDate(date.getDate() + offset - 1);
       return this.getAdjustedTargetDate(this._dateToStr(date));
@@ -2228,7 +2229,8 @@ export const storage = {
     // Ebbinghaus intervals: 1(당일), 4, 7, 14, 30 days (vacation days are invisible/skipped)
     const intervals = [1, 4, 7, 14, 30];
     
-    const financeId = isFinance(subject) ? crypto.randomUUID() : null;
+    const patternReview = isPatternReviewSubject(subject);
+    const financeId = patternReview ? crypto.randomUUID() : null;
     const reviews = intervals.map(offset => {
       // 1일차는 공부한 당일(0일 뒤), 이후 4, 7, 14, 30은 해당 일수 뒤
       const targetDateStr = this.getTargetDateForReview(dateStr, offset, subject);
@@ -2249,7 +2251,8 @@ export const storage = {
       id: financeId ? `lec_${financeId}` : `lec_${Date.now()}`,
       dateAdded: dateStr,
       registeredAt: new Date().toISOString(),
-      scoringEnabled: !isFinance(subject) && this.isSubjectScoringEnabled(subject),
+      scoringEnabled: !patternReview && this.isSubjectScoringEnabled(subject),
+      ...(subject === '원가' ? {reviewMode:'pattern'} : {}),
       subject: subject || '기타',
       title: title,
       reviews: reviews
@@ -2278,15 +2281,21 @@ export const storage = {
       if (lec.id === lectureId) {
         const nextSubject = subject === undefined ? lec.subject : (subject || '').trim() || '기타';
         const finance = readFinance().find(record => record.id === lec.id);
+        const hasPatternRecords = Boolean(finance?.patterns.length || Object.keys(finance?.rounds || {}).length);
+        if (lec.subject !== nextSubject && (lec.subject === '원가' || nextSubject === '원가') && hasPatternRecords) return lec;
         const hasProgress = lec.reviews.some(r => r.isCompleted || r.isSkipped) ||
-          Boolean(finance?.patterns.length || Object.keys(finance?.rounds || {}).length);
-        const changedMode = isFinance(lec.subject) !== isFinance(nextSubject);
+          hasPatternRecords;
+        const previousMode = isPatternReviewLecture(lec);
+        const nextMode = nextSubject === lec.subject ? previousMode : isPatternReviewSubject(nextSubject);
+        const changedMode = previousMode !== nextMode;
         updatedLecture = {
           ...lec,
           subject: nextSubject,
+          ...(nextSubject === '원가' && nextSubject !== lec.subject
+            ? {reviewMode:nextMode && (!hasProgress || previousMode) ? 'pattern' : 'standard'} : {}),
           ...(changedMode && !hasProgress ? {
-            scoringEnabled: !isFinance(nextSubject) && this.isSubjectScoringEnabled(nextSubject),
-            reviews: lec.reviews.map(r => ({...r, targetDate:this.getTargetDateForReview(lec.dateAdded,r.dayOffset,nextSubject)})),
+            scoringEnabled: !nextMode && this.isSubjectScoringEnabled(nextSubject),
+            reviews: lec.reviews.map(r => ({...r, targetDate:this.getTargetDateForReview(lec.dateAdded,r.dayOffset,nextSubject,nextMode)})),
           } : {}),
           ...(title !== undefined && title.trim() ? { title: title.trim() } : {})
         };
@@ -2793,7 +2802,7 @@ export const storage = {
       const firstUncompleted = uncompleted[0];
 
       // Calculate ideal vacation-aware date for first uncompleted review
-      let idealFirstDate = this.getTargetDateForReview(lec.dateAdded, firstUncompleted.dayOffset, lec.subject);
+      let idealFirstDate = this.getTargetDateForReview(lec.dateAdded, firstUncompleted.dayOffset, lec.subject, isPatternReviewLecture(lec));
       let anchorDate = idealFirstDate < todayStr ? this.getAdjustedTargetDate(todayStr) : idealFirstDate;
 
       const effFirst = firstUncompleted.dayOffset === 1 ? 0 : firstUncompleted.dayOffset;
@@ -2928,7 +2937,7 @@ export const storage = {
         if (!intervals.includes(offset)) return;
 
         // Calculate exact target date: 1일차 is 당일, 4/7/14/30 are non-vacation days from start date
-        const pureTargetDate = this.getTargetDateForReview(lec.dateAdded, offset, lec.subject);
+        const pureTargetDate = this.getTargetDateForReview(lec.dateAdded, offset, lec.subject, isPatternReviewLecture(lec));
 
         if (rev.targetDate !== pureTargetDate) {
           rev.targetDate = pureTargetDate;

@@ -15,14 +15,14 @@ export async function ensurePopupChannel() {
   return channelId;
 }
 
-export async function notifyFinanceCompletion(cancelled, playBell) {
+export async function notifyFinanceCompletion(cancelled, playBell, subject = '재무') {
   if (Capacitor.isNativePlatform()) {
     try {
       await cancelled;
       if ((await LocalNotifications.checkPermissions()).display === 'granted') {
         const channelId = await ensurePopupChannel();
         await LocalNotifications.cancel({notifications:[{id:1015}]}).catch(() => {});
-        await LocalNotifications.schedule({notifications:[{id:1015,title:'재무 복습 완료',body:'복습 기록을 저장했어요.',channelId,sound:'bell2'}]});
+        await LocalNotifications.schedule({notifications:[{id:1015,title:subject + ' 복습 완료',body:'복습 기록을 저장했어요.',channelId,sound:'bell2'}]});
         return;
       }
     } catch (error) { console.warn('Finance completion notification failed:',error); }

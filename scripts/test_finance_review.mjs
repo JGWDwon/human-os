@@ -23,7 +23,7 @@ function fixture() {
   return {lecture,a,b};
 }
 
-test('only finance uses guidance calendar offsets and no subject scoring',()=>{
+test('finance uses guidance calendar offsets and no subject scoring',()=>{
   mem.clear();
   storage.enableScoring();
   storage.addSubject('재무'); storage.addSubject('테스트');

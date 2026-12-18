@@ -85,13 +85,13 @@ const sections = [
   {key:'chart', label:'도형 순서도', Content:FinanceFlowcharts},
 ];
 
-export default function FinanceGuide({initialSection = 'days', headingRef}) {
+export default function FinanceGuide({initialSection = 'days', headingRef, subject = '재무'}) {
   const id = useId();
   const [active,setActive] = useState(initialSection);
   const [initialChart,setInitialChart] = useState(0);
   const {label,Content} = sections.find(section => section.key === active);
   return <section className="finance-tile finance-guide" aria-label="학습 가이드">
-    <h3 ref={headingRef} tabIndex={-1}>재무 복습 가이드</h3>
+    <h3 ref={headingRef} tabIndex={-1}>{subject} 복습 가이드</h3>
     <p className="finance-guide-note"><strong>패턴</strong>은 문제를 푸는 순서예요. <strong>패턴기출</strong>은 패턴 회계학 교재에서 그 패턴에 딸린 기출이에요. 교재에 맞춰 2문제 또는 3문제를 등록해요.</p>
     <nav className="finance-days" aria-label="학습 가이드 메뉴">
       {sections.map(({key,label: name}) => <button className="btn btn-secondary" key={key} type="button"

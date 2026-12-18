@@ -6,10 +6,15 @@ export const FOCUS_KEY = 'human_os_timer_state_v1';
 export const FINANCE_EVENT = 'finance-reviews-updated';
 const minutes = {1: 90, 4: 90, 7: 60, 14: 45, 30: 30};
 export const isFinance = subject => subject === '재무';
+export const PATTERN_SUBJECTS = ['재무', '원가'];
+export const isPatternReviewSubject = subject => PATTERN_SUBJECTS.includes(subject);
+// Cost schedules created before the dedicated review feature retain their original workflow.
+export const isPatternReviewLecture = lecture => Boolean(lecture &&
+  (isFinance(lecture.subject) || (lecture.subject === '원가' && lecture.reviewMode === 'pattern')));
 export const baseMs = day => minutes[day] * 60000;
 export const newTimer = day => ({status:'idle', left:baseMs(day), spent:0, since:null, until:null});
 const newProgress = () => ({objective:'미진입', advanced:'미진입'});
-export const newFinance = lecture => ({id:lecture.id, title:lecture.title, patterns:[], rounds:{}, progress:newProgress()});
+export const newFinance = lecture => ({id:lecture.id, title:lecture.title, subject:lecture.subject, patterns:[], rounds:{}, progress:newProgress()});
 export const newPattern = (chapter, number, name, questionCount = 2) => ({
   id:crypto.randomUUID(), chapter, number, name, archived:false,
   questionCount:questionCount === 3 ? 3 : 2,
@@ -133,18 +138,19 @@ export function writeFocusState(state, now = Date.now()) {
   window.dispatchEvent(new Event(FINANCE_EVENT));
 }
 
-export function financeResumeTarget(lectures, previous, now = Date.now()) {
+export function financeResumeTarget(lectures, previous, now = Date.now(), subject = null) {
   const focus = readFocus();
   const active = focusEnd(focus,now) ? focus.financeSession : null;
   const finance = readFinance();
   const lookup = (target, allowUnstarted = false) => {
     if (!target) return null;
-    const lecture = lectures.find(item => item.id === target.lectureId && isFinance(item.subject));
+    const lecture = lectures.find(item => item.id === target.lectureId && isPatternReviewLecture(item) &&
+      (!subject || item.subject === subject));
     const review = lecture?.reviews.find(item => item.id === target.reviewId);
     const round = finance.find(item => item.id === lecture?.id)?.rounds[review?.id];
     if (!review || review.isCompleted || review.isSkipped || round?.completedAt) return null;
     if (!allowUnstarted && (!round || !round.timer.spent || !remaining(round.timer,now))) return null;
-    return {lectureId:lecture.id, reviewId:review.id, title:lecture.title,
+    return {lectureId:lecture.id, reviewId:review.id, title:lecture.title, subject:lecture.subject,
       day:review.dayOffset, date:review.targetDate, left:round ? remaining(round.timer,now) : baseMs(review.dayOffset),
       active:active?.lectureId === lecture.id && active.reviewId === review.id};
   };

@@ -1,4 +1,4 @@
-import { isFinance } from '../utils/financeReview.mjs';
+import { isPatternReviewLecture } from '../utils/financeReview.mjs';
 import { useState, useEffect, useMemo } from 'react';
 import { BookOpen, Plus, Check, ChevronLeft, ChevronRight, Trash2, Calendar, BrainCircuit, RotateCcw, ArrowRight, Wand2, Settings, CheckCircle2, ChevronDown, ChevronUp, ArrowLeft, X, Sparkles, Flame, Layers, Edit2 } from 'lucide-react';
 import { storage, getSubjectColor, EBBINGHAUS_14_SCORES } from '../utils/storage';
@@ -159,7 +159,7 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
   const [editTrackTitle, setEditTrackTitle] = useState('');
 
   const refreshData = () => {
-    setLectures(storage.getLectures().map(item => isFinance(item.subject)
+    setLectures(storage.getLectures().map(item => isPatternReviewLecture(item)
       ? {...item, scoringEnabled:false, score14:undefined, verdict14:undefined} : item));
   };
 
@@ -190,7 +190,7 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
     e.preventDefault();
     if (!newSubject.trim() || !newTitle.trim()) return;
     
-    storage.addLecture(newSubject, newTitle, selectedDateForAdd);
+    storage.addLecture(newSubject.trim(), newTitle.trim(), selectedDateForAdd);
     
     setNewSubject('');
     setNewTitle('');
@@ -207,7 +207,7 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
   };
 
   const handleToggleReview = (lectureId, reviewId, isCompleted, achievement = 'mid', markedOnly = false) => {
-    if (isFinance(lectures.find(item => item.id === lectureId)?.subject)) { openFinance(lectureId, reviewId); return; }
+    if (isPatternReviewLecture(lectures.find(item => item.id === lectureId))) { openFinance(lectureId, reviewId); return; }
     if (isCompleted) {
       storage.undoReview(lectureId, reviewId);
       window.dispatchEvent(new CustomEvent('xp-updated'));
@@ -293,10 +293,14 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
       alert('강의 제목을 입력해주세요 (예: 63-65).');
       return;
     }
-    storage.updateLecture(lectureId, {
+    const updatedLecture = storage.updateLecture(lectureId, {
       subject: editTrackSubject || '기타',
       title: trimmed
     });
+    if (!updatedLecture) {
+      alert('이미 패턴 복습 기록이 있는 강의의 과목은 변경할 수 없어요.');
+      return;
+    }
     setEditingTrackId(null);
     refreshData();
   };
@@ -468,6 +472,7 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
             lectureId: lec.id,
             subject: lec.subject,
             title: lec.title,
+            patternReview: isPatternReviewLecture(lec),
             scoringEnabled: lec.scoringEnabled === true,
             score14: lec.score14,
             verdict14: lec.verdict14,
@@ -509,6 +514,7 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
             lectureId: lec.id,
             subject: lec.subject,
             title: lec.title,
+            patternReview: isPatternReviewLecture(lec),
             scoringEnabled: lec.scoringEnabled === true,
             score14: lec.score14,
             verdict14: lec.verdict14,
@@ -712,8 +718,8 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
                       >
                         <div 
                           style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem', minWidth: 0, width: '100%', cursor: 'pointer' }}
-                          onClick={() => isFinance(rev.subject) ? openFinance(rev.lectureId, rev.id) : rev.scoringEnabled ? setAchievementModalTarget(rev) : (rev.isSkipped ? handleUnskipReview(null, rev.lectureId, rev.id) : handleToggleReview(rev.lectureId, rev.id, rev.isCompleted))}
-                          title={isFinance(rev.subject) ? "재무 복습 열기" : rev.scoringEnabled ? "복습 성취도 평가 및 완료" : "복습 완료 또는 완료 취소"}
+                          onClick={() => rev.patternReview ? openFinance(rev.lectureId, rev.id) : rev.scoringEnabled ? setAchievementModalTarget(rev) : (rev.isSkipped ? handleUnskipReview(null, rev.lectureId, rev.id) : handleToggleReview(rev.lectureId, rev.id, rev.isCompleted))}
+                          title={rev.patternReview ? rev.subject + " 복습 열기" : rev.scoringEnabled ? "복습 성취도 평가 및 완료" : "복습 완료 또는 완료 취소"}
                         >
                           <div 
                             style={{
@@ -1070,7 +1076,7 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
                                   하
                                 </button>
                               </div>
-                              ) : <button type="button" className="btn btn-secondary" onClick={() => handleToggleReview(rev.lectureId, rev.id, false)}>{isFinance(rev.subject) ? '재무 복습 열기' : '완료'}</button>}
+                              ) : <button type="button" className="btn btn-secondary" onClick={() => handleToggleReview(rev.lectureId, rev.id, false)}>{rev.patternReview ? rev.subject + ' 복습 열기' : '완료'}</button>}
 
                               {/* 2원칙(4·7·14·30일차) 전용 X(스킵) 버튼 - 1일차(dayOffset === 1)에는 미표시 */}
                               {!isPrinciple1 && (
@@ -1476,14 +1482,14 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
                           transition: 'all 0.2s ease',
                           opacity: (day.dateStr < todayStr && !rev.isCompleted && !rev.isSkipped) || rev.isSkipped ? 0.72 : 1
                         }}
-                        onClick={() => isFinance(rev.subject) ? openFinance(rev.lectureId, rev.id) : rev.scoringEnabled ? setAchievementModalTarget(rev) : (rev.isSkipped ? handleUnskipReview(null, rev.lectureId, rev.id) : handleToggleReview(rev.lectureId, rev.id, rev.isCompleted))}
+                        onClick={() => rev.patternReview ? openFinance(rev.lectureId, rev.id) : rev.scoringEnabled ? setAchievementModalTarget(rev) : (rev.isSkipped ? handleUnskipReview(null, rev.lectureId, rev.id) : handleToggleReview(rev.lectureId, rev.id, rev.isCompleted))}
                         role="button" tabIndex={0}
                         onKeyDown={event => {
                           if (event.target !== event.currentTarget || !['Enter',' '].includes(event.key)) return;
                           event.preventDefault();
                           event.currentTarget.click();
                         }}
-                        title={isFinance(rev.subject) ? "재무 복습 열기" : rev.scoringEnabled ? "복습 성취도 평가 및 완료" : "복습 완료 또는 완료 취소"}
+                        title={rev.patternReview ? rev.subject + " 복습 열기" : rev.scoringEnabled ? "복습 성취도 평가 및 완료" : "복습 완료 또는 완료 취소"}
                       >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.15rem' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '3px', flexWrap: 'wrap' }}>
