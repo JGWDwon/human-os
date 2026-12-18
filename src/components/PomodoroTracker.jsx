@@ -4,13 +4,14 @@ import { minute, sessionInterval } from '../utils/time-model.mjs';
 import { FocusClock, StudyMetric } from './WorkspaceUI';
 import { useState, useEffect, useRef, useMemo, useImperativeHandle } from 'react';
 import { Plus, CalendarDays, Trash2, Clock, Play, Pause, RotateCcw, Bell, Check, BookOpen, Target, X, UtensilsCrossed, Headphones, Moon, Sun, Edit2, Bookmark, CheckSquare, Square, ExternalLink, Sparkles, Zap } from 'lucide-react';
-import { isFinance, isLinkedFocus, readFocus, startFinanceFocus, writeFocusState } from '../utils/financeReview.mjs';
+import { financeCompletionSoundOwner, isFinance, isLinkedFocus, readFocus, startFinanceFocus, writeFocusState } from '../utils/financeReview.mjs';
 import MealPresetPicker from './MealPresetPicker';
 import { storage, getSubjectColor, calculateSleepDuration } from '../utils/storage';
 import mushroomImg from '../assets/mushroom.png';
 import bell2Sound from '../assets/bell2.mp3';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { ensurePopupChannel, notifyFinanceCompletion } from '../utils/pomodoroNotifications';
 import SubjectModal from './SubjectModal';
 import confetti from 'canvas-confetti';
 
@@ -39,27 +40,6 @@ const cancelNativeAlarm = async () => {
     try {
       await LocalNotifications.cancel({ notifications: [{ id: 1001 }, { id: 1002 }] });
     } catch (e) {}
-  }
-};
-
-const ensurePopupChannel = async () => {
-  if (!Capacitor.isNativePlatform()) return 'pomodoro-alarm-v4';
-  const channelId = 'pomodoro-alarm-v4';
-  try {
-    await LocalNotifications.createChannel({
-      id: channelId,
-      name: 'Pomodoro Alarm (무음 뚫는 강제 알람)',
-      description: '알람 완료 시 무음/방해금지 모드에서도 강제로 슬라이드 팝업과 소리가 울리는 채널',
-      importance: 5,
-      visibility: 1,
-      vibration: true,
-      lights: true,
-      sound: 'bell2'
-    }).catch(() => {});
-    return channelId;
-  } catch (e) {
-    console.warn('Failed to create popup channel:', e);
-    return 'pomodoro-alarm-v4';
   }
 };
 
@@ -416,6 +396,9 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     };
   });
 
+  const activeFinanceReturn = financeResume?.active && timerState.isRunning && timerState.timeLeft > 0 &&
+    isLinkedFocus(timerState,financeResume.lectureId,financeResume.reviewId) ? financeResume : null;
+
   const handleSwitchMode = (mode) => {
     if (restTimerState.isRunning && mode !== 'rest') { alert('휴식을 먼저 종료해주세요.'); return; }
     if (mealTimerState.isRunning && mode !== 'meal') { alert('식사를 먼저 종료해주세요.'); return; }
@@ -501,6 +484,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   useEffect(() => {
     if (timerState.pendingAutoLog) {
       const targetEndTimeMs = timerState.autoLogEndTime || Date.now();
+      if (timerState.financeSession) lastNaturalFinanceRef.current = {...timerState.financeSession, at:targetEndTimeMs};
       const endObj = new Date(targetEndTimeMs);
       const actualToday = new Date(endObj.getTime() - (endObj.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
       const endTimeStr = endObj.toTimeString().split(' ')[0].substring(0, 5);
@@ -555,6 +539,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   const isCompletingRef = useRef(false);
   const lastBellPlayTsRef = useRef(0);
   const lastCompletedTimerTsRef = useRef(0);
+  const lastNaturalFinanceRef = useRef(null);
 
   // bgAudioRef는 브라우저 슬립 방지용 '무음 루프' 전용입니다. 절대 종소리로 오염되지 않도록 원천 보장
   const ensureSilentBgAudio = () => {
@@ -730,15 +715,13 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       try {
         const audio = new Audio(`${bell2Sound}?v=20261112_restored`);
         audio.volume = 1.0;
-        const playPromise = audio.play();
-        if (playPromise !== undefined) {
-          playPromise.catch(e => console.warn('HTML5 Audio play warning:', e));
-        }
+        await audio.play();
+        return;
       } catch (e) {
         console.warn('HTML5 Audio fallback error:', e);
       }
 
-      // 2. Try WebAudio decoded buffer (정밀 버퍼 동시 지원)
+      // 2. Fall back to the decoded bell only if HTML5 playback failed.
       try {
         if (!globalAudioCtx && typeof window !== 'undefined') {
           globalAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -801,6 +784,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     if (isCompletingRef.current || (now - lastCompletedTimerTsRef.current < 4000)) return;
     isCompletingRef.current = true;
     lastCompletedTimerTsRef.current = now;
+    if (timerState.financeSession) lastNaturalFinanceRef.current = {...timerState.financeSession, at:timerState.endTime};
 
     if (intervalRef.current) clearInterval(intervalRef.current);
 
@@ -1519,23 +1503,33 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       timeLeft:reviewDuration*60, currentSubject:focus.currentSubject, currentActivityType:'review'};
     writeFocusState(nextState, stoppedAt);
     setTimerState(nextState);
-    cancelNativeAlarm();
+    const cancelled = cancelNativeAlarm();
     sessionStartTsRef.current = null;
-    if (!focus.isRunning || discard) return;
+    if (!focus.isRunning || discard) return cancelled;
     const started = focus.financeSession.startedAt;
     const minutes = Math.floor((stoppedAt-started)/60000);
-    if (minutes <= 0) return;
+    if (minutes <= 0) return cancelled;
     const clock = stamp => new Date(stamp).toTimeString().slice(0,5);
     const day = storage._dateToStr(new Date(stoppedAt));
     storage.logStudySession(day,'focus',clock(started),clock(stoppedAt),minutes,focus.currentSubject,'review',reason,false,{financeSessionId:focus.financeSession.sessionId});
     storage.addCustomPomodoroWithMinutes(day,clock(stoppedAt),minutes,clock(started),focus.currentSubject,'review',reason,financeLog(focus,stoppedAt));
     refreshData();
     if (onUpdate) onUpdate();
+    return cancelled;
+  };
+
+  const completeFinanceReview = async (lectureId,reviewId,finishedAt) => {
+    const owner = financeCompletionSoundOwner(readFocus(),lectureId,reviewId,finishedAt,lastNaturalFinanceRef.current);
+    if (owner === 'timer') return; // the scheduled focus completion owns the bell at the deadline
+    const cancelled = stopFinanceSession(lectureId,reviewId,finishedAt);
+    if (owner === 'recent') return;
+    await notifyFinanceCompletion(cancelled,()=>playSound('complete'));
   };
 
   useImperativeHandle(financeControls, () => ({
     start: (lecture,review) => executeStartTimer(lecture.subject,{lecture,review}),
     stop: stopFinanceSession,
+    complete: completeFinanceReview,
     reset: (lectureId,reviewId,now,cycle) => {
       stopFinanceSession(lectureId,reviewId,now,true);
       storage.deleteFinanceCycle(lectureId,reviewId,cycle);
@@ -2032,6 +2026,11 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                 <RotateCcw size={18} />
               </button>
             </div>
+
+            {activeFinanceReturn && <button type="button" className="btn btn-primary hos-finance-return" onClick={onChooseFinance}>
+              <BookOpen size={19} aria-hidden="true" />
+              <span>재무 복습 돌아가기<small>{activeFinanceReturn.title} · Day {activeFinanceReturn.day}</small></span>
+            </button>}
 
             {/* Preset Selector (기본 30분 단일 선택 + 직접 입력) */}
             <details className="hos-disclosure hos-duration-options"><summary>직접 설정 · 15분 집중</summary>
@@ -2683,6 +2682,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       </section>
       {['lecture','review'].includes(activeTimerMode) && <div className="hos-compact-timer-control">
         <span>{timerState.isRunning ? formatTimeDisplay(timerState.timeLeft) : '공부 타이머'}</span>
+        {activeFinanceReturn && <button type="button" className="btn btn-primary hos-finance-return-compact" onClick={onChooseFinance} aria-label="진행 중인 재무 복습 열기">재무 복습</button>}
         <button type="button" className="btn btn-primary" onClick={timerState.isRunning ? handleOpenPauseModal : handleStartButtonClick}>
           {timerState.isRunning ? '일시정지' : timerState.isPaused ? '재개' :
             activeTimerMode === 'review' && isFinance(selectedSubject) && financeResume ? '재무 복습 이어하기' : '집중 시작'}

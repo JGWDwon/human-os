@@ -333,6 +333,7 @@ function App() {
             onOpenRound={(lectureId,reviewId,date) => openFinanceReview(lectureId,reviewId,{subject:'재무',weekStart:reviewWeekStart(date)})}
             onStart={(lecture,review) => financeControls.current?.start(lecture,review)}
             onReset={(...args) => financeControls.current?.reset(...args)}
+            onComplete={(lectureId,reviewId,now) => financeControls.current?.complete(lectureId,reviewId,now)}
             onStop={(lectureId,reviewId,now) => financeControls.current?.stop(lectureId,reviewId,now)} />
           : <EbbinghausPlanner key={reviewEntry ? 'weekly' : 'planner'} onClose={() => setActiveView('main')} onOpenFinance={openFinanceReview} weeklyEntry={reviewEntry} />
         ) : activeView === 'recovery' ? (
@@ -506,11 +507,6 @@ function App() {
               
               {/* Right Column: Calendar Forest (4h/6h/8h Study Goal Pixel Map) */}
               <div className="hos-context-column">
-              {resumeFinance && <section className="glass-panel hos-home-review hos-resume-review">
-                <div><h2>{resumeFinance.title} · Day {resumeFinance.day}</h2>
-                  <p>{resumeFinance.active ? '집중 중' : resumeFinance.left ? `남은 시간 ${Math.ceil(resumeFinance.left / 60000)}분` : '풀이 결과 저장 대기'}</p></div>
-                <button type="button" className="btn btn-secondary" onClick={chooseFinanceFromHome}>이어서 보기</button>
-              </section>}
               <section className="glass-panel hos-home-review"><div><h2>오늘의 복습</h2><p>오늘 예정된 복습 {storage.getReviewsForDate().filter(r=>!r.isCompleted&&!r.isSkipped).length}개 남음</p></div><button className="btn btn-secondary" onClick={()=>setActiveView('ebbinghaus')}>복습 열기</button></section>
 
                 <ForestPixelMap refreshTrigger={refreshTrigger} selectedDate={selectedDate} onDateSelect={handleDateSelect} dailyHost={dailyHost} />

@@ -84,6 +84,13 @@ export const focusEnd = (focus, now) =>
 export const isLinkedFocus = (focus, lectureId, reviewId) =>
   focus?.financeSession?.lectureId === lectureId && focus.financeSession.reviewId === reviewId;
 
+export function financeCompletionSoundOwner(focus, lectureId, reviewId, finishedAt, recent) {
+  if (isLinkedFocus(focus,lectureId,reviewId) && focus.isRunning && focus.endTime <= finishedAt + 1000) return 'timer';
+  if (recent?.lectureId === lectureId && recent.reviewId === reviewId &&
+      finishedAt >= recent.at && finishedAt - recent.at < 2500) return 'recent';
+  return 'review';
+}
+
 export function advanceTimer(timer, focus, now) {
   if (timer.status !== 'armed') return timer;
   const {left, spent, since, until} = timer;
@@ -139,7 +146,7 @@ export function financeResumeTarget(lectures, previous, now = Date.now()) {
     if (!allowUnstarted && (!round || !round.timer.spent || !remaining(round.timer,now))) return null;
     return {lectureId:lecture.id, reviewId:review.id, title:lecture.title,
       day:review.dayOffset, date:review.targetDate, left:round ? remaining(round.timer,now) : baseMs(review.dayOffset),
-      active:active?.reviewId === review.id};
+      active:active?.lectureId === lecture.id && active.reviewId === review.id};
   };
   return lookup(active,true) || lookup(previous,true) || finance.toReversed().flatMap(record =>
     Object.keys(record.rounds).reverse().map(reviewId => lookup({lectureId:record.id,reviewId})))

@@ -26,7 +26,7 @@ const emptyPattern = {chapter:'', number:'', name:'', questionCount:2};
 const btn = 'btn btn-secondary';
 const savedProgress = {'미진입':'아직 시작 안 함', '진행 중':'풀던 부분이 있음', '완료':'끝까지 풀었음'};
 
-export default function FinanceReview({lecture, initialReviewId, onClose, onHome, onSelectRound, onOpenRound, onStart, onStop, onReset}) {
+export default function FinanceReview({lecture, initialReviewId, onClose, onHome, onSelectRound, onOpenRound, onStart, onStop, onReset, onComplete}) {
   const [reviewId,setReviewId] = useState(initialReviewId);
   const [now,setNow] = useState(Date.now);
   const [,setRevision] = useState(0);
@@ -47,9 +47,6 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
   const focusLeft = linked ? Math.max(0,focus.endTime-now) : 0;
   const activePatterns = record.patterns.filter(p => !p.archived);
   const remainingMs = round ? remaining(round.timer, now) : 0;
-  const reviewQueue = storage.getLectures().filter(item => item.subject === '재무').flatMap(item =>
-    item.reviews.filter(r => r.targetDate <= storage._dateToStr(new Date(now)) && !r.isCompleted && !r.isSkipped)
-      .map(r => ({lecture:item, review:r})));
   const canSubmit = activePatterns.length > 0 && activePatterns.every(p => patternMarked(round,p));
 
   useEffect(() => {
@@ -111,16 +108,21 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
   };
   const linkedCount = resetId === reviewId ? storage.financeCycleEntries(lecture.id,reviewId,round.timer.cycle).length : 0;
   const archived = record.patterns.filter(p => p.archived);
-  const submit = () => {
+  const submit = async () => {
     if (done || !canSubmit) return;
     const finishedAt = Date.now();
+    let completed = false;
     const saved = apply((item, current) => {
       const patterns = item.patterns.filter(p => !p.archived);
       if (current.completedAt || !patterns.length || patterns.some(p => !patternMarked(current,p))) return;
       current.timer = setTimerAction(current.timer, 'finish', current.day, readFocus(), finishedAt);
       current.completedAt = new Date(finishedAt).toISOString();
+      completed = true;
     });
-    if (saved) onStop(lecture.id,reviewId,finishedAt);
+    if (saved && completed) {
+      try { await onComplete(lecture.id,reviewId,finishedAt); }
+      catch { setNotice('복습 기록은 저장했지만 타이머 종료 또는 완료음 처리에 문제가 있었어요.'); }
+    }
   };
   const setProgress = (pattern, key, value, allowed) => {
     if (!allowed || pattern.held) return;
@@ -151,15 +153,6 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
   };
   return (
     <div className="finance-workspace">
-    <aside className="glass-panel finance-queue" aria-label="재무 복습 목록">
-      <h2>재무 복습</h2>
-      {reviewQueue.length ? reviewQueue.map(({lecture:item,review:r}) =>
-        <button type="button" key={r.id} aria-current={r.id === reviewId ? 'step' : undefined}
-          onClick={() => onOpenRound(item.id,r.id,r.targetDate)} className="btn btn-secondary">
-          <strong>{item.title} · Day {r.dayOffset}</strong><small>{r.targetDate}</small>
-        </button>) : <p>오늘까지 예정된 복습이 없어요.</p>}
-      <button type="button" className={btn} onClick={onClose}>전체 일정 보기</button>
-    </aside>
     <section className="glass-panel finance-review" aria-label="재무 전용 복습">
       <nav className="finance-return" aria-label="복습 화면 나가기">
         <button className="finance-back" type="button" onClick={onHome}>나의 공부방</button>

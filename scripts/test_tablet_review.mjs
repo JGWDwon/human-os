@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {storage} from '../src/utils/storage.js';
-import {changeFinanceTimer,financeResumeTarget,startFinanceFocus,readFinance,writeFocusState} from '../src/utils/financeReview.mjs';
+import {changeFinanceTimer,financeResumeTarget,startFinanceFocus,readFinance,writeFocusState,financeCompletionSoundOwner} from '../src/utils/financeReview.mjs';
 const mem=new Map();
 globalThis.localStorage={getItem:key=>mem.get(key)??null,setItem:(key,value)=>mem.set(key,String(value)),removeItem:key=>mem.delete(key)};
 globalThis.window={dispatchEvent(){}};
@@ -72,6 +72,34 @@ test('resuming an unfinished finance timer preserves earlier focused time',()=>{
   assert.equal(ref.left,4800000);
   assert.ok(startFinanceFocus(lecture,review,1800000,start+86400000).state);
   assert.equal(readFinance()[0].rounds[review.id].timer.spent,600000);
+});
+
+test('active return target follows the linked finance round rather than the last page and ends with the timer',()=>{
+  mem.clear();
+  const a=storage.addLecture('재무','재무 강의 A',date);
+  const b=storage.addLecture('재무','재무 강의 B',date);
+  const review=a.reviews[1];
+  const now=Date.parse(date+'T12:00:00Z');
+  const previous={lectureId:b.id,reviewId:b.reviews[0].id};
+  const {state}=startFinanceFocus(a,review,1800000,now);
+  const opened=financeResumeTarget([a,b],previous,now+1000);
+  assert.equal(opened.lectureId,a.id);
+  assert.equal(opened.reviewId,review.id);
+  assert.equal(opened.active,true);
+  assert.equal(financeResumeTarget([a,b],previous,state.endTime).active,false);
+  writeFocusState({isRunning:false},now+60000);
+  assert.equal(financeResumeTarget([a,b],{lectureId:a.id,reviewId:review.id},now+60000).active,false);
+});
+
+test('finance completion bell belongs to the manual submission except at a natural deadline or a just-finished round',()=>{
+  const focus={isRunning:true,endTime:10000,financeSession:{lectureId:'a',reviewId:'r'}};
+  assert.equal(financeCompletionSoundOwner(focus,'a','r',8000,null),'review');
+  assert.equal(financeCompletionSoundOwner(focus,'a','r',9500,null),'timer');
+  assert.equal(financeCompletionSoundOwner(focus,'a','r',10001,null),'timer');
+  assert.equal(financeCompletionSoundOwner(focus,'b','r',9500,null),'review');
+  assert.equal(financeCompletionSoundOwner(null,'a','r',11000,{lectureId:'a',reviewId:'r',at:10000}),'recent');
+  assert.equal(financeCompletionSoundOwner(null,'a','r',13000,{lectureId:'a',reviewId:'r',at:10000}),'review');
+  assert.equal(financeCompletionSoundOwner(null,'a','q',11000,{lectureId:'a',reviewId:'r',at:10000}),'review');
 });
 
 test('subject colors are independent from learning entries and survive backup and PC transfer',async()=>{

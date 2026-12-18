@@ -360,8 +360,10 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
 
 /* Study and review controls for tablet and split screen. */
 .hos-compact-timer-control { display:none; }
-.hos-resume-review { border-color:var(--hos-blue) !important; }
-.hos-resume-review h2 { overflow-wrap:anywhere; }
+.hos6-shell .hos-finance-return { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:8px; min-height:48px; width:100%; flex:0 0 auto!important; padding:8px 12px; text-align:left; }
+.hos-finance-return span { display:grid; gap:2px; min-width:0; }
+.hos-finance-return small { color:inherit; opacity:.82; font-weight:400; overflow-wrap:anywhere; }
+.hos-compact-timer-control .hos-finance-return-compact { margin-left:auto; }
 .hos6-sidebar .hos6-nav button { min-height:48px; }
 .hos6-sidebar-tools button { min-height:48px; min-width:44px; }
 .hos-review-menu > summary { min-width:48px; min-height:48px; }
