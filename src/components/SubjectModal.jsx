@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { BookOpen, Plus, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, Plus, X } from 'lucide-react';
 import { storage, getSubjectColor } from '../utils/storage';
 
 export default function SubjectModal({ isOpen, onClose }) {
@@ -52,8 +52,8 @@ export default function SubjectModal({ isOpen, onClose }) {
       display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10001, padding: '1rem'
     }}>
       <div className="glass-panel animate-fade-in hos-dialog" role="dialog" aria-modal="true" aria-labelledby="hos-subject-title" style={{
-        maxHeight: '88dvh', overflowY: 'auto', maxWidth: '460px', width: '100%', background: "var(--hos-subtle)", border: '1px solid #38bdf8',
-        borderRadius: '16px', padding: '1.5rem', boxShadow: "none"
+        maxHeight: '88dvh', overflowY: 'auto', maxWidth: '550px', width: '100%', background: "var(--hos-subtle)", border: '1px solid #38bdf8',
+        borderRadius: '16px', padding: '1rem', boxShadow: "none"
       }}>
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
@@ -71,12 +71,18 @@ export default function SubjectModal({ isOpen, onClose }) {
             등록된 과목 목록 ({subjects.length}개)
           </label>
           <div className="hos-subject-color-list">
-            {subjects.map(subject => {
+            {subjects.map((subject, index) => {
               const color = getSubjectColor(subject, subjects);
               const custom = Object.hasOwn(colors, subject);
               return (
                 <div key={subject} className="hos-subject-color-row">
                   <strong>{subject}</strong>
+                  <div className="hos-subject-order-controls">
+                    <button type="button" className="btn btn-secondary" title="위로 이동" aria-label={subject + ' 위로 이동'}
+                      disabled={index === 0} onClick={() => setSubjects(storage.moveSubject(subject, -1))}><ArrowUp size={18} aria-hidden="true" /></button>
+                    <button type="button" className="btn btn-secondary" title="아래로 이동" aria-label={subject + ' 아래로 이동'}
+                      disabled={index === subjects.length - 1} onClick={() => setSubjects(storage.moveSubject(subject, 1))}><ArrowDown size={18} aria-hidden="true" /></button>
+                  </div>
                   <input type="color" title={subject + ' 색상 선택'} aria-label={subject + ' 색상 선택'}
                     value={color} onChange={event => handleColor(subject,event.target.value)} />
                   <button type="button" className="btn btn-secondary" disabled={!custom}
@@ -97,7 +103,7 @@ export default function SubjectModal({ isOpen, onClose }) {
             value={newSubjectInput}
             onChange={(e) => setNewSubjectInput(e.target.value)}
             style={{
-              flex: 1,
+              flex: 1, minWidth: 0,
               padding: '0.5rem 0.75rem',
               background: "var(--hos-subtle)",
               color: "var(--text-primary)",

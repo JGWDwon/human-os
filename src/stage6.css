@@ -432,12 +432,18 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
 .hos-subject-color-list { display:grid; gap:6px; }
 .hos-subject-color-row {
   display:grid;
-  grid-template-columns:minmax(0,1fr) 48px max-content 48px;
+  grid-template-columns:minmax(0,1fr) 100px 48px max-content 48px;
   align-items:center;
   gap:6px;
   padding:4px 0;
 }
 .hos-subject-color-row strong { overflow-wrap:anywhere; }
+.hos-subject-order-controls { display:flex; gap:4px; }
+.hos-subject-order-controls button { width:48px; }
 .hos6-shell .hos-subject-color-row :is(input[type=color],button) { min-width:0; height:48px; }
 .hos6-shell .hos-subject-color-row input[type=color] { width:48px; padding:4px; cursor:pointer; }
 .hos6-shell .hos-subject-color-row button { padding:6px 8px; justify-content:center; }
+@media (max-width:480px) {
+  .hos-subject-color-row { grid-template-columns:100px 48px minmax(0,1fr) 48px; }
+  .hos-subject-color-row strong { grid-column:1/-1; }
+}

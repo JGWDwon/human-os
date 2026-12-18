@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { RULES } from '../utils/recovery.mjs';
-import { allowRecoveryNotifications } from '../utils/recoveryNotifications';
+import { allowRecoveryNotifications, recoveryNotificationPermission } from '../utils/recoveryNotifications';
 import { GUIDE_LIBRARY, RULE_LABELS } from './recoveryGuides.js';
 
 function valueOrNull(form, key) {
@@ -73,8 +73,24 @@ function GuideEditor({ guides, settings, commit }) {
 
 export default function RecoverySettings({ settings, changeSettings }) {
   const [status, setStatus] = useState('');
-  const [notificationStatus, setNotificationStatus] = useState('');
+  const [notificationPermission, setNotificationPermission] = useState(null);
+  const [requestingNotification, setRequestingNotification] = useState(false);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const refreshPermission = async () => {
+      const permission = await recoveryNotificationPermission().catch(() => 'unavailable');
+      if (active) setNotificationPermission(permission);
+    };
+    refreshPermission();
+    window.addEventListener('focus', refreshPermission);
+    document.addEventListener('visibilitychange', refreshPermission);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refreshPermission);
+      document.removeEventListener('visibilitychange', refreshPermission);
+    };
+  }, []);
   const commit = async update => {
     setBusy(true);
     try {
@@ -90,10 +106,11 @@ export default function RecoverySettings({ settings, changeSettings }) {
   const settingsKey = JSON.stringify([settings.enabled, ...RULES.map(rule => settings[rule]), settings.wakeLimit,
     settings.sleepMin, settings.studyMin, settings.gapMin, settings.expectedPercent, settings.dailyDeclinePercent, settings.expectedByGuide]);
   const allowAlerts = async () => {
+    setRequestingNotification(true);
     try {
-      setNotificationStatus(await allowRecoveryNotifications() ? '기기 알림을 사용할 수 있어요.' :
-        '기기 알림 권한이 꺼져 있어요. 앱 안에서 안내를 확인할 수 있어요.');
-    } catch { setNotificationStatus('앱 안에서 안내를 확인할 수 있어요.'); }
+      setNotificationPermission(await allowRecoveryNotifications());
+    } catch { setNotificationPermission('unavailable'); }
+    finally { setRequestingNotification(false); }
   };
   return (
     <div className="recovery-settings">
@@ -160,10 +177,11 @@ export default function RecoverySettings({ settings, changeSettings }) {
             <div className="recovery-form-status" role="status">{status}</div>
           </div>
         </form>
-        <div className="recovery-actions">
-          <button type="button" className="btn btn-secondary" onClick={allowAlerts}>기기 알림 허용</button>
-          <div className="recovery-form-status" role="status">{notificationStatus}</div>
-        </div>
+        {notificationPermission && notificationPermission !== 'granted' && <div className="recovery-actions">
+          {notificationPermission !== 'unavailable' && <button type="button" className="btn btn-secondary" disabled={requestingNotification} onClick={allowAlerts}>기기 알림 허용</button>}
+          {notificationPermission === 'denied' && <small role="status">기기 알림을 사용하려면 시스템 설정에서 허용해 주세요.</small>}
+          {notificationPermission === 'unavailable' && <small role="status">앱 안에서 안내를 확인할 수 있어요.</small>}
+        </div>}
         <GuideEditor guides={[...GUIDE_LIBRARY, ...settings.custom]} settings={settings} commit={commit} />
       </section>
     </div>

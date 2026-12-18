@@ -22,6 +22,7 @@ const STORAGE_KEYS = {
   VACATIONS: 'human_os_vacations_v1',
   STUDY_SESSIONS: 'human_os_study_sessions_v1',
   SUBJECTS: 'human_os_subjects_v1',
+  SUBJECT_ORDER: 'human_os_subject_order_v1',
   SUBJECT_COLORS: 'human_os_subject_colors_v1',
   SUBJECT_REGISTRATIONS: 'human_os_subject_registrations_v1',
   DDAYS: 'human_os_ddays_v1',
@@ -208,7 +209,8 @@ export function getSubjectColor(subjectName, customSubjectsList = null) {
   if (!subjectName || subjectName === '기타/미지정' || subjectName === '일반') {
     return '#34d399'; // Default mint/emerald
   }
-  const list = customSubjectsList || storage.getSubjects();
+  const list = localStorage.getItem(STORAGE_KEYS.SUBJECT_ORDER) === null
+    ? customSubjectsList || storage.getRegisteredSubjects() : storage.getRegisteredSubjects();
   const idx = list.indexOf(subjectName);
   if (idx !== -1) {
     return SUBJECT_COLORS[idx % SUBJECT_COLORS.length];
@@ -770,6 +772,7 @@ export const storage = {
       vacations: JSON.stringify(normalisedVacations),
       studySessions: localStorage.getItem(STORAGE_KEYS.STUDY_SESSIONS),
       subjects: localStorage.getItem(STORAGE_KEYS.SUBJECTS),
+      subjectOrder: safeParse(localStorage.getItem(STORAGE_KEYS.SUBJECT_ORDER), null),
       subjectColors: this.getSubjectColors(),
       ddays: localStorage.getItem(STORAGE_KEYS.DDAYS),
       selectedSubject: localStorage.getItem('human_os_selected_subject_v1'),
@@ -795,6 +798,9 @@ export const storage = {
       if (colors !== null && (!colors || typeof colors !== 'object' || Array.isArray(colors) ||
         Object.entries(colors).some(([name,value]) => !name.trim() || !isHexSubjectColor(value)))) return false;
     }
+    if (jsonData.subjectOrder != null && (!Array.isArray(jsonData.subjectOrder) ||
+      jsonData.subjectOrder.some(name => typeof name !== 'string' || !name.trim()) ||
+      new Set(jsonData.subjectOrder).size !== jsonData.subjectOrder.length)) return false;
     if (Object.hasOwn(jsonData, 'financeReviews') && !validFinanceBackup(jsonData.financeReviews)) return false;
     if (Object.hasOwn(jsonData, 'recoverySupport') && !validRecoveryBackup(jsonData.recoverySupport)) return false;
     const objectFields = ['quests','pomodoro','studySessions','meals','dailyLogs','profile'];
@@ -872,6 +878,10 @@ export const storage = {
       localStorage.setItem(STORAGE_KEYS.STUDY_SESSIONS, JSON.stringify(parsedSessions));
     }
     if (jsonData.subjects) localStorage.setItem(STORAGE_KEYS.SUBJECTS, ensureString(jsonData.subjects));
+    if (Object.hasOwn(jsonData, 'subjectOrder')) {
+      if (jsonData.subjectOrder === null) localStorage.removeItem(STORAGE_KEYS.SUBJECT_ORDER);
+      else localStorage.setItem(STORAGE_KEYS.SUBJECT_ORDER, JSON.stringify(jsonData.subjectOrder));
+    }
     if (Object.hasOwn(jsonData, 'subjectColors')) {
       localStorage.setItem(STORAGE_KEYS.SUBJECT_COLORS, JSON.stringify(jsonData.subjectColors || {}));
     }
@@ -969,7 +979,7 @@ export const storage = {
   },
 
   // Custom Subjects Management
-  getSubjects() {
+  getRegisteredSubjects() {
     const raw = localStorage.getItem(STORAGE_KEYS.SUBJECTS);
     if (raw) {
       const parsed = safeParse(raw, null);
@@ -982,6 +992,25 @@ export const storage = {
       if (l.subject && l.subject.trim()) existing.add(l.subject.trim());
     });
     return Array.from(existing);
+  },
+
+  getSubjects() {
+    const registered = this.getRegisteredSubjects();
+    const saved = safeParse(localStorage.getItem(STORAGE_KEYS.SUBJECT_ORDER), null);
+    if (!Array.isArray(saved)) return registered;
+    return [...new Set([...saved.filter(name => registered.includes(name)), ...registered])];
+  },
+
+  moveSubject(name, direction) {
+    const subjects = this.getSubjects();
+    const from = subjects.indexOf(name);
+    const to = from + direction;
+    if (from < 0 || ![-1, 1].includes(direction) || to < 0 || to >= subjects.length) return subjects;
+    [subjects[from], subjects[to]] = [subjects[to], subjects[from]];
+    localStorage.setItem(STORAGE_KEYS.SUBJECT_ORDER, JSON.stringify(subjects));
+    this._dispatchSync();
+    window.dispatchEvent(new CustomEvent('subjects-updated'));
+    return subjects;
   },
 
   // Keep name history even after deletion; unknown legacy registration dates are never inferred.
@@ -1001,7 +1030,13 @@ export const storage = {
     for (const name of oldNames) if (name && !records.has(name)) records.set(name, {name, registeredAt: null});
     for (const name of subjects) if (name && !records.has(name)) records.set(name, {name, registeredAt: new Date().toISOString()});
     localStorage.setItem(STORAGE_KEYS.SUBJECT_REGISTRATIONS, JSON.stringify([...records.values()]));
-    localStorage.setItem(STORAGE_KEYS.SUBJECTS, JSON.stringify(subjects));
+    if (localStorage.getItem(STORAGE_KEYS.SUBJECT_ORDER) !== null) {
+      const registered = this.getRegisteredSubjects().filter(name => subjects.includes(name));
+      localStorage.setItem(STORAGE_KEYS.SUBJECTS, JSON.stringify([...new Set([...registered, ...subjects])]));
+      localStorage.setItem(STORAGE_KEYS.SUBJECT_ORDER, JSON.stringify(subjects));
+    } else {
+      localStorage.setItem(STORAGE_KEYS.SUBJECTS, JSON.stringify(subjects));
+    }
     this._dispatchSync();
     window.dispatchEvent(new CustomEvent('subjects-updated'));
   },
