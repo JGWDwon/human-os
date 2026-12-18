@@ -97,7 +97,7 @@ export async function claimRecoveryNotices(evaluate, store = localStorage, locks
       const [{ date, minute }] = fresh;
       let active = current.active;
       if (Number.isSafeInteger(minute) && isDate(date)) {
-        const items = fresh.map(({ key, rule }) => ({ key, rule }));
+        const items = fresh.map(({ key, rule }) => ({ key, rule, ...(rule === 'study' ? {studyScope:'review-only'} : {}) }));
         if (latest?.minute === minute && latest.date === date) {
           events[events.length - 1] = { ...latest, items: [...latest.items, ...items] };
         } else {

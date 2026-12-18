@@ -6,7 +6,7 @@ import { minute } from './time-model.mjs';
 const MAX_EVENTS = 120;
 const COMPARISON_DAYS = 30;
 const GUIDE_ID = /^[a-z][a-z0-9-]{0,47}$/;
-const MODELLING_NOTE = '회복지원은 날짜별 자동 감지·수동 시작 및 대응법 확인 기록입니다. 이벤트의 date와 localTime은 기기 현지 시각입니다. actualMinutes는 pomodoro의 날짜별 총 공부시간입니다. estimatedWithoutRecoveryMinutes는 회복지원 미사용을 가정한 값이며 관측값이나 효과 추정치가 아닙니다. null은 해당 기록이나 예상선이 없다는 뜻입니다.';
+const MODELLING_NOTE = '회복지원은 날짜별 자동 감지·수동 시작 및 대응법 확인 기록입니다. 이벤트의 date와 localTime은 기기 현지 시각입니다. studyScope가 review-only인 감지만 복습·자습 전용 기준이며, 이 값이 없는 기존 연속공부 감지는 강의 수강을 포함했을 수 있습니다. actualMinutes는 pomodoro의 날짜별 총 공부시간입니다. estimatedWithoutRecoveryMinutes는 회복지원 미사용을 가정한 값이며 관측값이나 효과 추정치가 아닙니다. null은 해당 기록이나 예상선이 없다는 뜻입니다.';
 
 function publicSettings(settings) {
   const { expectedPercent, expectedByGuide, dailyDeclinePercent } = settings;
@@ -27,10 +27,10 @@ export function recoveryBackup(store = localStorage, now = new Date()) {
     events: events.map(event => ({
       date: event.date, minute: event.minute, localTime: new Date(event.minute * 60000).toISOString().slice(11, 16),
       opened: event.opened === true, manual: event.manual === true,
-      items: event.items.map(({ key, rule }) => ({ key, rule })),
+      items: event.items.map(({ key, rule, studyScope }) => ({ key, rule, ...(rule === 'study' && studyScope === 'review-only' ? {studyScope} : {}) })),
       manualEntries: (event.manualEntries || []).map(({ guide }) => ({ guide })),
     })),
-    automaticRules: { wake: '기상 지연', sleep: '수면 구간 미달', meal: '등록 식단 외 식사', study: '같은 과목 연속 공부' },
+    automaticRules: { wake: '기상 지연', sleep: '수면 구간 미달', meal: '등록 식단 외 식사', study: '같은 과목 연속 복습·자습' },
     dailyComparison: timeline.filter(day => day.actual != null || day.expected != null || day.kind === 'variable')
       .map(day => ({
         date: day.date, kind: day.kind, actualMinutes: day.actual,
@@ -53,7 +53,8 @@ function validEvent(event) {
   } catch { return false; }
   return typeof event.opened === 'boolean' && typeof event.manual === 'boolean' &&
     Array.isArray(event.items) && (event.items.length > 0 || event.manual) &&
-    event.items.every(item => RULES.includes(item?.rule) && typeof item.key === 'string' && item.key.length > 0 && item.key.length <= 1024) &&
+    event.items.every(item => RULES.includes(item?.rule) && typeof item.key === 'string' && item.key.length > 0 && item.key.length <= 1024 &&
+      (item.studyScope === undefined || (item.rule === 'study' && item.studyScope === 'review-only'))) &&
     Array.isArray(event.manualEntries) && event.manualEntries.every(item => typeof item?.guide === 'string' && GUIDE_ID.test(item.guide));
 }
 
@@ -76,7 +77,7 @@ export function restoreRecoveryBackup(payload, replace, store = localStorage) {
     const localReasons = new Map((localEvent?.manualEntries || []).map(({ guide, reason }) => [guide, reason]));
     const previous = restored.get(eventKey(event));
     const items = new Map((previous?.items || []).map(item => [item.key, item]));
-    for (const { key, rule } of event.items) items.set(key, { key, rule });
+    for (const { key, rule, studyScope } of event.items) items.set(key, { ...items.get(key), key, rule, ...(studyScope === 'review-only' ? {studyScope} : {}) });
     const manualEntries = new Map((previous?.manualEntries || []).map(entry => [entry.guide, entry]));
     for (const { guide } of event.manualEntries) manualEntries.set(guide, { guide, reason: localReasons.get(guide) || '' });
     restored.set(eventKey(event), {

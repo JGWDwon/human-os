@@ -3,8 +3,8 @@ import FinanceFlowcharts from './FinanceFlowcharts';
 import original from '../../docs/1471430_패턴회계학_최종운영지침.md?raw';
 
 const days = [
-  {day:1, time:90, title:'패턴기출 두 문제를 끝까지 풀기', detail:'해설을 보지 않고 손으로 풀고, 문제마다 풀이 결과를 표시해요.'},
-  {day:4, time:90, title:'패턴기출 두 문제를 다시 풀기', detail:'지난 풀이 결과와 관계없이 다시 풀어요. 두 문제를 혼자 풀 수 있으면 바인더에 패턴을 적고 객관식을 시작해요.'},
+  {day:1, time:90, title:'패턴기출을 끝까지 풀기', detail:'등록한 문제를 모두 해설을 보지 않고 손으로 풀고, 문제마다 풀이 결과를 표시해요.'},
+  {day:4, time:90, title:'패턴기출을 다시 풀기', detail:'지난 풀이 결과와 관계없이 다시 풀어요. 모든 문제를 혼자 풀 수 있으면 바인더에 패턴을 적고 객관식을 시작해요.'},
   {day:7, time:60, title:'패턴기출을 복습하고 객관식 이어 풀기', detail:'지난번 ○는 패턴을 먼저 떠올려요. △·×·—는 손으로 다시 풀어요. 패턴기출 복습 15분, 객관식 45분이 기본이에요.'},
   {day:14, time:45, title:'패턴(풀이 순서) 다시 확인하기', detail:'지난번 ○는 바인더를 덮고 3분 안에 패턴을 떠올려요. △·×·—는 패턴기출을 다시 풀어요. 아래 조건을 채우면 2차 연습서를 시작해요.'},
   {day:30, time:30, title:'패턴을 마지막으로 확인하기', detail:'Day 14처럼 확인해요. 조건을 충족한 패턴은 2차 연습서를 이어 풀고, 아직 혼자 못 푸는 패턴기출은 다음 복습에 남겨요.'},
@@ -16,7 +16,7 @@ function SecondStage() {
     <p>Day 14부터 아래 세 가지를 모두 확인해요.</p>
     <ul>
       <li>오늘 바인더나 해설을 보지 않고 패턴을 떠올릴 수 있어요.</li>
-      <li>이번과 바로 전 복습에서 패턴기출 두 문제가 모두 ○예요.</li>
+      <li>이번과 바로 전 복습에서 등록한 패턴기출이 모두 ○예요.</li>
       <li>이 패턴의 객관식을 끝내고 틀렸던 문제도 혼자 다시 풀 수 있어요.</li>
     </ul>
     <p>조건을 충족하면 2차 연습서에서 중요한 패턴의 대표 1~2문제를 풀어요. 객관식이 남았다면 풀던 곳부터 마저 풀어요.</p>
@@ -92,7 +92,7 @@ export default function FinanceGuide({initialSection = 'days', headingRef}) {
   const {label,Content} = sections.find(section => section.key === active);
   return <section className="finance-tile finance-guide" aria-label="학습 가이드">
     <h3 ref={headingRef} tabIndex={-1}>재무 복습 가이드</h3>
-    <p className="finance-guide-note"><strong>패턴</strong>은 문제를 푸는 순서예요. <strong>패턴기출</strong>은 패턴 회계학 교재에서 그 패턴에 딸린 기출 두 문제예요.</p>
+    <p className="finance-guide-note"><strong>패턴</strong>은 문제를 푸는 순서예요. <strong>패턴기출</strong>은 패턴 회계학 교재에서 그 패턴에 딸린 기출이에요. 교재에 맞춰 2문제 또는 3문제를 등록해요.</p>
     <nav className="finance-days" aria-label="학습 가이드 메뉴">
       {sections.map(({key,label: name}) => <button className="btn btn-secondary" key={key} type="button"
         aria-current={key===active ? 'true' : undefined} aria-controls={id} onClick={() => {setInitialChart(0);setActive(key);}}>{name}</button>)}

@@ -148,7 +148,7 @@ export default function RecoverySettings({ settings, changeSettings }) {
                 <label>안내 기준 (분)<input name="studyMin" type="number" min="1" max="720" required defaultValue={settings.studyMin} /></label>
                 <label>다시 세는 공백 (분)<input name="gapMin" type="number" min="1" max="720" required defaultValue={settings.gapMin} /></label>
               </div>
-              <small>짧은 휴식은 같은 구간으로 이어지고, 실제 공부시간에서는 빠져요.</small>
+              <small>같은 과목의 복습·자습만 합산해요. 짧은 휴식은 이어지고, 강의 수강이 끼면 다시 세어요.</small>
             </div>
             <div className="recovery-rule-setting">
               <label className="recovery-check"><input name="meal" type="checkbox" defaultChecked={settings.meal} /> {RULE_LABELS.meal} 안내</label>

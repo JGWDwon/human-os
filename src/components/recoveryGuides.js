@@ -7,7 +7,7 @@ export const GUIDE_LIBRARY = [
   { id: 'sleep', title: '수면 구간이 짧아요', label: '수면 구간',
     principle: '기록된 취침과 기상 사이의 시간과 지금 느끼는 피로는 다를 수 있어요.',
     action: '몸 상태를 보고 다음 계획을 한 단계 가볍게 잡아 봐요.', recheck: '졸리거나 불편하면 휴식을 먼저 골라요.' },
-  { id: 'study', title: '같은 과목을 오래 공부했어요', label: '연속 공부',
+  { id: 'study', title: '같은 과목을 오래 복습했어요', label: '연속 복습·자습',
     principle: '지금 막힌 문제의 영향은 여기까지예요. 다음 과목은 새로 시작할 수 있어요.',
     action: '다음 과목을 열기 전에 잠깐 쉬어 봐요.', recheck: '피로가 크면 시간을 정해 두고 더 쉬어도 괜찮아요.' },
   { id: 'unexpected', title: '갑자기 약속이나 외출이 생겼어요', label: '갑작스러운 일정',
@@ -31,7 +31,7 @@ export const GUIDE_LIBRARY = [
     action: '오늘을 평가하는 일은 잠시 미루고, 쉬기와 가벼운 공부 중 가까운 쪽을 골라요.' },
 ];
 
-export const RULE_LABELS = { wake: '기상 시각', sleep: '취침~기상 구간', meal: '등록 식단 외 식사', study: '같은 과목 연속 공부' };
+export const RULE_LABELS = { wake: '기상 시각', sleep: '취침~기상 구간', meal: '등록 식단 외 식사', study: '같은 과목 연속 복습·자습' };
 
 export function conditionFact(rule, condition) {
   if (condition.measurement == null) return '';

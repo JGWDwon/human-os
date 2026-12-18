@@ -64,7 +64,7 @@ function focusRecord(date, row, nowMinute) {
   } catch {
     // An old row without usable times may contain study minutes at any point before its end.
     return { start: dayStart - (knownEnd === dayStart ? DAY : 0),
-      end: knownEnd ?? Math.min(dayStart + DAY, nowMinute), valid: false };
+      end: knownEnd ?? Math.min(dayStart + DAY, nowMinute), activityType: row?.activityType, valid: false };
   }
   const { start, end } = interval;
   const identity = row.focusSegmentId || row.financeSession?.sessionId;
@@ -74,7 +74,7 @@ function focusRecord(date, row, nowMinute) {
   // Segment saves round actual minutes down while displayed clock values truncate seconds.
   const validDuration = row.minutes === end - start ||
     (sourceId && row.minutes === end - start - 1);
-  return { start, end, subject, valid: Boolean(subject && ACTIVITY.includes(row.activityType) &&
+  return { start, end, subject, activityType:row.activityType, valid: Boolean(subject && ACTIVITY.includes(row.activityType) &&
     Number.isInteger(row.minutes) && row.minutes > 0 && validDuration &&
     CLOCK.test(row.endTime) && (!clock || clock === row.endTime) &&
     (declaredTime == null || declaredTime.startsWith?.(date + 'T'))),
@@ -107,7 +107,7 @@ function studyBlocks(records, today, nowMinute) {
   for (const row of rows) {
     const last = blocks.at(-1);
     if (last && row.start < last.end) {
-      last.valid = last.valid && row.valid && last.subject === row.subject;
+      last.valid = last.valid && row.valid && last.subject === row.subject && last.activityType === row.activityType;
       last.end = Math.max(last.end, row.end);
       last.rows.push(row);
     } else {
@@ -122,12 +122,13 @@ export function latestStudyRun(records, today, nowMinute, gapMin) {
   const latest = blocks.pop();
   const midnight = minute(today, '00:00');
   if (!latest || latest.end < midnight || (latest.end === midnight && !latest.rows.some(row => row.date === today))) return null;
-  if (!latest.valid) return null;
+  if (!latest.valid || latest.activityType !== 'review') return null;
   let start = latest.start;
   const rows = [...latest.rows];
   while (blocks.length) {
     const before = blocks.pop();
     if (start - before.end >= gapMin) break;
+    if (before.activityType === 'lecture') break;
     if (!before.valid) return null;
     if (before.subject !== latest.subject) break;
     start = before.start;
@@ -195,7 +196,7 @@ export function matchingNotices(evaluation, event, date, nowMinute) {
     ...['wake', 'sleep'].filter(rule => evaluation[rule].state === STATE.matched),
     ...(freshMeal ? ['meal'] : []), ...(freshStudy ? ['study'] : []),
   ];
-  if (event.kind === 'study' && freshStudy && CLOCK.test(event.endTime) &&
+  if (event.kind === 'study' && (!event.activityType || event.activityType === 'review') && freshStudy && CLOCK.test(event.endTime) &&
       study.latest.some(row => row.date === event.date && row.end === minute(event.date, event.endTime) &&
         row.subject === event.subject && row.minutes === event.minutes)) return ['study'];
   return [];

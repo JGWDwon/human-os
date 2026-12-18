@@ -14,6 +14,7 @@ import SubjectModal from './components/SubjectModal';
 import SupplementaryModal from './components/SupplementaryModal';
 import RecoverySystem from './components/RecoverySystem';
 import RecoveryNotice from './components/RecoveryNotice';
+import SleepReminder from './components/SleepReminder';
 import useRecovery from './utils/useRecovery';
 import { storage } from './utils/storage';
 import { Capacitor } from '@capacitor/core';
@@ -524,6 +525,7 @@ function App() {
         <DDayModal isOpen={showDDayModal} onClose={() => setShowDDayModal(false)} />
         <SubjectModal isOpen={showSubjectModal} onClose={() => setShowSubjectModal(false)} />
         <SupplementaryModal isOpen={showSupplementaryModal} onClose={() => setShowSupplementaryModal(false)} />
+        <SleepReminder />
       </div>
     </>
   );

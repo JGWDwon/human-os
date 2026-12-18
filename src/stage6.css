@@ -440,6 +440,22 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
 .hos-subject-color-row strong { overflow-wrap:anywhere; }
 .hos-subject-order-controls { display:flex; gap:4px; }
 .hos-subject-order-controls button { width:48px; }
+.hos-sleep-reminder {
+  width:min(440px,calc(100vw - 28px)); margin:auto; padding:20px;
+  max-height:calc(100dvh - 28px); overflow:auto; color:var(--text-primary);
+  background:var(--panel-bg); border:1px solid var(--panel-border); border-radius:16px;
+}
+.hos-sleep-reminder::backdrop { background:rgba(7,12,20,.7); backdrop-filter:blur(3px); }
+.hos-sleep-reminder header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.hos-sleep-reminder h2 { display:flex; align-items:center; gap:8px; margin:0; font-size:1.18rem; }
+.hos-sleep-reminder p { margin:12px 0 16px; color:var(--text-secondary); overflow-wrap:anywhere; }
+.hos-sleep-reminder form,.hos-sleep-reminder label { display:grid; gap:8px; }
+.hos-sleep-reminder label { font-size:.9rem; }
+.hos-sleep-reminder-fields,.hos-sleep-reminder footer { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.hos-sleep-reminder :is(input,select,button) { min-width:0; min-height:44px; }
+.hos-sleep-reminder :is(input,select) { width:100%; }
+.hos-sleep-reminder footer { margin-top:8px; }
+.hos-sleep-reminder .hos-sleep-reminder-error { color:var(--hos-gold); margin:0; }
 .hos6-shell .hos-subject-color-row :is(input[type=color],button) { min-width:0; height:48px; }
 .hos6-shell .hos-subject-color-row input[type=color] { width:48px; padding:4px; cursor:pointer; }
 .hos6-shell .hos-subject-color-row button { padding:6px 8px; justify-content:center; }

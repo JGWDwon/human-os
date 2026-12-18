@@ -76,6 +76,18 @@ test('same-subject minutes exclude breaks and reset exactly at the configured ga
   assert.equal(s.minutes, 90);
 });
 
+test('lecture sessions neither count nor connect separate review periods', () => {
+  const lecture = (start,end,minutes) => row(start,end,minutes,'재무',{activityType:'lecture'});
+  const study = runOf([lecture('08:00','10:00',120),row('10:10','11:10',60)]);
+  assert.equal(study.minutes,60);
+  assert.equal(runOf([lecture('08:00','11:00',180)]),null);
+  assert.equal(runOf([row('08:00','09:30',90),lecture('09:35','10:05',30),row('10:10','11:40',90)]).minutes,90);
+  assert.equal(runOf([row('08:00','09:30',90),row('09:40','11:10',90)]).minutes,180);
+  const result=evaluate(shortSleep,enabled,[lecture('14:55','16:55',120),row('16:55','17:55',60)]);
+  assert.equal(result.study.state,'clear');
+  assert.deepEqual(matchingNotices(result,{kind:'study',date,endTime:'17:55',minutes:60,subject:'재무',activityType:'review'},date,nowMinute),[]);
+});
+
 test('study segments cross midnight and dated records keep the same chain', () => {
   const records = {
     [yesterday]: { timestamps: [row('21:00','22:30',90)] },
@@ -358,6 +370,7 @@ test('JSON 1.5 backup and Relay carry recovery observations without private reas
   assert.equal(after.recoverySupport.model.resetAfterDays, 2);
   assert.deepEqual(after.recoverySupport.events[0].manualEntries, [{ guide:'delay' }]);
   assert.equal(after.recoverySupport.events[0].localTime, '18:00');
+  assert.equal(after.recoverySupport.events[0].items[0].studyScope,'review-only');
   assert.equal(JSON.stringify(after).includes('공유하지 않을 사유'), false);
   const { meta, parts } = await encodeSnapshot(after);
   const received = await decodeSnapshot(meta, parts);
@@ -367,6 +380,7 @@ test('JSON 1.5 backup and Relay carry recovery observations without private reas
   assert.equal(storage.importData(before, { replace:true }), true);
   assert.equal(readRecovery(store).settings.custom[0].title, '비공개');
   assert.equal(readRecovery(store).events[0].items[0].key, 'local-only');
+  assert.equal(readRecovery(store).events[0].items[0].studyScope,'review-only');
   assert.equal(readRecovery(store).events[0].manualEntries[0].reason, '공유하지 않을 사유');
   assert.equal(storage.importData({ ...after, recoverySupport: { ...after.recoverySupport, events:[{ date:'잘못된 날짜' }] } },
     { replace:true }), false);

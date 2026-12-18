@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen } from 'lucide-react';
 import {
-  blankMarks, changeFinanceTimer, eligibility, FINANCE_DAYS, FINANCE_EVENT, focusEnd, isLinkedFocus, MARKS,
+  canRemoveThirdQuestion, changeFinanceTimer, eligibility, FINANCE_DAYS, FINANCE_EVENT, focusEnd, isLinkedFocus, MARKS,
+  marksForPattern, patternMarked, patternQuestionCount, setPatternQuestionCount,
   newFinance, newPattern, newRound, PROGRESS, readFinance, readFocus, reconcileFinanceTimers,
   remaining, setTimerAction, updateFinance,
 } from '../utils/financeReview.mjs';
@@ -10,8 +11,8 @@ import { catalog } from '../utils/financeCatalog.mjs';
 import FinanceGuide from './FinanceGuide';
 
 const lessons = {
-  1:'패턴기출 두 문제를 해설 없이 손으로 풀어요. 오늘은 바인더, 객관식, 2차 연습서를 시작하지 않아요.',
-  4:'지난 풀이 결과와 관계없이 패턴기출 두 문제를 해설 없이 다시 풀어요.',
+  1:'등록한 패턴기출을 모두 해설 없이 손으로 풀어요. 오늘은 바인더, 객관식, 2차 연습서를 시작하지 않아요.',
+  4:'지난 풀이 결과와 관계없이 등록한 패턴기출을 모두 해설 없이 다시 풀어요.',
   7:'지난번 ○는 패턴을 떠올리고, △·×·—는 패턴기출을 손으로 다시 풀어요. 패턴기출 복습 15분, 객관식 45분이 기본이에요.',
   14:'지난번 ○는 바인더를 덮고 3분 안에 패턴(풀이 순서)을 떠올려요. △·×·—는 패턴기출을 다시 풀어요.',
   30:'Day 14처럼 패턴을 확인해요. 아직 혼자 못 푸는 패턴기출은 다음 복습에 남겨요.',
@@ -21,7 +22,7 @@ const fmt = (ms, elapsed=false) => {
   const sec = elapsed ? Math.floor(ms / 1000) : Math.ceil(ms / 1000);
   return String(Math.floor(sec / 60)).padStart(2,'0') + ':' + String(sec % 60).padStart(2,'0');
 };
-const emptyPattern = {chapter:'', number:'', name:''};
+const emptyPattern = {chapter:'', number:'', name:'', questionCount:2};
 const btn = 'btn btn-secondary';
 const savedProgress = {'미진입':'아직 시작 안 함', '진행 중':'풀던 부분이 있음', '완료':'끝까지 풀었음'};
 
@@ -49,7 +50,7 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
   const reviewQueue = storage.getLectures().filter(item => item.subject === '재무').flatMap(item =>
     item.reviews.filter(r => r.targetDate <= storage._dateToStr(new Date(now)) && !r.isCompleted && !r.isSkipped)
       .map(r => ({lecture:item, review:r})));
-  const canSubmit = activePatterns.length > 0 && activePatterns.every(p => round?.marks[p.id]?.every(Boolean));
+  const canSubmit = activePatterns.length > 0 && activePatterns.every(p => patternMarked(round,p));
 
   useEffect(() => {
     const update = () => { setNow(Date.now()); setRevision(value => value + 1); };
@@ -86,8 +87,9 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
     if (pattern && !pattern.archived) Object.assign(pattern, patch);
   });
   const mark = (patternId, question, value) => apply((item, current) => {
-    if (current.completedAt || !item.patterns.some(p => p.id === patternId && !p.archived)) return;
-    const values = current.marks[patternId] ??= blankMarks();
+    const pattern = item.patterns.find(p => p.id === patternId && !p.archived);
+    if (current.completedAt || !pattern || question >= patternQuestionCount(pattern)) return;
+    const values = current.marks[patternId] = marksForPattern(current,pattern);
     values[question] = value || null;
   });
   const add = event => {
@@ -99,7 +101,7 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
       document.getElementById('pattern-'+existing.id)?.scrollIntoView({block:'center'});
       return;
     }
-    const pattern = existing || newPattern(form.chapter,form.number,form.name);
+    const pattern = existing || newPattern(form.chapter,form.number,form.name,form.questionCount);
     if (!apply(item => {
       if (existing) item.patterns.find(p => p.id === existing.id).archived = false;
       else item.patterns.push(pattern);
@@ -114,7 +116,7 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
     const finishedAt = Date.now();
     const saved = apply((item, current) => {
       const patterns = item.patterns.filter(p => !p.archived);
-      if (current.completedAt || !patterns.length || patterns.some(p => !current.marks[p.id]?.every(Boolean))) return;
+      if (current.completedAt || !patterns.length || patterns.some(p => !patternMarked(current,p))) return;
       current.timer = setTimerAction(current.timer, 'finish', current.day, readFocus(), finishedAt);
       current.completedAt = new Date(finishedAt).toISOString();
     });
@@ -219,8 +221,8 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
       </div>
 
       <section className="finance-tile">
-        <h3>1. 패턴기출 두 문제를 복습하고 풀이 결과 고르기</h3>
-        <p className="finance-guide-note">패턴은 문제를 푸는 순서예요. 패턴기출은 패턴 회계학 교재에서 그 패턴에 딸린 기출 두 문제예요.</p>
+        <h3>1. 패턴기출을 복습하고 풀이 결과 고르기</h3>
+        <p className="finance-guide-note">패턴은 문제를 푸는 순서예요. 교재에서 해당 패턴에 딸린 기출을 모두 등록해 복습해요.</p>
         <ul className="finance-mark-key" aria-label="기호 뜻">
           <li><strong>○</strong> 처음부터 혼자 풀었어요</li>
           <li><strong>△</strong> 막혔다가 오늘 혼자 풀었어요</li>
@@ -240,19 +242,30 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
             {Object.keys(catalog[form.chapter] || {}).sort().map(n => <option key={n} value={n}>패턴 {n}</option>)}
           </select></label>
           <label>패턴 이름<output aria-live="polite">{form.name || '번호를 고르면 표시돼요'}</output></label>
+          <label>패턴기출 수<select aria-label="패턴기출 수" value={form.questionCount} onChange={e => setForm({...form,questionCount:Number(e.target.value)})}>
+            <option value={2}>2문제</option><option value={3}>3문제</option>
+          </select></label>
           <button type="submit" className="btn btn-primary" disabled={!form.name}>패턴 추가</button>
         </form>
         {!activePatterns.length && <p>복습에 사용할 패턴을 등록해 주세요.</p>}
         {activePatterns.map(pattern => {
           const allowed = eligibility(record, round, pattern);
-          const currentMarks = round.marks[pattern.id] || blankMarks();
+          const currentMarks = marksForPattern(round,pattern);
+          const changeCount = count => apply(item => {
+            const saved = item.patterns.find(p => p.id === pattern.id && !p.archived);
+            if (saved) setPatternQuestionCount(item,saved,count);
+          });
           return <article id={'pattern-'+pattern.id} className="finance-pattern" key={pattern.id} aria-label={pattern.name}>
             <div className="finance-heading">
               <h4><span>{pattern.chapter}</span><b>패턴 {pattern.number}</b>{pattern.name}</h4>
-              <button type="button" className={btn} aria-label={pattern.name + ' 목록에서 빼기'} onClick={() => patchPattern(pattern.id, {archived:true})}>목록에서 빼기</button>
+              <div className="finance-actions">
+                {patternQuestionCount(pattern) === 2 ? <button type="button" className={btn} onClick={() => changeCount(3)} aria-label={pattern.name+' 패턴기출 3 추가'}>+ 패턴기출 3</button>
+                  : canRemoveThirdQuestion(record,pattern) && <button type="button" className={btn} onClick={() => changeCount(2)} aria-label={pattern.name+' 패턴기출 3 제거'}>3번 제거</button>}
+                <button type="button" className={btn} aria-label={pattern.name + ' 목록에서 빼기'} onClick={() => patchPattern(pattern.id, {archived:true})}>목록에서 빼기</button>
+              </div>
             </div>
             <div className="finance-mark-cards">
-              {[0,1].map(index => <div key={index}>
+              {currentMarks.map((_,index) => <div key={index}>
                 <strong>패턴기출 {index + 1}</strong>
                 {!done ? <div className="finance-mark-buttons" role="group" aria-label={`${pattern.name} 패턴기출 ${index+1} 마킹`}>
                   {MARKS.map(value => <button type="button" className={btn} key={value} aria-pressed={currentMarks[index] === value}
@@ -267,7 +280,7 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
             </div>
             <div className="finance-table" tabIndex="0" aria-label={pattern.name + ' 패턴기출 풀이 기록'}>
               <table><thead><tr><th scope="col">문제</th><th scope="col">이번 풀이 결과 (Day {round.day})</th>{FINANCE_DAYS.map(day => <th scope="col" key={day}>Day {day}</th>)}</tr></thead>
-                <tbody>{[0,1].map(index => <tr key={index}><th scope="row">패턴기출 {index + 1}</th>
+                <tbody>{currentMarks.map((_,index) => <tr key={index}><th scope="row">패턴기출 {index + 1}</th>
                   <td>{done || pattern.archived ? currentMarks[index] || '미기록' :
                     <select aria-label={pattern.name + ' 패턴기출 ' + (index + 1) + ' 이번 풀이 결과'} value={currentMarks[index] || ''} onChange={e => mark(pattern.id,index,e.target.value)}>
                       <option value="">미선택</option>{MARKS.map(value => <option key={value}>{value}</option>)}

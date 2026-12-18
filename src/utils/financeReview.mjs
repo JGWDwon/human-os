@@ -10,25 +10,45 @@ export const baseMs = day => minutes[day] * 60000;
 export const newTimer = day => ({status:'idle', left:baseMs(day), spent:0, since:null, until:null});
 const newProgress = () => ({objective:'미진입', advanced:'미진입'});
 export const newFinance = lecture => ({id:lecture.id, title:lecture.title, patterns:[], rounds:{}, progress:newProgress()});
-export const newPattern = (chapter, number, name) => ({
+export const newPattern = (chapter, number, name, questionCount = 2) => ({
   id:crypto.randomUUID(), chapter, number, name, archived:false,
+  questionCount:questionCount === 3 ? 3 : 2,
   held:false, objectivePassed:false, advancedPassed:false, corrections:false, ...newProgress()
 });
 export const newRound = day => ({day, marks:{}, binder:false, completedAt:null, timer:newTimer(day)});
-export const blankMarks = () => [null, null];
-const clean = values => values?.length === 2 && values.every(mark => mark === '○');
+export const patternQuestionCount = pattern => pattern?.questionCount === 3 ? 3 : 2;
+export const blankMarks = (count = 2) => Array.from({length:count}, () => null);
+export const marksForPattern = (round, pattern) => Array.from({length:patternQuestionCount(pattern)}, (_,index) => round?.marks[pattern.id]?.[index] ?? null);
+export const patternMarked = (round, pattern) => marksForPattern(round, pattern).every(Boolean);
+const clean = (round, pattern) => marksForPattern(round, pattern).every(mark => mark === '○');
+
+export function canRemoveThirdQuestion(record, pattern) {
+  return patternQuestionCount(pattern) === 3 && Object.values(record.rounds)
+    .every(round => !round.marks[pattern.id]?.[2]);
+}
+
+export function setPatternQuestionCount(record, pattern, count) {
+  if (![2,3].includes(count) || (count === 2 && !canRemoveThirdQuestion(record,pattern))) return false;
+  pattern.questionCount = count;
+  if (count === 2) {
+    for (const round of Object.values(record.rounds)) {
+      if (round.marks[pattern.id]?.length > 2) round.marks[pattern.id] = round.marks[pattern.id].slice(0,2);
+    }
+  }
+  return true;
+}
 
 // A mark records the outcome of that attempt. A hold records current mastery.
 export function eligibility(record, round, pattern) {
-  const current = round.marks[pattern.id];
+  const current = marksForPattern(round,pattern);
   const previousDay = FINANCE_DAYS[FINANCE_DAYS.indexOf(round.day) - 1];
   const previous = Object.values(record.rounds)
     .filter(item => item.day === previousDay && item.completedAt)
     .sort((a,b) => b.completedAt.localeCompare(a.completedAt))[0];
-  const currentVerified = current?.length === 2 && current.every(mark => mark === '○' || mark === '△');
+  const currentVerified = current.every(mark => mark === '○' || mark === '△');
   const objective = round.day >= 4 && (pattern.objectivePassed || currentVerified);
   const advanced = round.day >= 14 && (
-    pattern.advancedPassed || (clean(current) && clean(previous?.marks[pattern.id]) &&
+    pattern.advancedPassed || (clean(round,pattern) && clean(previous,pattern) &&
       pattern.objective === '완료' && pattern.corrections)
   );
   return {objective: !pattern.held && objective, advanced: !pattern.held && advanced};
@@ -194,11 +214,12 @@ export function validFinanceBackup(records) {
       object(record.progress) && validProgress(record.progress) && Array.isArray(record.patterns) &&
       new Set(record.patterns.map(p => p?.id)).size === record.patterns.length &&
       record.patterns.every(p => object(p) && ['id','chapter','number','name'].every(k => text(p[k])) &&
+        (p.questionCount === undefined || [2,3].includes(p.questionCount)) &&
         ['archived','held','objectivePassed','advancedPassed','corrections'].every(k => flag(p[k])) && validProgress(p)) &&
       object(record.rounds) && Object.values(record.rounds).every(round => object(round) &&
         FINANCE_DAYS.includes(round.day) && flag(round.binder) && date(round.completedAt) &&
-        object(round.marks) && Object.entries(round.marks).every(([id, marks]) => record.patterns.some(p => p.id === id) &&
-          Array.isArray(marks) && marks.length === 2 && marks.every(m => m === null || MARKS.includes(m))) &&
+        object(round.marks) && Object.entries(round.marks).every(([id, marks]) => record.patterns.some(p => p.id === id &&
+          Array.isArray(marks) && [2,3].includes(marks.length) && marks.length <= patternQuestionCount(p) && marks.every(m => m === null || MARKS.includes(m)))) &&
         object(round.timer) && ['idle','armed','manual','finished','expired'].includes(round.timer.status) &&
         (round.timer.cycle === undefined || text(round.timer.cycle)) && time(round.timer.left) && time(round.timer.spent) && [round.timer.since,round.timer.until].every(t => t === null || time(t))
       ));

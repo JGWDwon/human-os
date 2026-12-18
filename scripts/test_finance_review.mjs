@@ -4,6 +4,7 @@ import {writeFileSync} from 'node:fs';
 import {storage} from '../src/utils/storage.js';
 import {
   advanceTimer, baseMs, changeFinanceTimer, eligibility, FINANCE_KEY, MARKS, newPattern,
+  marksForPattern, patternMarked, patternQuestionCount, setPatternQuestionCount, validFinanceBackup,
   newRound, newTimer, readFinance, remaining, setTimerAction, startFinanceFocus, updateFinance, writeFocusState, readFocus,
 } from '../src/utils/financeReview.mjs';
 
@@ -264,6 +265,8 @@ test('official release context survives JSON restore and PC snapshot encoding', 
   assert.match(context.note, /정식 운영 배포일/);
   assert.match(context.note, /0분으로 계산/);
   assert.equal(backup.version, '1.5');
+  assert.equal(context.appUsage.schemaVersion,1);
+  assert.ok(context.appUsage.features.some(feature=>feature.id==='finance'));
 
   const {meta,parts} = await encodeSnapshot(backup);
   const decoded = await decodeSnapshot(meta, parts);
@@ -279,4 +282,37 @@ test('official release context survives JSON restore and PC snapshot encoding', 
   assert.deepEqual(storage.getAllData().analysisContext, context);
   if (process.env.RELEASE_CONTEXT_FIXTURE_PATH)
     writeFileSync(process.env.RELEASE_CONTEXT_FIXTURE_PATH, JSON.stringify(payload));
+});
+
+test('a third example is required in new rounds without rewriting completed two-question history',()=>{
+  const {lecture,a}=fixture();
+  const [d1,d4,d7,d14]=lecture.reviews;
+  updateFinance(lecture,item=>{
+    delete item.patterns[0].questionCount; // older JSON
+    item.rounds[d1.id]={...newRound(1),completedAt:'2026-12-15T09:00:00Z',marks:{[a.id]:['○','△']}};
+    item.rounds[d4.id]={...newRound(4),marks:{[a.id]:['○','○']}};
+    return item;
+  });
+  let record=readFinance()[0], pattern=record.patterns[0];
+  assert.equal(patternQuestionCount(pattern),2);
+  assert.equal(patternMarked(record.rounds[d4.id],pattern),true);
+  assert.equal(setPatternQuestionCount(record,pattern,3),true);
+  assert.deepEqual(record.rounds[d1.id].marks[a.id],['○','△']);
+  assert.deepEqual(marksForPattern(record.rounds[d4.id],pattern),['○','○',null]);
+  assert.equal(patternMarked(record.rounds[d4.id],pattern),false);
+  assert.equal(eligibility(record,record.rounds[d4.id],pattern).objective,false);
+  record.rounds[d4.id].marks[a.id]=['○','○','△'];
+  assert.equal(patternMarked(record.rounds[d4.id],pattern),true);
+  assert.equal(eligibility(record,record.rounds[d4.id],pattern).objective,true);
+  assert.equal(setPatternQuestionCount(record,pattern,2),false);
+  record.rounds[d7.id]={...newRound(7),completedAt:'2026-12-21T09:00:00Z',marks:{[a.id]:['○','○','○']}};
+  record.rounds[d14.id]={...newRound(14),marks:{[a.id]:['○','○','○']}};
+  Object.assign(pattern,{objective:'완료',corrections:true});
+  assert.equal(eligibility(record,record.rounds[d14.id],pattern).advanced,true);
+  assert.ok(validFinanceBackup([record]));
+  updateFinance(lecture,()=>record);
+  const backup=storage.getAllData(); mem.clear();
+  assert.ok(storage.importData(backup,{replace:true}));
+  assert.deepEqual(readFinance()[0].rounds[d1.id].marks[a.id],['○','△']);
+  assert.deepEqual(readFinance()[0].rounds[d14.id].marks[a.id],['○','○','○']);
 });

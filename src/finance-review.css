@@ -91,9 +91,14 @@
 .finance-pattern h4{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem .8rem;font-size:1.12rem;font-weight:800}
 .finance-pattern h4 span{color:var(--text-secondary);font-size:.93rem}
 .finance-pattern h4 b{color:var(--hos-blue);border:1px solid currentColor;border-radius:6px;padding:.2rem .5rem;font-size:.93rem}
-.finance-form label:first-child{flex-basis:220px}
-.finance-form label:nth-child(3){flex-basis:250px}
+.finance-form{display:grid;grid-template-columns:minmax(120px,1.2fr) minmax(84px,.65fr) minmax(145px,1.4fr) minmax(86px,.6fr) auto;align-items:end;gap:8px}
+.finance-form label{min-width:0}
+.finance-form button{min-height:48px}
 .finance-form output{display:flex;align-items:center;min-height:44px;color:var(--hos-blue);font-weight:700}
+@media(max-width:850px){
+  .finance-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .finance-form label:nth-child(3){grid-column:1/-1}
+}
 .finance-reset{display:grid;gap:.6rem;padding:.8rem;border:1px solid var(--panel-border);border-radius:10px}
 .finance-review select option{background:var(--panel-bg);color:var(--text-primary)}
 
