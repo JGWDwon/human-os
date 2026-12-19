@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen } from 'lucide-react';
 import {
-  canRemoveThirdQuestion, changeFinanceTimer, eligibility, FINANCE_DAYS, FINANCE_EVENT, focusEnd, isLinkedFocus, MARKS,
+  availablePatternCatalog, canRemoveThirdQuestion, changeFinanceTimer, eligibility, FINANCE_DAYS, FINANCE_EVENT, focusEnd, isLinkedFocus, MARKS,
   marksForPattern, patternMarked, patternQuestionCount, setPatternQuestionCount,
   newFinance, newPattern, newRound, PROGRESS, readFinance, readFocus, reconcileFinanceTimers,
-  remaining, setTimerAction, updateFinance,
+  registeredPatternNumbers, remaining, setTimerAction, updateFinance,
 } from '../utils/financeReview.mjs';
 import { storage } from '../utils/storage';
 import { catalog as financeCatalog } from '../utils/financeCatalog.mjs';
@@ -23,7 +23,7 @@ const fmt = (ms, elapsed=false) => {
   const sec = elapsed ? Math.floor(ms / 1000) : Math.ceil(ms / 1000);
   return String(Math.floor(sec / 60)).padStart(2,'0') + ':' + String(sec % 60).padStart(2,'0');
 };
-const emptyPattern = {chapter:'', number:'', name:'', questionCount:2};
+const emptyPattern = {chapter:'', number:'', questionCount:2};
 const btn = 'btn btn-secondary';
 const savedProgress = {'미진입':'아직 시작 안 함', '진행 중':'풀던 부분이 있음', '완료':'끝까지 풀었음'};
 
@@ -39,12 +39,18 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
   const [resetId,setResetId] = useState(null);
   const [notice,setNotice] = useState('');
   const review = lecture.reviews.find(item => item.id === reviewId);
-  const record = readFinance().find(item => item.id === lecture.id) || newFinance(lecture);
+  const records = readFinance();
+  const lectures = storage.getLectures();
+  const record = records.find(item => item.id === lecture.id) || newFinance(lecture);
+  const registeredNumbers = registeredPatternNumbers(lectures,records,subject);
+  const availableCatalog = availablePatternCatalog(catalog,registeredNumbers);
+  const selectedChapter = availableCatalog[form.chapter] ? form.chapter : '';
+  const selectedName = availableCatalog[selectedChapter]?.[form.number] || '';
   const round = review && (record.rounds[reviewId] || newRound(review.dayOffset));
   const focus = readFocus();
   const done = Boolean(round?.completedAt || review?.isCompleted);
   const activeFocus = focusEnd(focus,now) && focus?.financeSession;
-  const activeLecture = activeFocus ? storage.getLectures().find(item => item.id === activeFocus.lectureId) : undefined;
+  const activeLecture = activeFocus ? lectures.find(item => item.id === activeFocus.lectureId) : undefined;
   const activeReview = activeLecture?.reviews.find(item => item.id === activeFocus.reviewId);
   const linked = focusEnd(focus,now) && isLinkedFocus(focus,lecture.id,reviewId);
   const focusLeft = linked ? Math.max(0,focus.endTime-now) : 0;
@@ -94,20 +100,29 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
   });
   const add = event => {
     event.preventDefault();
-    if (!form.name) return;
-    const existing = record.patterns.find(p => Number(p.number) === Number(form.number) &&
-      (p.chapter.endsWith(form.chapter) || p.name === form.name));
-    if (existing && !existing.archived) {
-      document.getElementById('pattern-'+existing.id)?.scrollIntoView({block:'center'});
+    if (!selectedName) return;
+    const latest = readFinance();
+    const latestNumbers = registeredPatternNumbers(storage.getLectures(),latest,subject);
+    if (latestNumbers.has(Number(form.number))) {
+      setForm(emptyPattern);
+      setNotice('이미 등록된 패턴이에요.');
       return;
     }
-    const pattern = existing || newPattern(form.chapter,form.number,form.name,form.questionCount);
+    const existing = latest.find(item => item.id === lecture.id)?.patterns.find(p => Number(p.number) === Number(form.number));
+    const pattern = existing || newPattern(selectedChapter,form.number,selectedName,form.questionCount);
     if (!apply(item => {
       if (existing) item.patterns.find(p => p.id === existing.id).archived = false;
       else item.patterns.push(pattern);
     })) return;
-    setForm({...emptyPattern,chapter:form.chapter});
+    setForm({...emptyPattern,chapter:selectedChapter});
     requestAnimationFrame(() => document.getElementById('pattern-'+pattern.id)?.scrollIntoView({block:'center'}));
+  };
+  const restorePattern = pattern => {
+    if (registeredPatternNumbers(storage.getLectures(),readFinance(),subject).has(Number(pattern.number))) {
+      setNotice('이미 다른 복습에 등록된 패턴이에요.');
+      return;
+    }
+    apply(item => {item.patterns.find(p => p.id === pattern.id).archived = false;});
   };
   const linkedCount = resetId === reviewId ? storage.financeCycleEntries(lecture.id,reviewId,round.timer.cycle).length : 0;
   const archived = record.patterns.filter(p => p.archived);
@@ -226,22 +241,19 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
           <li><strong>—</strong> 오늘은 안 풀었어요</li>
         </ul>
         <form className="finance-fields finance-form" onSubmit={add}>
-          <label>단원<select aria-label="단원" value={form.chapter} onChange={e => setForm({...emptyPattern,chapter:e.target.value})}>
-            <option value="">단원 선택</option>
-            {Object.keys(catalog).map((chapter,i) => <option key={chapter} value={chapter}>{String(i+1).padStart(2,'0')} · {chapter}</option>)}
+          <label>단원<select aria-label="단원" value={selectedChapter} disabled={!Object.keys(availableCatalog).length} onChange={e => setForm({...emptyPattern,chapter:e.target.value})}>
+            <option value="">{Object.keys(availableCatalog).length ? '단원 선택' : '모든 패턴 등록 완료'}</option>
+            {Object.keys(catalog).map((chapter,i) => availableCatalog[chapter] && <option key={chapter} value={chapter}>{String(i+1).padStart(2,'0')} · {chapter}</option>)}
           </select></label>
-          <label>패턴 번호<select aria-label="패턴 번호" disabled={!form.chapter} value={form.number} onChange={e => {
-            const number = e.target.value;
-            setForm({...form,number,name:catalog[form.chapter][number] || ''});
-          }}>
+          <label>패턴 번호<select aria-label="패턴 번호" disabled={!selectedChapter} value={selectedName ? form.number : ''} onChange={e => setForm({...form,number:e.target.value})}>
             <option value="">번호 선택</option>
-            {Object.keys(catalog[form.chapter] || {}).sort().map(n => <option key={n} value={n}>패턴 {n}</option>)}
+            {Object.keys(availableCatalog[selectedChapter] || {}).sort().map(n => <option key={n} value={n}>패턴 {n}</option>)}
           </select></label>
-          <label>패턴 이름<output aria-live="polite">{form.name || '번호를 고르면 표시돼요'}</output></label>
+          <label>패턴 이름<output aria-live="polite">{selectedName || '번호를 고르면 표시돼요'}</output></label>
           <label>패턴기출 수<select aria-label="패턴기출 수" value={form.questionCount} onChange={e => setForm({...form,questionCount:Number(e.target.value)})}>
             <option value={2}>2문제</option><option value={3}>3문제</option>
           </select></label>
-          <button type="submit" className="btn btn-primary" disabled={!form.name}>패턴 추가</button>
+          <button type="submit" className="btn btn-primary" disabled={!selectedName}>패턴 추가</button>
         </form>
         {!activePatterns.length && <p>복습에 사용할 패턴을 등록해 주세요.</p>}
         {activePatterns.map(pattern => {
@@ -332,7 +344,7 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
           <summary>목록에서 뺀 패턴 {archived.length}개</summary>
           {archived.map(p => <div className="finance-heading" key={p.id}>
             <span>{p.chapter} · 패턴 {p.number} · {p.name}</span>
-            <button className={btn} onClick={() => apply(item => {item.patterns.find(q => q.id === p.id).archived=false;})}>기록과 함께 복원</button>
+            <button className={btn} disabled={registeredNumbers.has(Number(p.number))} onClick={() => restorePattern(p)}>{registeredNumbers.has(Number(p.number)) ? '다른 복습에 등록됨' : '기록과 함께 복원'}</button>
           </div>)}
         </details>}
       </section>

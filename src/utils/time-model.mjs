@@ -12,6 +12,23 @@ export function interval(startDate,startTime,endDate,endTime,type){
 export function plannerClip(date,event){const start=minute(date,'05:00'),end=start+DAY;const a=Math.max(start,event.start),b=Math.min(end,event.end);return b>a?{start:a-start,end:b-start,type:event.type}:null;}
 export function overlaps(events){const out=[];for(let i=0;i<events.length;i++)for(let j=i+1;j<events.length;j++){const start=Math.max(events[i].start,events[j].start),end=Math.min(events[i].end,events[j].end);if(end>start)out.push({i,j,minutes:end-start});}return out;}
 export function sleepInterval(wakeDate,bedTime,wakeTime,kind){if(!['prev','same'].includes(kind))throw Error('Unknown bed date');const wake=minute(wakeDate,wakeTime),bed=minute(wakeDate,bedTime)-(kind==='prev'?DAY:0);if(wake<=bed||wake-bed>DAY)throw Error('Invalid sleep interval');return {start:bed,end:wake,type:'sleep'};}
+
+// The header follows the waking date, and the grid follows its 05:00–05:00 window.
+export function plannerSleep(date, logs) {
+ const clips = [];
+ let totalMinutes = 0;
+ for (const [wakeDate, log] of logs) {
+  if (!log?.bedTime || !log?.wakeTime) continue;
+  try {
+   const kind = log.bedDateType || inferBedDateType(log.bedTime, log.wakeTime);
+   const event = sleepInterval(wakeDate, log.bedTime, log.wakeTime, kind);
+   if (wakeDate === date) totalMinutes = event.end - event.start;
+   const clip = plannerClip(date, event);
+   if (clip) clips.push(clip);
+  } catch { /* Ignore invalid sleep records. */ }
+ }
+ return {totalMinutes, clips};
+}
 // The storage key is the calendar date of the end of a session.
 export function sessionInterval(day,startTime,endTime,type){
  const end=minute(day,endTime);let start=minute(day,startTime);if(start>end)start-=DAY;if(start===end)throw Error('Empty session');return {start,end,type};

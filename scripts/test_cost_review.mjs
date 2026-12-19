@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {storage} from '../src/utils/storage.js';
 import {
-  baseMs, changeFinanceTimer, financeResumeTarget, isPatternReviewLecture, newPattern,
-  newRound, readFinance, startFinanceFocus, updateFinance, writeFocusState
+  availablePatternCatalog, baseMs, changeFinanceTimer, financeResumeTarget, isPatternReviewLecture, newPattern,
+  newRound, readFinance, registeredPatternNumbers, startFinanceFocus, updateFinance, writeFocusState
 } from '../src/utils/financeReview.mjs';
 import {costCatalog} from '../src/utils/costCatalog.mjs';
+import {catalog as financeCatalog} from '../src/utils/financeCatalog.mjs';
 
 const mem = new Map();
 globalThis.localStorage = {getItem:key => mem.get(key) ?? null, setItem:(key,value) => mem.set(key,String(value)), removeItem:key => mem.delete(key)};
@@ -92,4 +93,61 @@ test('ordinary cost schedules in historical backups keep their original dates an
   const added = storage.addLecture('원가','새 원가 일정',date);
   assert.ok(isPatternReviewLecture(added));
   assert.notEqual(added.reviews[1].targetDate,restored.reviews[1].targetDate);
+});
+
+test('pattern choices hide registrations across schedules by subject and hide only exhausted chapters', () => {
+  mem.clear();
+  const finance = storage.addLecture('재무','first',date);
+  const nextFinance = storage.addLecture('재무','second',date);
+  const cost = storage.addLecture('원가','cost',date);
+  const available = (subject,catalog) => availablePatternCatalog(catalog,
+    registeredPatternNumbers(storage.getLectures(),readFinance(),subject));
+  assert.deepEqual(available('재무',financeCatalog),financeCatalog);
+  assert.deepEqual(available('원가',costCatalog),costCatalog);
+  updateFinance(finance,record=>{
+    delete record.subject; // Existing backup without subject or normalized chapter names.
+    record.patterns.push(newPattern('Ch.01 재고자산','1','기말 재고자산에 포함될 항목'),
+      newPattern('재고자산','02','저가법'));
+    return record;
+  });
+  assert.deepEqual(Object.keys(available('재무',financeCatalog)['재고자산']),['03']);
+  assert.deepEqual(available('원가',costCatalog),costCatalog);
+
+  updateFinance(nextFinance,record=>{
+    record.patterns.push(newPattern('재고자산','03','소매재고법 (심화)'));
+    return record;
+  });
+  assert.equal(available('재무',financeCatalog)['재고자산'],undefined);
+  assert.equal(Object.keys(available('재무',financeCatalog))[0],'유형자산');
+  updateFinance(cost,record=>{
+    record.patterns.push(newPattern('원가회계의 기초','01','제조원가의 흐름'));
+    return record;
+  });
+  assert.deepEqual(Object.keys(available('원가',costCatalog)['원가회계의 기초']),['02']);
+  updateFinance(cost,record=>{
+    record.patterns.push(newPattern('원가회계의 기초','02','보조부문원가의 배분'));
+    return record;
+  });
+  assert.equal(available('원가',costCatalog)['원가회계의 기초'],undefined);
+
+  const before = storage.getAllData();
+  mem.clear();
+  assert.ok(storage.importData(before,{replace:true}));
+  assert.equal(available('재무',financeCatalog)['재고자산'],undefined);
+  assert.equal(available('원가',costCatalog)['원가회계의 기초'],undefined);
+  assert.deepEqual(readFinance(),before.financeReviews);
+
+  updateFinance(finance,record=>{
+    record.patterns[1].archived = true;
+    return record;
+  });
+  assert.deepEqual(Object.keys(available('재무',financeCatalog)['재고자산']),['02']);
+  assert.equal(available('원가',costCatalog)['원가회계의 기초'],undefined);
+  storage.deleteLecture(nextFinance.id);
+  assert.deepEqual(Object.keys(available('재무',financeCatalog)['재고자산']),['02','03']);
+});
+
+test('when every pattern is registered the catalog has no selectable chapters', () => {
+  const registered = new Set(Object.values(costCatalog).flatMap(Object.keys).map(Number));
+  assert.deepEqual(availablePatternCatalog(costCatalog,registered),{});
 });

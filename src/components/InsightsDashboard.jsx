@@ -173,7 +173,7 @@ export default function InsightsDashboard({ onClose }) {
     weeklyTrend.forEach(d => {
       const dLog = storage.getDailyLogByDate(d.dateStr);
       if (dLog && dLog.bedTime && dLog.wakeTime) {
-        const dur = calculateSleepDuration(dLog.bedTime, dLog.wakeTime);
+        const dur = calculateSleepDuration(dLog.bedTime, dLog.wakeTime, dLog.bedDateType);
         if (dur && dur.totalMinutes > 0) {
           sum += dur.totalMinutes;
           daysWithSleep++;

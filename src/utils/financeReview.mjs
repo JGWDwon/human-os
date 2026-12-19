@@ -11,6 +11,19 @@ export const isPatternReviewSubject = subject => PATTERN_SUBJECTS.includes(subje
 // Cost schedules created before the dedicated review feature retain their original workflow.
 export const isPatternReviewLecture = lecture => Boolean(lecture &&
   (isFinance(lecture.subject) || (lecture.subject === '원가' && lecture.reviewMode === 'pattern')));
+
+export function registeredPatternNumbers(lectures, records, subject) {
+  const lectureIds = new Set(lectures.filter(lecture =>
+    lecture.subject === subject && isPatternReviewLecture(lecture)).map(lecture => lecture.id));
+  return new Set(records.filter(record => lectureIds.has(record.id))
+    .flatMap(record => record.patterns.filter(pattern => !pattern.archived).map(pattern => Number(pattern.number))));
+}
+
+export function availablePatternCatalog(catalog, registeredNumbers) {
+  return Object.fromEntries(Object.entries(catalog).map(([chapter, patterns]) => [
+    chapter, Object.fromEntries(Object.entries(patterns).filter(([number]) => !registeredNumbers.has(Number(number))))
+  ]).filter(([, patterns]) => Object.keys(patterns).length));
+}
 export const baseMs = day => minutes[day] * 60000;
 export const newTimer = day => ({status:'idle', left:baseMs(day), spent:0, since:null, until:null});
 const newProgress = () => ({objective:'미진입', advanced:'미진입'});

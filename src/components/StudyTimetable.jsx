@@ -1,8 +1,8 @@
 import { unionMinutes } from '../utils/time-model.mjs';
-import { minute, sleepInterval, plannerClip } from '../utils/time-model.mjs';
+import { minute, plannerSleep, plannerClip } from '../utils/time-model.mjs';
 import React, { useState, useMemo, useEffect } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
-import { storage, getSubjectColor, calculateSleepDuration } from '../utils/storage';
+import { storage, getSubjectColor } from '../utils/storage';
 import { recordedMinutes, readPomodoroRecords } from '../utils/recordCoverage';
 
 // 24 Hours starting at 05:00 to 04:00 next morning (matching 05:00 AM daily start study planner)
@@ -93,7 +93,6 @@ const buildActiveMatrixForDate = (dateStr, subjectsList = null, coverage = null)
   let totalLectureMinutes = 0;
   let totalReviewMinutes = 0;
   let totalMealMinutes = 0;
-  let totalSleepMinutes = 0;
 
   // 1. Map sleep session (lifestyle foundation) in calm violet (#8b5cf6)
   // 플래너 레이아웃은 [5시~23시] (당일 새벽/주간/야간) + [0시~4시] (당일 밤이 이어지는 익일 새벽) 순서입니다.
@@ -135,22 +134,15 @@ const buildActiveMatrixForDate = (dateStr, subjectsList = null, coverage = null)
     }
   };
 
-  const eventClips = [];
-  for (const offset of [-1,0,1]) {
+  const {totalMinutes: totalSleepMinutes, clips: sleepClips} = plannerSleep(dateStr, [-1,0,1].map(offset => {
     const wakeDate = changeDayBy(dateStr, offset);
-    const log = storage.getDailyLogByDate(wakeDate);
-    if (!log?.bedTime || !log?.wakeTime) continue;
-    try {
-      const kind = log.bedDateType || (log.bedTime > log.wakeTime ? 'prev' : 'same');
-      const event = sleepInterval(wakeDate, log.bedTime, log.wakeTime, kind);
-      const clip = plannerClip(dateStr,event);
-      if (!clip) continue;
-      eventClips.push(clip);
-      totalSleepMinutes += clip.end - clip.start;
-      const a = clip.start + 300, b = clip.end + 300;
-      markSleepRange(5,23,a,Math.min(b,1440));
-      markSleepRange(0,4,Math.max(0,a-1440),b-1440);
-    } catch { /* invalid record: do not invent a sleep interval */ }
+    return [wakeDate, storage.getDailyLogByDate(wakeDate)];
+  }));
+  const eventClips = [...sleepClips];
+  for (const clip of sleepClips) {
+    const a = clip.start + 300, b = clip.end + 300;
+    markSleepRange(5,23,a,Math.min(b,1440));
+    markSleepRange(0,4,Math.max(0,a-1440),b-1440);
   }
 
   // 2. Map study sessions (lecture / review) over sleep if any
@@ -752,7 +744,7 @@ export default function StudyTimetable({
                           )}
                           {day.data.conflictMinutes > 0 && <span title="원본 기록을 유지했습니다. 겹치는 수면·학습·식사·휴식 기록을 확인하세요." style={{color:"var(--hos-red)",fontSize:11}}>중첩 {day.data.conflictMinutes}분</span>}
                           {day.data.totalSleepMinutes > 0 && (
-                            <div style={{
+                            <div title="해당 날짜에 기상한 수면 전체 시간" style={{
                               fontSize: "0.78rem",
                               color: "var(--hos-purple)",
                               background: 'rgba(139, 92, 246, 0.14)',
