@@ -1,7 +1,7 @@
 import { FINANCE_EVENT, PATTERN_SUBJECTS, financeResumeTarget } from './utils/financeReview.mjs';
 import { Sun, Moon } from 'lucide-react';
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { Settings, BarChart2, Zap, Trophy, Download, Upload, X, BookOpen, Target, RotateCw, Bookmark, Shield } from 'lucide-react';
+import { Settings, BarChart2, Zap, Trophy, Download, Upload, X, BookOpen, Target, RotateCw, Bookmark, Shield, Compass } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { demoTarget } from './utils/financeDemo';
 import PomodoroTracker from './components/PomodoroTracker';
@@ -15,6 +15,7 @@ import SupplementaryModal from './components/SupplementaryModal';
 import RecoverySystem from './components/RecoverySystem';
 import RecoveryNotice from './components/RecoveryNotice';
 import SleepReminder from './components/SleepReminder';
+import { ActionPrinciple, ThoughtGuide } from './components/ThoughtGuide';
 import useRecovery from './utils/useRecovery';
 import { storage } from './utils/storage';
 import { Capacitor } from '@capacitor/core';
@@ -29,6 +30,7 @@ function App() {
   const [theme, setTheme] = useState(() => { try { return localStorage.getItem('humanos_ui_theme_v12') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; } });
   useEffect(() => { document.documentElement.dataset.hosTheme = theme; try { localStorage.setItem('humanos_ui_theme_v12', theme); } catch {} }, [theme]);
   const [activeView, setActiveView] = useState(() => demoTarget() ? 'finance-review' : 'main'); // 'main' | 'ebbinghaus' | 'insights' | 'settings'
+  const [thoughtGuideOpen, setThoughtGuideOpen] = useState(false);
   const [recoveryEntry, setRecoveryEntry] = useState(null);
   const recovery = useRecovery(activeView === 'recovery');
   const openRecovery = (target, rules) => {
@@ -292,6 +294,7 @@ function App() {
               recovery.clearDeferred();
             }}><Shield size={20}/><span>회복지원</span>{recovery.active && <i className="recovery-pending" aria-hidden="true" />}</button>
             <button aria-label="성장 리포트" title="성장 리포트" aria-current={activeView === 'insights' ? 'page' : undefined} onClick={() => setActiveView('insights')}><BarChart2 size={20}/><span>성장 리포트</span></button>
+            <button type="button" className="hos-thought-shortcut" aria-label="생각이 많아질 때" title="생각이 많아질 때" aria-haspopup="dialog" onClick={() => setThoughtGuideOpen(true)}><Compass size={20} aria-hidden="true"/><span>생각이 많아질 때</span></button>
           </nav>
           <div className="hos6-sidebar-foot">
             <div className="hos6-sidebar-tools" role="group" aria-label="화면 도구">
@@ -327,6 +330,7 @@ function App() {
             <button type="button" className="hos-exam-card" onClick={() => setShowDDayModal(true)}><Target size={22}/>{!dDays.length && <span>D-day 설정</span>}{dDays.map((d,idx)=><div key={d.id || idx}><span className="hos-label">{d.label}</span><strong>{calcDDay(d.targetDate) || '-'}</strong></div>)}</button>
           </div>
         </header>
+        {activeView === 'main' && <ActionPrinciple onOpen={() => setThoughtGuideOpen(true)} />}
         {recoveryNotice}
 
         {/* MAIN VIEWS & CONTENT AREA */}
@@ -531,6 +535,7 @@ function App() {
         <SubjectModal isOpen={showSubjectModal} onClose={() => setShowSubjectModal(false)} />
         <SupplementaryModal isOpen={showSupplementaryModal} onClose={() => setShowSupplementaryModal(false)} />
         <SleepReminder />
+        {thoughtGuideOpen && <ThoughtGuide onClose={() => setThoughtGuideOpen(false)} />}
       </div>
     </>
   );

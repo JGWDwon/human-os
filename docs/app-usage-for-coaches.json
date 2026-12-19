@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "rc7-three-timer-modes-and-notification-chime",
+  "revision": "rc7-action-principle-and-thought-guide",
   "backupVersion": "1.5",
   "interpretation": "이 안내는 해당 소스 또는 백업을 생성한 앱의 사용법입니다. 이전 날짜의 기록에 최신 규칙을 소급 적용하지 않으며, 사용법은 실제 사용이나 개선 효과의 증거가 아닙니다. 누락 항목과 미기록 날짜는 0으로 해석하지 않습니다.",
   "features": [
@@ -13,6 +13,7 @@
     {"id":"vacation","title":"여행·휴가","usage":"당일 휴가를 월 4회까지 사용하면 오늘 이후 예정된 미완료 복습이 하루씩 밀린다. 당일 취소로 일정과 사용 횟수를 복구한다. 2026년 12월 25일에만 월 4회 차감 없이 하루 특별휴가를 사용할 수 있으며 당일 취소도 가능하다.","data":"vacations 및 변경된 targetDate는 등록·조정 이력이다. specialVacation=christmas-2026은 해당 날짜의 특별휴가이고 countsTowardQuota=false이므로 일반 월간 휴가 사용 횟수에 포함하지 않는다. 실제 휴식이나 복습 수행과 구분한다."},
     {"id":"supplement","title":"보충 슬롯","usage":"어려운 문제를 보충 슬롯으로 남기고 나중에 다시 볼 수 있다.","data":"supplementarySlots 등록·완료 상태를 구분한다. 미완료가 곧 풀이 불능을 뜻하지 않는다."},
     {"id":"scoring","title":"점수화와 과목 관리","usage":"점수화 활성 기준에 해당하는 신규 과목만 기존 점수 규칙을 사용한다. 등록된 과목의 색상과 표시 순서를 관리할 수 있다.","data":"subjectRegistrations, scoringEnabledAt과 lectures의 점수화 상태가 판단 근거다. subjectOrder는 표시 순서, subjectColors는 색상 설정이며 학습 우선순위의 확정 근거가 아니다."},
-    {"id":"backup","title":"JSON 백업 및 PC 분석","usage":"학습 자료를 JSON으로 백업하거나 PC 분석 프로그램에 전달한다.","data":"analysisContext.appUsage는 백업 생성 당시 안내다. 공식 운영 배포일, 기록의 기간, 앱 기능의 실제 적용 여부를 구분한다."}
+    {"id":"backup","title":"JSON 백업 및 PC 분석","usage":"학습 자료를 JSON으로 백업하거나 PC 분석 프로그램에 전달한다.","data":"analysisContext.appUsage는 백업 생성 당시 안내다. 공식 운영 배포일, 기록의 기간, 앱 기능의 실제 적용 여부를 구분한다."},
+    {"id":"thought-guide","title":"행동 원칙 및 불확실성 대응 가이드","usage":"공부방 상단에서 행동 원칙을 읽고, 생각이 많아질 때 버튼으로 상황별 기존 반응과 연습할 반응, 세 가지 핵심 질문을 열람한다. 공부법이나 계획에 관한 판단은 학습을 마친 뒤 또는 주간 분석 때 검토하도록 안내한다.","data":"읽기 전용 안내다. 열람 여부나 실천 여부는 자동 기록하지 않으며 점수, 달성률, 필수 기록 항목이 없다. JSON의 앱 사용법으로 가이드의 취지를 이해할 수 있으나 실제 사용 여부나 효과를 추정하지 않는다."}
   ]
 }
