@@ -4,6 +4,8 @@ import { DAILY_LOG_EVENT, RECOVERY_RECORD_EVENT } from './recovery.mjs';
 import { RECOVERY_KEY, RECOVERY_SETTINGS_EVENT } from './recoveryStorage.mjs';
 import { recoveryBackup, restoreRecoveryBackup, validRecoveryBackup } from './recoveryBackup.mjs';
 import appUsage from '../../docs/app-usage-for-coaches.json' with { type:'json' };
+export const CHRISTMAS_VACATION_DATE = '2026-12-25';
+export const CHRISTMAS_VACATION_ID = 'christmas-2026';
 function financeCompletion(round, review, localDate) {
   if (!round?.completedAt) return {};
   const completedDate = localDate(new Date(round.completedAt));
@@ -3166,10 +3168,13 @@ export const storage = {
     this._dispatchSync();
   },
 
-  useVacationToday(now = new Date()) {
+  useVacationToday(now = new Date(), {christmas = false} = {}) {
     const date = this._dateToStr(now);
+    if (christmas && date !== CHRISTMAS_VACATION_DATE) {
+      return { success: false, reason: '1225 특별휴가는 2026년 12월 25일에만 사용할 수 있어요.' };
+    }
     if (this.isVacationDate(date)) return { success: false, reason: '오늘은 이미 휴가일이에요.' };
-    if (this.getMonthlyVacationQuota(date.slice(0, 7)).remaining === 0) {
+    if (!christmas && this.getMonthlyVacationQuota(date.slice(0, 7)).remaining === 0) {
       return { success: false, reason: '이번 달 휴가 4회를 모두 사용했어요.' };
     }
 
@@ -3190,7 +3195,8 @@ export const storage = {
     const reservedAt = now.toISOString();
     const entry = {
       id: 'vac_today_' + date, date, startDate: date, endDate: date,
-      days: 1, reservedAt, appliedAt: reservedAt, countsTowardQuota: true, reviewOnly: true, reviewMoves,
+      days: 1, reservedAt, appliedAt: reservedAt, countsTowardQuota: !christmas, reviewOnly: true, reviewMoves,
+      ...(christmas ? {specialVacation: CHRISTMAS_VACATION_ID} : {}),
     };
     this._saveVacationChange([entry, ...vacations], lectures, reviewMoves.length);
     return { success: true, date, count: reviewMoves.length };
