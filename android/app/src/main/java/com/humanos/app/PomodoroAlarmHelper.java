@@ -177,10 +177,7 @@ public class PomodoroAlarmHelper {
      */
     private static void fallbackPlayRingtone(Context context, AudioAttributes audioAttributes) {
         try {
-            Uri alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);
-            if (alarmUri == null) {
-                alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
-            }
+            Uri alarmUri = Uri.parse("android.resource://" + context.getPackageName() + "/raw/bell2");
             sRingtone = RingtoneManager.getRingtone(context, alarmUri);
             if (sRingtone != null) {
                 if (audioAttributes != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {

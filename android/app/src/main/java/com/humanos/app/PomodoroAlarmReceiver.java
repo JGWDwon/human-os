@@ -35,9 +35,10 @@ public class PomodoroAlarmReceiver extends BroadcastReceiver {
         }
 
         // 2. 상태바 헤드업 알림 팝업 발송 (화면 상단 슬라이드 팝업 강제)
+        boolean notificationPosted = false;
         try {
             NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) {
+            if (nm != null && (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || nm.areNotificationsEnabled())) {
                 Intent tapIntent = new Intent(context, MainActivity.class);
                 tapIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 int flags = PendingIntent.FLAG_UPDATE_CURRENT;
@@ -48,7 +49,7 @@ public class PomodoroAlarmReceiver extends BroadcastReceiver {
 
                 Uri soundUri = Uri.parse("android.resource://" + context.getPackageName() + "/raw/bell2");
 
-                NotificationCompat.Builder builder = new NotificationCompat.Builder(context, "pomodoro-headsup-v8")
+                NotificationCompat.Builder builder = new NotificationCompat.Builder(context, "pomodoro-headsup-v9")
                     .setSmallIcon(R.mipmap.ic_launcher)
                     .setContentTitle("성장의 숲 🍅 집중 완료!")
                     .setContentText("🎉 목표 집중 시간이 완료되었습니다! 수고하셨습니다.")
@@ -62,17 +63,21 @@ public class PomodoroAlarmReceiver extends BroadcastReceiver {
                     .setVibrate(new long[]{0, 200, 100, 200, 100, 400});
 
                 nm.notify(1002, builder.build());
+                notificationPosted = true;
                 Log.i(TAG, "Heads-up notification posted from receiver");
             }
         } catch (Exception e) {
             Log.e(TAG, "Failed to post native notification from receiver: " + e.getMessage());
         }
 
-        // 3. USAGE_ALARM 오디오 스트림으로 종소리(bell2) 직접 재생 (강의/유튜브 소리 Ducking)
-        try {
-            PomodoroAlarmHelper.playAlarmSound(context);
-        } catch (Exception e) {
-            Log.e(TAG, "Failed to play alarm sound from receiver: " + e.getMessage());
+        // The notification channel plays the chime. Only fall back to direct
+        // playback when posting the notification was impossible.
+        if (!notificationPosted) {
+            try {
+                PomodoroAlarmHelper.playAlarmSound(context);
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to play alarm sound from receiver: " + e.getMessage());
+            }
         }
 
         // 4. 알람 발생 타임스탬프 기록 (앱 복귀 시 소리 중복 재생 방지)

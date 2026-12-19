@@ -27,7 +27,7 @@ public class MainActivity extends BridgeActivity {
       NotificationManager notificationManager =
         (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
       if (notificationManager != null) {
-        String channelId = "pomodoro-headsup-v8";
+        String channelId = "pomodoro-headsup-v9";
         CharSequence channelName = "Pomodoro Heads-Up Alarm (뽀모도로 알람 및 헤드업 팝업)";
         String channelDesc = "뽀모도로 완료 시 화면 상단에 슬라이드 팝업과 알람음이 울리는 최고 중요도 채널";
         int importance = NotificationManager.IMPORTANCE_HIGH;
@@ -49,6 +49,15 @@ public class MainActivity extends BridgeActivity {
         channel.setSound(soundUri, audioAttributes);
 
         notificationManager.createNotificationChannel(channel);
+
+        // The focus alert already supplied the chime when a recovery notice is
+        // generated from that same focus record. Keep the second notice visible.
+        NotificationChannel recoveryQuiet = new NotificationChannel(
+          "humanos-recovery-quiet-v1", "회복지원 (집중 완료 직후)", NotificationManager.IMPORTANCE_HIGH);
+        recoveryQuiet.setSound(null, null);
+        recoveryQuiet.enableVibration(false);
+        recoveryQuiet.setLockscreenVisibility(android.app.Notification.VISIBILITY_PRIVATE);
+        notificationManager.createNotificationChannel(recoveryQuiet);
       }
     }
   }

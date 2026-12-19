@@ -3,15 +3,15 @@ import { inferBedDateType } from '../utils/time-model.mjs';
 import { minute, sessionInterval } from '../utils/time-model.mjs';
 import { FocusClock, StudyMetric } from './WorkspaceUI';
 import { useState, useEffect, useRef, useMemo, useImperativeHandle } from 'react';
-import { Plus, CalendarDays, Trash2, Clock, Play, Pause, RotateCcw, Bell, Check, BookOpen, Target, X, UtensilsCrossed, Headphones, Moon, Sun, Edit2, Bookmark, CheckSquare, Square, ExternalLink, Sparkles, Zap } from 'lucide-react';
+import { Plus, CalendarDays, Trash2, Clock, Play, Pause, RotateCcw, Bell, Check, BookOpen, Target, X, UtensilsCrossed, Headphones, Sun, Edit2, Bookmark, CheckSquare, Square, ExternalLink, Sparkles, Zap } from 'lucide-react';
 import { financeCompletionSoundOwner, isPatternReviewSubject, isLinkedFocus, readFocus, startFinanceFocus, writeFocusState } from '../utils/financeReview.mjs';
 import MealPresetPicker from './MealPresetPicker';
 import { storage, getSubjectColor, calculateSleepDuration } from '../utils/storage';
 import mushroomImg from '../assets/mushroom.png';
-import bell2Sound from '../assets/bell2.mp3';
+import { prepareNotificationAudio, playNotificationAudio } from '../utils/notificationAudio.js';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import { ensurePopupChannel, notifyFinanceCompletion } from '../utils/pomodoroNotifications';
+import { cancelFocusNotifications, ensurePopupChannel, notifyFinanceCompletion, notifyImmediateCompletion, notifyScheduledFocusCompletion, retireRestTimer, scheduleFocusNotification } from '../utils/pomodoroNotifications.js';
 import SubjectModal from './SubjectModal';
 import confetti from 'canvas-confetti';
 
@@ -20,27 +20,11 @@ const PomodoroNative = registerPlugin('PomodoroNative');
 const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
 let globalAudioCtx = null;
-let decodedBellBuffer = null;
-
-const loadBellSound = async (audioCtx) => {
-  try {
-    const response = await fetch(`${bell2Sound}?v=20261112_restored`, { cache: 'no-store' });
-    const arrayBuffer = await response.arrayBuffer();
-    decodedBellBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-  } catch (e) {
-    console.error('Failed to load/decode bell2.mp3:', e);
-  }
-};
-
 const cancelNativeAlarm = async () => {
-  if (Capacitor.isNativePlatform()) {
-    try {
-      await PomodoroNative.cancel();
-    } catch (e) {}
-    try {
-      await LocalNotifications.cancel({ notifications: [{ id: 1001 }, { id: 1002 }] });
-    } catch (e) {}
-  }
+  if (!Capacitor.isNativePlatform()) return;
+  const cancelled = cancelFocusNotifications();
+  try { await PomodoroNative.cancel(); } catch { /* Older APKs may not expose this plugin. */ }
+  await cancelled;
 };
 
 function financeLog(focus, end) {
@@ -52,7 +36,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   // Timer Mode: 'lecture' (🎧 강의 수강) | 'review' (📖 복습·자습) | 'meal' (🍱 식사 시간)
   const [activeTimerMode, setActiveTimerMode] = useState(() => {
     const saved = localStorage.getItem('human_os_timer_mode_v1');
-    if (saved === 'lecture' || saved === 'meal' || saved === 'rest') return saved;
+    if (saved === 'lecture' || saved === 'meal') return saved;
     return 'review'; // default to review (covers legacy 'study' as well)
   });
 
@@ -212,25 +196,14 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   // [수정 사항 1] 셈회 1일차 복습 2h 컷 백그라운드 카운트 알림 상태
   const [semhoeAlertToast, setSemhoeAlertToast] = useState(null);
 
-  // [수정 사항 2] 일시정지(pause) 3분기 모달 & 15·20분 회복 타이머 상태
+  // 일시정지 사유 선택
   const [showPauseReasonModal, setShowPauseReasonModal] = useState(false);
-  const [pauseModalStep, setPauseModalStep] = useState('select'); // 'select' | 'boredom' | 'fatigue'
-  const [restTimerState, setRestTimerState] = useState(() => {
-    try {
-      const saved = localStorage.getItem('human_os_rest_timer_v1');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.isRunning && parsed.restEndTimestamp) {
-          const remainingSecs = Math.max(0, Math.ceil((parsed.restEndTimestamp - Date.now()) / 1000));
-          return { ...parsed, remainingSecs };
-        }
-      }
-    } catch (e) {}
-    return { isRunning: false, restEndTimestamp: null, restTimerMins: 15, remainingSecs: 0 };
-  });
-  const [isRestAlarmFlashing, setIsRestAlarmFlashing] = useState(false);
-  const [showRestCompleteModal, setShowRestCompleteModal] = useState(false);
+  const [pauseModalStep, setPauseModalStep] = useState('select'); // 'select' | 'boredom'
   const pauseReasonRef = useRef({ pauseReason: null, restTimerMins: null });
+
+  useEffect(() => {
+    retireRestTimer().catch(console.warn);
+  }, []);
 
   useEffect(() => {
     const handleSlotsUpdated = () => {
@@ -355,7 +328,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
           }
         }
         if (parsed.isRunning) {
-          const remaining = Math.max(0, (parsed.financeSession ? Math.ceil : Math.round)((parsed.endTime - Date.now()) / 1000));
+          const remaining = Math.max(0, Math.ceil((parsed.endTime - Date.now()) / 1000));
           if (remaining <= 0) {
             // Timer finished while app was closed / suspended
             return {
@@ -402,12 +375,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       isLinkedFocus(timerState,target.lectureId,target.reviewId)) : null;
 
   const handleSwitchMode = (mode) => {
-    if (restTimerState.isRunning && mode !== 'rest') { alert('휴식을 먼저 종료해주세요.'); return; }
     if (mealTimerState.isRunning && mode !== 'meal') { alert('식사를 먼저 종료해주세요.'); return; }
-    if (mode === 'rest') {
-      if (timerState.isRunning) { alert('공부를 일시정지하거나 완료해주세요.'); return; }
-      setActiveTimerMode('rest'); localStorage.setItem('human_os_timer_mode_v1','rest'); return;
-    }
     if (mode === activeTimerMode) return;
     if (timerState.isRunning && timerState.financeSession && mode === 'lecture') {
       alert('진행 중인 ' + timerState.currentSubject + ' 복습을 먼저 일시정지하거나 완료해주세요.');
@@ -539,7 +507,6 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   const wakeLockRef = useRef(null);
   const bgAudioRef = useRef(null);
   const isCompletingRef = useRef(false);
-  const lastBellPlayTsRef = useRef(0);
   const lastCompletedTimerTsRef = useRef(0);
   const lastNaturalFinanceRef = useRef(null);
 
@@ -588,7 +555,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
         requestWakeLock();
         
         // Catch-up if timer expired while backgrounded
-        const remaining = Math.max(0, (timerState.financeSession ? Math.ceil : Math.round)((timerState.endTime - Date.now()) / 1000));
+        const remaining = Math.max(0, Math.ceil((timerState.endTime - Date.now()) / 1000));
         if (remaining <= 0) {
           if (intervalRef.current) clearInterval(intervalRef.current);
           handleTimerComplete(true);
@@ -638,7 +605,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   useEffect(() => {
     if (timerState.isRunning) {
       intervalRef.current = setInterval(() => {
-        const remaining = Math.max(0, (timerState.financeSession ? Math.ceil : Math.round)((timerState.endTime - Date.now()) / 1000));
+        const remaining = Math.max(0, Math.ceil((timerState.endTime - Date.now()) / 1000));
         
         if (remaining <= 0) {
           handleTimerComplete(false);
@@ -667,15 +634,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
         const granted = result.display === 'granted';
         setNotifPermission(granted ? 'granted' : 'denied');
         if (granted) {
-          const channelId = await ensurePopupChannel();
-          await LocalNotifications.schedule({
-            notifications: [{
-              id: 9999,
-              title: '알림 활성화 완료! 🍅',
-              body: '집중이 완료되면 화면 상단 알림 팝업으로 알려드립니다.',
-              channelId: channelId
-            }]
-          });
+          await notifyImmediateCompletion({id:9999,title:'알림 활성화 완료! 🍅',body:'집중이 완료되면 화면 상단 알림 팝업으로 알려드립니다.'},()=>playSound('complete'));
         } else {
           alert('알림을 허용하려면:\n설정 > Human OS > 알림 에서 직접 활성화해주세요.');
         }
@@ -683,11 +642,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
         const permission = await Notification.requestPermission();
         setNotifPermission(permission);
         if (permission === 'granted') {
-          const title = '알림 활성화 완료! 🍅';
-          const body = '집중이 완료되면 화면 상단 알림 팝업으로 알려드립니다.';
-          if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.ready.then(reg => reg.showNotification(title, { body })).catch(() => {});
-          }
+          await notifyImmediateCompletion({id:9999,title:'알림 활성화 완료! 🍅',body:'집중이 완료되면 화면 상단 알림 팝업으로 알려드립니다.'},()=>playSound('complete'));
         }
       }
     } catch (e) {
@@ -699,55 +654,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     if (import.meta.env.VITE_FINANCE_LOCAL_PREVIEW === '1' &&
       ['localhost','127.0.0.1'].includes(location.hostname)) return;
     if (type === 'complete') {
-      const now = Date.now();
-      if (now - lastBellPlayTsRef.current < 2500) {
-        console.log("Prevented duplicate bell sound playback within 2.5s");
-        return;
-      }
-      lastBellPlayTsRef.current = now;
-
-      // 0. Primary: bgAudioRef는 무음 유지용이므로 일시정지만 수행 (절대 종소리로 src를 오염시키지 않음)
-      try {
-        if (bgAudioRef.current) {
-          bgAudioRef.current.pause();
-        }
-      } catch (e) {
-        console.warn('bgAudio pause error:', e);
-      }
-
-      // 1. Try HTML5 Audio directly (11월 12일 원본 종소리 재생)
-      try {
-        const audio = new Audio(`${bell2Sound}?v=20261112_restored`);
-        audio.volume = 1.0;
-        await audio.play();
-        return;
-      } catch (e) {
-        console.warn('HTML5 Audio fallback error:', e);
-      }
-
-      // 2. Fall back to the decoded bell only if HTML5 playback failed.
-      try {
-        if (!globalAudioCtx && typeof window !== 'undefined') {
-          globalAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        }
-        if (globalAudioCtx) {
-          if (globalAudioCtx.state === 'suspended') {
-            await globalAudioCtx.resume();
-          }
-          if (!decodedBellBuffer) {
-            await loadBellSound(globalAudioCtx);
-          }
-          if (decodedBellBuffer) {
-            const source = globalAudioCtx.createBufferSource();
-            source.buffer = decodedBellBuffer;
-            source.connect(globalAudioCtx.destination);
-            source.start(0);
-          }
-        }
-      } catch (e) {
-        console.warn('WebAudio playback warning:', e);
-      }
-      return;
+      bgAudioRef.current?.pause();
+      return playNotificationAudio(globalAudioCtx);
     }
 
     try {
@@ -797,47 +705,10 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       : Math.round(timerState.duration / 60);
     const subjectToLog = timerState.currentSubject || selectedSubjectRef.current || localStorage.getItem('human_os_selected_subject_v1') || (storage.getSubjects()[0] || '공부');
 
-    // Android scheduled notification is the sole automatic completion sound.
-    if (!Capacitor.isNativePlatform() && !isFromCatchUp) playSound('complete');
-
-    // 3. Trigger celebration confetti
-
-
-    // 4. Haptic Vibration
-    try {
-      if ('vibrate' in navigator) {
-        navigator.vibrate([200, 100, 200, 100, 400]);
-      }
-    } catch (e) {}
-
-    // 6. Web / ServiceWorker Notification (Browser / PWA fallback only)
-    if (!Capacitor.isNativePlatform() && 'Notification' in window && Notification.permission === 'granted') {
-      const title = '성장의 숲 🍅 집중 완료!';
-      const body = `🎉 [${subjectToLog}] ${minutesCompleted}분 집중 완료! 기록이 안전하게 저장되었습니다.`;
-      const iconUrl = new URL(mushroomImg, window.location.href).href;
-      
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.ready.then(registration => {
-          registration.getNotifications().then(notifications => {
-            notifications.forEach(n => n.close());
-            registration.showNotification(title, { 
-              body, 
-              icon: iconUrl,
-              badge: iconUrl,
-              vibrate: [200, 100, 200, 100, 400],
-              requireInteraction: true,
-              tag: 'pomodoro-' + Date.now()
-            }).catch(err => {
-              try { new Notification(title, { body, icon: iconUrl }); } catch(e) {}
-            });
-          });
-        }).catch(() => {
-          try { new Notification(title, { body, icon: iconUrl }); } catch(e) {}
-        });
-      } else {
-        try { new Notification(title, { body, icon: iconUrl }); } catch(e) {}
-      }
-    }
+    const title = '성장의 숲 🍅 집중 완료!';
+    const body = `🎉 [${subjectToLog}] ${minutesCompleted}분 집중 완료! 기록이 안전하게 저장되었습니다.`;
+    const icon = new URL(mushroomImg,window.location.href).href;
+    void notifyScheduledFocusCompletion({endTime:timerState.endTime,title,body,icon,catchUp:isFromCatchUp},()=>playSound('complete'));
 
     // Always log study record to the exact time when the timer bell rang
     const targetEndTimeMs = (timerState.endTime && timerState.endTime > 0) ? timerState.endTime : Date.now();
@@ -887,7 +758,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   };
 
   const handleStartButtonClick = () => {
-    if (timerState.isRunning || mealTimerState.isRunning || restTimerState.isRunning) return;
+    if (timerState.isRunning || mealTimerState.isRunning) return;
     const targetSubject = timerState.financeSession ? timerState.currentSubject : selectedSubjectRef.current || selectedSubject;
     if (activeTimerMode === 'review' && (timerState.financeSession ||
         (!timerState.isPaused && isPatternReviewSubject(targetSubject)))) {
@@ -935,7 +806,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   };
 
   const executeStartTimer = async (chosenSubject = null, finance = null) => {
-    if (restTimerState.isRunning || mealTimerState.isRunning) return '휴식 또는 식사를 먼저 종료해 주세요.';
+    if (mealTimerState.isRunning) return '식사를 먼저 종료해 주세요.';
     const savedFocus = readFocus();
     if (timerState.isRunning || (savedFocus?.isRunning && savedFocus.endTime > Date.now())) {
       return '진행 중인 뽀모도로를 먼저 종료해 주세요.';
@@ -967,7 +838,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
         gain.connect(globalAudioCtx.destination);
         osc.start();
         osc.stop(globalAudioCtx.currentTime + 0.01);
-        loadBellSound(globalAudioCtx);
+        prepareNotificationAudio(globalAudioCtx);
       }
     } catch(e) {}
 
@@ -1044,51 +915,19 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     setTimerState(nextState);
     if (!financeState) writeFocusState(nextState,startedAt);
 
-    // Schedule native alarm (정확한 시각에 AlarmManager가 깨워 헤드업 알림 팝업 및 bell2 소리를 직접 발송)
-    if (Capacitor.isNativePlatform()) {
-      try {
-        const channelId = await ensurePopupChannel();
-        await LocalNotifications.cancel({ notifications: [{ id: 1001 }, { id: 1002 }] }).catch(() => {});
-
-        const perm = await LocalNotifications.checkPermissions();
-        if (perm.display !== 'granted') {
-          await LocalNotifications.requestPermissions();
-        }
-
-        // 1. [과거 검증된 핵심 구조 복원] Capacitor 공식 LocalNotifications 스케줄링
-        // 사용자가 다른 앱(유튜브/동영상 등)을 시청하여 웹뷰 JS 엔진이 완전히 멈춰도(freeze),
-        // 안드로이드 OS 자체의 AlarmManager가 allowWhileIdle로 정확한 시각(endTime)에 깨어나
-        // 화면 상단 헤드업 알림 팝업을 떨어뜨리고 bell2 종소리를 확실하게 울립니다.
-        if (financeState && (!readFocus()?.isRunning || readFocus()?.endTime !== endTime)) return;
-        await LocalNotifications.schedule({
-          notifications: [
-            {
-              id: 1001,
-              title: '성장의 숲 🍅 집중 완료!',
-              body: `🎉 [${targetSubject || '공부'}] ${minutesLeft}분 집중 완료! 기록이 안전하게 저장되었습니다.`,
-              schedule: { at: new Date(endTime), allowWhileIdle: true },
-              channelId: channelId,
-              sound: 'bell2',
-              vibrationPattern: [200, 100, 200, 100, 400],
-              actionTypeId: 'OPEN_APP',
-              extra: { route: '/' }
-            }
-          ]
-        });
-
-        // One scheduled notification only; no parallel native alarm.
-      } catch (e) {
-        console.error('Failed to schedule native alarm:', e);
-      }
-    }
-
+    await cancelNativeAlarm();
+    await scheduleFocusNotification({
+      endTime, title:'성장의 숲 🍅 집중 완료!',
+      body:`🎉 [${targetSubject || '공부'}] ${minutesLeft}분 집중 완료! 기록이 안전하게 저장되었습니다.`,
+      isCurrent:()=>readFocus()?.isRunning && readFocus()?.endTime === endTime
+    });
 
   };
 
   // ⚡ 15분 서킷 브레이커: 원클릭 도피 충동 차단 비상 타이머
   const handleStartCircuitBreaker = async () => {
     if (timerState.isRunning && timerState.financeSession) return;
-    if (restTimerState.isRunning || mealTimerState.isRunning) return;
+    if (mealTimerState.isRunning) return;
     playSound('click');
     cancelNativeAlarm();
 
@@ -1124,7 +963,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
         gain.connect(globalAudioCtx.destination);
         osc.start();
         osc.stop(globalAudioCtx.currentTime + 0.01);
-        loadBellSound(globalAudioCtx);
+        prepareNotificationAudio(globalAudioCtx);
       }
     } catch(e) {}
 
@@ -1144,39 +983,6 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     isCompletingRef.current = false;
     setCustomDuration('');
 
-    // Native alarm (정확한 시각에 AlarmManager가 깨워 헤드업 알림 팝업 및 bell2 소리를 직접 발송)
-    if (Capacitor.isNativePlatform()) {
-      try {
-        const channelId = await ensurePopupChannel();
-        await LocalNotifications.cancel({ notifications: [{ id: 1001 }, { id: 1002 }] }).catch(() => {});
-
-        const perm = await LocalNotifications.checkPermissions();
-        if (perm.display !== 'granted') {
-          await LocalNotifications.requestPermissions();
-        }
-
-        await LocalNotifications.schedule({
-          notifications: [
-            {
-              id: 1001,
-              title: '⚡ 15분 서킷 브레이커 완료!',
-              body: `🎉 [${targetSubject}] 15분 비상 집중 완료! 충동을 성공적으로 이겨냈습니다.`,
-              schedule: { at: new Date(endTime), allowWhileIdle: true },
-              channelId: channelId,
-              sound: 'bell2',
-              vibrationPattern: [200, 100, 200, 100, 400],
-              actionTypeId: 'OPEN_APP',
-              extra: { route: '/' }
-            }
-          ]
-        });
-
-        // One scheduled notification only.
-      } catch (e) {
-        console.error('Failed to schedule native alarm for circuit breaker:', e);
-      }
-    }
-
     const nextState = {
       isRunning: true,
       isPaused: false,
@@ -1191,6 +997,11 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     };
     setTimerState(nextState);
     writeFocusState(nextState);
+    await scheduleFocusNotification({
+      endTime, title:'⚡ 15분 서킷 브레이커 완료!',
+      body:`🎉 [${targetSubject}] 15분 비상 집중 완료!`,
+      isCurrent:()=>readFocus()?.isRunning && readFocus()?.endTime === endTime
+    });
   };
 
   // [수정 사항 1] 오늘 날짜 기준 셈회 복습 누적 시간 & 세법학 강의 수행 여부 계산
@@ -1257,71 +1068,6 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     }
   }, [semhoeReviewStatus]);
 
-  // Web Audio API 회복 기상 비프음
-  const playRestAlarmBeep = () => {
-    try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = globalAudioCtx || new AudioCtx();
-      globalAudioCtx = ctx;
-      if (ctx.state === 'suspended') ctx.resume();
-
-      [0, 0.35, 0.7, 1.05].forEach(offset => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(880, ctx.currentTime + offset);
-        gain.gain.setValueAtTime(0.35, ctx.currentTime + offset);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + offset + 0.28);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(ctx.currentTime + offset);
-        osc.stop(ctx.currentTime + offset + 0.3);
-      });
-    } catch (e) {}
-  };
-
-  const [restMins,setRestMins] = useState(()=>Math.min(180,Math.max(1,Number(localStorage.getItem('human_os_rest_preset'))||15)));
-  const restDoneRef=useRef(null);
-  const scheduleRest = async (rest) => {
-    if (!Capacitor.isNativePlatform()) return;
-    const channelId=await ensurePopupChannel();
-    await LocalNotifications.cancel({notifications:[{id:1013}]}).catch(()=>{});
-    await LocalNotifications.schedule({notifications:[{id:1013,title:'휴식 완료',body:'휴식 시간이 끝났습니다.',schedule:{at:new Date(rest.restEndTimestamp),allowWhileIdle:true},channelId,sound:'bell2'}]});
-  };
-  const finishRest = async (early=false) => {
-    const r=restTimerState;
-    if (!r.isRunning || restDoneRef.current===r.restEndTimestamp) return;
-    restDoneRef.current=r.restEndTimestamp;
-    const end=Math.min(Date.now(),r.restEndTimestamp); early=early && end<r.restEndTimestamp;
-    const start=r.startTimestamp || r.restEndTimestamp-r.restTimerMins*60000;
-    const date=new Date(end); const day=new Date(end-date.getTimezoneOffset()*60000).toISOString().slice(0,10);
-    const hhmm=t=>new Date(t).toTimeString().slice(0,5);
-    if (end-start>=60000) storage.logStudySession(day,'rest',hhmm(start),hhmm(end),Math.round((end-start)/60000),'휴식','rest',early?'completed_early':'completed',false,{startTimestamp:start,endTimestamp:end});
-    localStorage.removeItem('human_os_rest_timer_v1');
-    setRestTimerState({...r,isRunning:false,remainingSecs:0});
-    if (early && Capacitor.isNativePlatform()) {
-      await LocalNotifications.cancel({notifications:[{id:1013}]}).catch(()=>{});
-      const channelId=await ensurePopupChannel();
-      await LocalNotifications.schedule({notifications:[{id:1014,title:'휴식 완료',body:'휴식을 종료했습니다.',channelId,sound:'bell2'}]}).catch(console.error);
-    } else if (!Capacitor.isNativePlatform()) playSound('complete');
-    if(onUpdate) onUpdate();
-  };
-  const startStandaloneRest = () => {
-    if(timerState.isRunning || mealTimerState.isRunning || restTimerState.isRunning) return;
-    const mins=Math.max(1,Math.min(180,Math.floor(Number(restMins)||15)));
-    const startTimestamp=Date.now();
-    const r={isRunning:true,startTimestamp,restEndTimestamp:startTimestamp+mins*60000,restTimerMins:mins,remainingSecs:mins*60};
-    localStorage.setItem('human_os_rest_preset',String(mins));
-    localStorage.setItem('human_os_rest_timer_v1',JSON.stringify(r)); setRestTimerState(r); scheduleRest(r).catch(console.error);
-  };
-  useEffect(()=>{
-    if(!restTimerState.isRunning || !restTimerState.restEndTimestamp)return;
-    const tick=()=>{const remaining=Math.max(0,Math.ceil((restTimerState.restEndTimestamp-Date.now())/1000));
-      if(remaining<=0) finishRest(false); else setRestTimerState(prev=>({...prev,remainingSecs:remaining}));};
-    tick(); const id=setInterval(tick,500); return ()=>clearInterval(id);
-  },[restTimerState.isRunning,restTimerState.restEndTimestamp]);
-
   const handleOpenPauseModal = () => {
     if (timerState.financeSession) return stopFinanceSession(timerState.financeSession.lectureId,timerState.financeSession.reviewId,Date.now());
     setPauseModalStep('select');
@@ -1343,30 +1089,12 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     setPauseModalStep('select');
   };
 
-  // 선택지 2: 진짜 피곤함 / 뇌 과열 -> 15분 또는 20분 회복 알람 시작 + pause 진입
-  const handleStartFatigueRest = (mins) => {
-    const restEndTimestamp = Date.now() + mins * 60 * 1000;
-    const nextRest = {
-      isRunning: true,
-      startTimestamp: Date.now(),
-      restEndTimestamp,
-      restTimerMins: mins,
-      remainingSecs: mins * 60
-    };
-    localStorage.setItem('human_os_rest_timer_v1', JSON.stringify(nextRest));
-    setRestTimerState(nextRest);
-    setShowPauseReasonModal(false);
-    setPauseModalStep('select');
-    pauseTimer('fatigue_rest', mins);
-    scheduleRest(nextRest).catch(console.error);
-  };
-
   // 선택지 3 & 공통 실제 pause 실행
-  const pauseTimer = (reason = 'urgent', restMins = null) => {
+  const pauseTimer = (reason = 'urgent') => {
     playSound('click');
     setShowPauseReasonModal(false);
     setPauseModalStep('select');
-    pauseReasonRef.current = { pauseReason: reason, restTimerMins: restMins };
+    pauseReasonRef.current = { pauseReason: reason, restTimerMins: null };
 
     const now = new Date();
     const actualToday = getTodayStr();
@@ -1395,7 +1123,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
       isPaused: true,
       timeLeft: Math.max(0,Math.ceil((timerState.endTime - now.getTime()) / 1000)),
       pauseReason: reason,
-      restTimerMins: restMins,
+      restTimerMins: null,
       currentSubject: timerState.currentSubject || selectedSubjectRef.current
     };
     setTimerState(nextState);
@@ -1471,12 +1199,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
     };
     setTimerState(nextState);
     writeFocusState(nextState);
-    if (Capacitor.isNativePlatform()) {
-      try {
-        const channelId = await ensurePopupChannel();
-        await LocalNotifications.schedule({ notifications: [{ id: 1002, title: '집중 완료', body: subjectToLog + ' · ' + minutesCompleted + '분', channelId, sound: 'bell2', actionTypeId: 'OPEN_APP', extra: { route: '/' } }] });
-      } catch (e) { console.error('Completion notification failed', e); }
-    } else { playSound('complete'); }
+    await notifyImmediateCompletion({id:1002,title:'집중 완료',body:subjectToLog+' · '+minutesCompleted+'분'},()=>playSound('complete'));
   };
 
   const resetTimer = () => {
@@ -1679,7 +1402,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   };
 
   const handleStartMeal = () => {
-    if(timerState.isRunning || restTimerState.isRunning) return;
+    if(timerState.isRunning) return;
     const now = new Date();
     const startTimeStr = now.toTimeString().split(' ')[0].substring(0, 5);
     const newState = {
@@ -1899,7 +1622,6 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#fb923c', display: 'inline-block' }} />
             )}
           </button>
-          <button type="button" aria-pressed={activeTimerMode==='rest'} onClick={()=>handleSwitchMode('rest')}><Moon size={13}/> 휴식</button>
         </div>
       </div>
 
@@ -1914,9 +1636,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
           ? '1px solid rgba(249, 115, 22, 0.25)'
           : (activeTimerMode === 'lecture' ? '1px solid rgba(129, 140, 248, 0.3)' : '1px solid rgba(16, 185, 129, 0.25)')
       }}>
-        {activeTimerMode === 'rest' ? (<div className="hos-rest-mode"><FocusClock label={formatTimeDisplay(restTimerState.isRunning?restTimerState.remainingSecs:restMins*60)} total={restMins*60} remaining={restTimerState.isRunning?restTimerState.remainingSecs:restMins*60} running={restTimerState.isRunning} mode="휴식"/>
-          {restTimerState.isRunning ? <button className="btn btn-primary" onClick={()=>finishRest(true)}>휴식 종료</button> : <><button className="btn btn-primary" onClick={startStandaloneRest}>휴식 시작</button><div className="hos-rest-presets">{[5,10,15,20,30].map(m=><button key={m} className="btn btn-secondary" aria-pressed={restMins===m} onClick={()=>setRestMins(m)}>{m}분</button>)}<input type="number" aria-label="휴식 시간 직접 설정" min="1" max="180" value={restMins} onChange={e=>setRestMins(Number(e.target.value))}/></div></>}
-        </div>) : activeTimerMode !== 'meal' ? (
+        {activeTimerMode !== 'meal' ? (
           <>
             {/* Subject Indicator / Selection Chips */}
             {timerState.isRunning || timerState.isPaused ? (
@@ -2178,43 +1898,6 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               </div>
             )}
 
-            {/* [수정 사항 2] 15·20분 회복 타이머 실행 중 위젯 */}
-            {restTimerState.isRunning && (
-              <div style={{
-                marginTop: '0.75rem',
-                padding: '0.6rem 0.9rem',
-                borderRadius: '10px',
-                background: 'rgba(56, 189, 248, 0.14)',
-                border: '1.5px solid rgba(56, 189, 248, 0.45)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '0.75rem',
-                flexWrap: 'wrap'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: '#bae6fd', fontSize: "0.875rem", fontWeight: 'bold' }}>
-                  <span>🛌 뇌 과열 회복 중 ({restTimerState.restTimerMins}분 알람)</span>
-                  <span style={{ fontFamily: 'var(--font-main)', fontVariantNumeric: 'tabular-nums', fontSize: '0.98rem', color: "var(--hos-blue)", background: "var(--hos-subtle)", padding: '0.15rem 0.5rem', borderRadius: '6px' }}>
-                    {formatTimeDisplay(restTimerState.remainingSecs)}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={()=>finishRest(true)}
-                  style={{
-                    background: "var(--hos-subtle)",
-                    border: "1px solid var(--panel-border)",
-                    borderRadius: '6px',
-                    color: "var(--text-primary)",
-                    fontSize: "0.875rem",
-                    padding: '0.25rem 0.6rem',
-                    cursor: 'pointer'
-                  }}
-                >
-                  회복 타이머 종료
-                </button>
-              </div>
-            )}
           </>
         ) : (
           /* ========================================================= */
@@ -3545,7 +3228,7 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
 
                 <button
                   type="button"
-                  onClick={() => setPauseModalStep('fatigue')}
+                  onClick={() => pauseTimer('fatigue_rest')}
                   style={{
                     textAlign: 'left',
                     padding: '0.8rem 0.95rem',
@@ -3557,10 +3240,10 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                   }}
                 >
                   <div style={{ fontWeight: 'bold', fontSize: '0.9rem', color: '#c4b5fd' }}>
-                    2. 진짜 피곤함 / 뇌 과열 (15~20분 누워 눈 감기)
+                    2. 피곤함 / 잠시 휴식
                   </div>
                   <div style={{ fontSize: "0.875rem", color: "var(--text-muted)", marginTop: '0.2rem' }}>
-                    허리 보호 + 회복 알람 타이머 시작
+                    공부를 일시정지하고 몸이 회복되면 재개
                   </div>
                 </button>
 
@@ -3621,113 +3304,6 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
               </div>
             )}
 
-            {pauseModalStep === 'fatigue' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-                <div style={{
-                  padding: '0.9rem',
-                  borderRadius: '10px',
-                  background: 'rgba(139, 92, 246, 0.12)',
-                  border: '1px solid rgba(139, 92, 246, 0.35)',
-                  color: '#ede9fe',
-                  fontSize: '0.85rem',
-                  lineHeight: 1.55
-                }}>
-                  허리 보호를 위해 책상에 엎드리지 말고, 폰을 책상에 둔 채 알람을 맞추고 침대에 15~20분 누워 눈만 감거나 낮잠을 자세요.
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
-                  <button
-                    type="button"
-                    onClick={() => handleStartFatigueRest(15)}
-                    style={{
-                      padding: '0.7rem',
-                      borderRadius: '8px',
-                      background: 'linear-gradient(135deg, #38bdf8, #0284c7)',
-                      border: 'none',
-                      color: "var(--text-primary)",
-                      fontWeight: 'bold',
-                      fontSize: '0.88rem',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    🛌 15분 알람 시작
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleStartFatigueRest(20)}
-                    style={{
-                      padding: '0.7rem',
-                      borderRadius: '8px',
-                      background: 'linear-gradient(135deg, #8b5cf6, #6d28d9)',
-                      border: 'none',
-                      color: "var(--text-primary)",
-                      fontWeight: 'bold',
-                      fontSize: '0.88rem',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    🛌 20분 알람 시작
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPauseModalStep('select')}
-                  className="btn btn-secondary"
-                  style={{ fontSize: "0.875rem", padding: '0.4rem' }}
-                >
-                  뒤로
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* 회복 타이머 종료 기상 알람 모달 (시각적 점멸 동반) */}
-      {showRestCompleteModal && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: isRestAlarmFlashing ? 'rgba(56, 189, 248, 0.32)' : 'rgba(10,16,25,.68)',
-            zIndex: 10020,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '1rem',
-            animation: isRestAlarmFlashing ? 'pulse 0.8s infinite' : 'none'
-          }}
-        >
-          <div
-            className="glass-panel"
-            style={{
-              width: '100%',
-              maxWidth: '400px',
-              background: "var(--hos-subtle)",
-              border: '2px solid #38bdf8',
-              borderRadius: '16px',
-              padding: '1.5rem',
-              textAlign: 'center',
-              boxShadow: "none"
-            }}
-          >
-            <div style={{ fontSize: '2.2rem', marginBottom: '0.5rem' }}>⏰</div>
-            <h3 style={{ margin: '0 0 0.5rem 0', color: "var(--hos-blue)", fontSize: '1.15rem' }}>
-              회복 타이머 종료!
-            </h3>
-            <p style={{ margin: '0 0 1.25rem 0', color: "var(--text-primary)", fontSize: '0.88rem', lineHeight: 1.5 }}>
-              {restTimerState.restTimerMins}분 휴식이 완료되었습니다. 이제 집중 타이머를 재개하세요!
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setIsRestAlarmFlashing(false);
-                setShowRestCompleteModal(false);
-              }}
-              className="btn btn-primary"
-              style={{ width: '100%', padding: '0.7rem', fontWeight: 'bold', fontSize: '0.95rem' }}
-            >
-              확인 (알람 끄기)
-            </button>
           </div>
         </div>
       )}

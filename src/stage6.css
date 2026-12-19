@@ -146,8 +146,6 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
 .hos6-shell .hos-focus-controls>div:first-child{order:-1}
 .hos6-shell .hos-duration-options{width:100%;text-align:center}
 .hos6-shell .hos-duration-options>summary{font-size:13px;min-height:36px;padding:8px}
-.hos6-shell .hos-rest-mode{display:flex;flex-direction:column;gap:10px;align-items:stretch}
-.hos-rest-presets{display:flex;flex-wrap:wrap;gap:5px;justify-content:center}.hos-rest-presets input{width:60px}.hos-rest-presets button[aria-pressed=true]{outline:2px solid var(--hos-blue)}
 .hos6-shell .hos-sleep-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.hos6-shell .hos-sleep-line>div{margin:0!important}.hos6-shell .hos-sleep-line>div:first-child{gap:4px!important}.hos6-shell .hos-sleep-line input{min-width:0;max-width:110px}
 .hos-diary-events{display:flex;flex-direction:column;gap:6px;border-left:2px solid var(--panel-border);padding-left:9px}.hos-diary-events>div{display:flex;gap:8px;align-items:baseline}.hos-diary-events time{font-size:12px;color:var(--hos-blue);flex-shrink:0}.hos-diary-events span{overflow-wrap:anywhere;font-size:14px}
 .hos6-shell .hos-review .hos-review-week{align-items:stretch!important;gap:6px!important}
@@ -193,7 +191,7 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
 .hos6-shell .hos-forest{border-top:0!important}
 .hos6-shell .hos6-home-grid :is(.hos-study-focus,.hos-home-review,.hos-calendar,.hos-study-log,.hos-life-log,.hos6-coach){margin:0!important;min-width:0;flex:0 0 auto!important}
 .hos6-shell .hos-life-log{justify-content:flex-start!important;gap:10px!important}
-.hos6-shell .hos-study-focus .hos-mode>div{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+.hos6-shell .hos-study-focus .hos-mode>div{grid-template-columns:repeat(3,minmax(0,1fr))!important}
 .hos6-shell .hos-study-focus .hos-mode button{min-width:0;white-space:nowrap;font-size:clamp(11px,1vw,14px)!important;padding:6px 3px!important;gap:4px!important;display:flex;align-items:center;justify-content:center}
 .hos6-shell .hos-study-focus .hos-mode button svg{flex-shrink:0}
 @media(max-width:1050px){.hos6-shell .hos-study-focus .hos-mode button{font-size:12px!important}}

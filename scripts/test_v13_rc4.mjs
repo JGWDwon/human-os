@@ -15,10 +15,12 @@ test('home preserves independent top columns and moves daily record below both',
   assert.match(forest,/dailyHost && createPortal\(<div className="glass-panel hos-life-log"[\s\S]*?dailyHost\)\}/);
   assert.match(css,/\.hos6-home-grid :is\(\.hos-focus-column,\.hos-context-column,\.hos-study,\.hos-forest\)\{display:flex!important/);
 });
-test('all four timer mode controls have a four-column selector',()=>{
+test('lecture, review and meal controls have a three-column selector without standalone rest recording',()=>{
   const modes=timer.slice(timer.indexOf('className="hos-mode"'),timer.indexOf('className="hos-timer"'));
-  for(const mode of ['lecture','review','meal','rest'])assert.ok(modes.includes(`handleSwitchMode('${mode}')`));
-  assert.match(css,/\.hos-study-focus \.hos-mode>div\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)!important/);
+  for(const mode of ['lecture','review','meal'])assert.ok(modes.includes(`handleSwitchMode('${mode}')`));
+  assert.doesNotMatch(modes,/handleSwitchMode\('rest'\)/);
+  assert.doesNotMatch(timer,/startStandaloneRest|scheduleRest|finishRest|휴식 시작/);
+  assert.match(css,/\.hos-study-focus \.hos-mode>div\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)!important/);
 });
 test('mobile home remains single column, RC3 sleep rules retained',()=>{
   assert.match(css,/@media\(max-width:760px\)\{\.hos6-shell \.hos6-home-grid\{grid-template-columns:minmax\(0,1fr\)!important/);

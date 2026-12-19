@@ -69,6 +69,16 @@ jobs:
           cd android
           ./gradlew assembleDebug
 
+      - name: Verify packaged alarm audio and APK signature
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          expected=$(sha256sum src/assets/bell2.mp3 | cut -d ' ' -f1)
+          actual=$(unzip -p "$apk" res/raw/bell2.mp3 | sha256sum | cut -d ' ' -f1)
+          test "$actual" = "$expected"
+          echo "Packaged alarm MP3 SHA-256: $actual"
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          "$signer" verify --print-certs "$apk"
+
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
