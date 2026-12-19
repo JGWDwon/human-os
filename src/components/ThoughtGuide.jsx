@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Compass, ArrowRight, X } from 'lucide-react';
+import QuickDiaryComposer from './QuickDiaryComposer';
 
 const responses = [
   ['더 좋은 공부법이 떠오른다', '새로운 방법을 탐색한다', '풀던 문제를 마치고 나중에 검토한다.'],
@@ -69,6 +70,7 @@ export function ThoughtGuide({ onClose, reminders }) {
             ))}
           </tbody>
         </table>
+        <div className="hos-thought-reflection">
         <section className="hos-thought-questions" aria-labelledby="hos-thought-questions-title">
           <h3 id="hos-thought-questions-title">지금 스스로에게 물어볼 세 가지</h3>
           <ul>
@@ -78,6 +80,10 @@ export function ThoughtGuide({ onClose, reminders }) {
           </ul>
           <p><strong>판단할 시점</strong> 공부법이나 계획에 관한 판단은 학습을 마친 뒤 또는 주간 분석 때 검토해요.</p>
         </section>
+          <section className="hos-diary-quick-column hos-thought-diary" aria-label="오늘 한 줄 기록">
+            <QuickDiaryComposer />
+          </section>
+        </div>
       </div>
       <footer className="hos-thought-footer">
         <div className="hos-thought-reminder-controls">

@@ -10,6 +10,27 @@ test('legacy score hidden on nested review and export',()=>{m.clear();const raw=
 test('same date activation only new track',()=>{m.clear();const old=storage.addLecture('세회','기본','2026-12-13');storage.enableScoring();storage.addSubject('세회 객관식');const fresh=storage.addLecture('세회 객관식','객관식','2026-12-13');assert.equal(old.scoringEnabled,false);assert.equal(fresh.scoringEnabled,true);assert.ok(fresh.registeredAt);assert.equal(storage.getLectures()[0].scoringEnabled,false)});
 test('05:00 boundary',()=>{const e=sleepInterval('2026-12-13','22:00','05:00',inferBedDateType('22:00','05:00'));assert.equal(plannerClip('2026-12-12',e).end-plannerClip('2026-12-12',e).start,420);assert.equal(plannerClip('2026-12-13',e),null)});
 
+test('guide and study room append to the same daily diary and preserve timestamps, legacy notes and backup restoration',()=>{
+  m.clear();
+  const date='2026-12-19';
+  storage.saveDailyLog(date,{diary:'기존 회고',bedTime:'23:00',wakeTime:'07:00'});
+  storage.addQuickDiaryEntry(date,'공부방에서 기록',new Date(2026,11,19,9,10));
+  const saved=storage.addQuickDiaryEntry(undefined,'  가이드에서 기록  ',new Date(2026,11,19,10,20));
+  assert.equal(saved.entry.time,'10:20');
+  assert.equal(saved.entry.text,'가이드에서 기록');
+  assert.equal(saved.log.reflection,'기존 회고');
+  assert.equal(saved.log.bedTime,'23:00');
+  assert.deepEqual(saved.log.quickEntries.map(entry=>entry.text),['공부방에서 기록','가이드에서 기록']);
+  assert.equal(saved.log.diary,'기존 회고\n[09:10] 공부방에서 기록\n[10:20] 가이드에서 기록');
+  assert.equal(storage.addQuickDiaryEntry(undefined,'   ',new Date(2026,11,19,10,21)),null);
+  storage.addQuickDiaryEntry('2026-12-18','이전 날짜 기록',new Date(2026,11,19,10,25));
+  const backup=storage.getAllData();
+  m.clear();
+  assert.equal(storage.importData(backup),true);
+  assert.deepEqual(storage.getDailyLogByDate(date).quickEntries,saved.log.quickEntries);
+  assert.equal(storage.getDailyLogByDate('2026-12-18').quickEntries.length,1);
+});
+
 test('sleep timetable shows the entire sleep on its wake date while coloring the actual time window',()=>{
   m.clear();
   const friday=storage.saveDailyLog('2026-12-18',{bedTime:'01:00',wakeTime:'08:45',bedDateType:'same'});

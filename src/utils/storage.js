@@ -3,6 +3,7 @@ import { inferBedDateType } from './time-model.mjs';
 import { DAILY_LOG_EVENT, RECOVERY_RECORD_EVENT } from './recovery.mjs';
 import { RECOVERY_KEY, RECOVERY_SETTINGS_EVENT } from './recoveryStorage.mjs';
 import { recoveryBackup, restoreRecoveryBackup, validRecoveryBackup } from './recoveryBackup.mjs';
+import { diaryParts, diaryPayload } from './diary-model.mjs';
 import appUsage from '../../docs/app-usage-for-coaches.json' with { type:'json' };
 export const CHRISTMAS_VACATION_DATE = '2026-12-25';
 export const CHRISTMAS_VACATION_ID = 'christmas-2026';
@@ -1258,6 +1259,17 @@ export const storage = {
       detail: { date: dateStr, log: nextLog, kind: sleepUpdated ? 'sleep' : undefined }
     }));
     return all[dateStr];
+  },
+
+  addQuickDiaryEntry(dateStr, text, now = new Date()) {
+    const trimmed = text.trim();
+    if (!trimmed) return null;
+    const date = dateStr || this._dateToStr(now);
+    const time = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+    const entry = {id:`entry_${now.getTime()}_${Math.random().toString(36).slice(2,8)}`,text:trimmed,createdAt:now.toISOString(),time};
+    const parts = diaryParts(this.getDailyLogByDate(date));
+    const log = this.saveDailyLog(date,diaryPayload(parts.reflection,[...parts.entries,entry]));
+    return {entry,log};
   },
 
   setSatisfaction(dateStr, satisfaction) {

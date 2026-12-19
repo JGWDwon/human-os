@@ -503,12 +503,19 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
 .hos-thought-table .hos-thought-practice { background:var(--hos-selected); color:var(--hos-green); font-weight:750; border-left:2px solid var(--hos-green); border-radius:0 8px 8px 0; }
 .hos-thought-table thead th:last-child { color:var(--hos-green); font-weight:800; }
 .hos-thought-mobile-label { display:none; }
-.hos-thought-questions { background:var(--hos-subtle); border:1px solid var(--panel-border); border-radius:12px; padding:13px 16px; margin-top:12px; }
+.hos-thought-reflection { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); align-items:stretch; gap:10px; margin-top:12px; }
+.hos-thought-questions { background:var(--hos-subtle); border:1px solid var(--panel-border); border-radius:12px; padding:13px 16px; }
 .hos-thought-questions h3 { margin:0 0 8px; color:var(--text-primary); font-size:16px; font-weight:800; }
 .hos-thought-questions ul { display:grid; gap:5px; margin:0; padding-left:20px; color:var(--text-primary); font-size:14px; }
 .hos-thought-questions li::marker { color:var(--hos-blue); }
 .hos-thought-questions p { margin:12px 0 0; padding-top:10px; border-top:1px solid var(--panel-border); color:var(--text-secondary); font-size:13px; }
 .hos-thought-questions p strong { color:var(--hos-blue); margin-right:6px; }
+.hos-thought-diary { background:var(--hos-subtle); border-radius:12px; padding:13px 14px; gap:8px; }
+.hos-thought-diary .hos-diary-heading strong { font-size:16px; }
+.hos-thought-diary .hos-diary-quick { flex:1; }
+.hos6-shell .hos-thought-diary textarea { flex:1; width:100%; min-height:76px; padding:10px; resize:vertical; border:1px solid var(--panel-border); background:var(--panel-bg)!important; font:inherit; box-sizing:border-box; }
+.hos-thought-diary small { font-size:12px; color:var(--hos-green); }
+.hos-thought-diary small[role=alert] { color:var(--hos-gold); }
 .hos-thought-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 22px; border-top:1px solid var(--panel-border); }
 .hos-thought-footer button { display:flex; align-items:center; gap:8px; padding:8px 20px; }
 .hos-thought-reminder-controls { display:grid; gap:2px; color:var(--text-secondary); font-size:13px; }
@@ -538,6 +545,7 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
   .hos-thought-table tbody td { padding:6px 12px; }
   .hos-thought-table .hos-thought-practice { border-radius:0 0 8px 8px; padding:9px 12px; }
   .hos-thought-mobile-label { display:block; font-size:12px; font-weight:700; margin-bottom:2px; }
+  .hos-thought-reflection { grid-template-columns:minmax(0,1fr); }
   .hos-thought-footer { flex-direction:column; align-items:stretch; gap:8px; }
   .hos-thought-footer > .btn { width:100%; justify-content:center; }
 }

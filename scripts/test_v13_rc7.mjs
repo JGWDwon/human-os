@@ -10,4 +10,13 @@ test('PC analysis is available inside settings and stays outside the study room'
   assert.doesNotMatch(app,/setActiveView\('coach'\)/);
 });
 test('timeline retains existing manual add and delete inside modal',()=>{const dialog=timer.slice(timer.indexOf('<dialog ref={timelineDialog}'),timer.indexOf('</dialog>'));assert.match(dialog,/handleDeleteTimestamp/);assert.match(dialog,/handleManualSubmit/);assert.match(dialog,/timelineDialog.current\?\.close/);assert.doesNotMatch(timer,/className="hos-study-log hos-timeline-toggle"/);});
-test('legacy reflection retained and quick entry editing preserves reflection',()=>{assert.match(forest,/diaryPayload\(parts.reflection,\[\.\.\.parts.entries,entry\]\)/);assert.match(forest,/diaryPayload\(parts.reflection,updateDiaryEntry/);assert.match(forest,/기존 회고 보기/);assert.doesNotMatch(forest,/aria-label="하루 마무리 회고"/);});
+test('legacy reflection retained and both quick entry screens use the shared composer',()=>{
+  const store=read('src/utils/storage.js'), composer=read('src/components/QuickDiaryComposer.jsx'), guide=read('src/components/ThoughtGuide.jsx');
+  assert.match(store,/diaryPayload\(parts.reflection,\[\.\.\.parts.entries,entry\]\)/);
+  assert.match(composer,/storage.addQuickDiaryEntry\(date,text\)/);
+  assert.match(forest,/<QuickDiaryComposer[^>]*date=\{selectedDate\}/);
+  assert.match(guide,/<QuickDiaryComposer\s*\/>/);
+  assert.match(forest,/diaryPayload\(parts.reflection,updateDiaryEntry/);
+  assert.match(forest,/기존 회고 보기/);
+  assert.doesNotMatch(forest,/aria-label="하루 마무리 회고"/);
+});

@@ -2,8 +2,9 @@ import { createPortal } from 'react-dom';
 import { inferBedDateType } from '../utils/time-model.mjs';
 import { diaryParts, diaryPayload, updateDiaryEntry } from '../utils/diary-model.mjs';
 import { useState, useEffect, useRef } from 'react';
-import { TreePine, Trophy, Flame, ChevronLeft, ChevronRight, Moon, Check, Edit3, Save, Plus, Clock } from 'lucide-react';
+import { TreePine, Trophy, Flame, ChevronLeft, ChevronRight, Moon, Check, Edit3, Save, Plus } from 'lucide-react';
 import { storage, calculateSleepDuration } from '../utils/storage';
+import QuickDiaryComposer from './QuickDiaryComposer';
 import confetti from 'canvas-confetti';
 
 const getLocalDateString = (d = new Date()) => {
@@ -33,8 +34,6 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
     return diaryParts(l).reflection;
   });
   const [diarySavedStatus, setDiarySavedStatus] = useState(false);
-  const [quickDiaryLine, setQuickDiaryLine] = useState('');
-  const [quickSavedTime, setQuickSavedTime] = useState('');
   const diaryInputRef = useRef(null);
   const [editingEntry,setEditingEntry]=useState(null);
   const [entryDraft,setEntryDraft]=useState('');
@@ -63,7 +62,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
     const log = storage.getDailyLogByDate(selectedDate);
     setDailyLog(log);
     setDiaryText(diaryParts(log).reflection);
-    dirtyReflection.current=false; setEditingEntry(null); setQuickDiaryLine('');
+    dirtyReflection.current=false; setEditingEntry(null);
     setDiarySavedStatus(false);
   }, [selectedDate]);
   useEffect(()=>{const log=storage.getDailyLogByDate(selectedDate);setDailyLog(log);if(!dirtyReflection.current)setDiaryText(diaryParts(log).reflection);},[refreshTrigger,selectedDate]);
@@ -115,27 +114,6 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
     setDailyLog(updated);
     setDiarySavedStatus(true);
     setTimeout(() => setDiarySavedStatus(false), 2000);
-  };
-
-  // 생각나는 그때그때 [HH:mm] 시간과 함께 한 줄씩 즉시 누적 저장 (JSON dailyLogs 연동)
-  const handleAddQuickDiaryLine = (e) => {
-    if (e) e.preventDefault();
-    const trimmed = quickDiaryLine.trim();
-    if (!trimmed) return;
-
-    const now = new Date();
-    const timeTag = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const parts=diaryParts(storage.getDailyLogByDate(selectedDate));
-    const entry={id:`entry_${Date.now()}_${Math.random().toString(36).slice(2,8)}`,text:trimmed,createdAt:now.toISOString(),time:timeTag};
-    const updated=storage.saveDailyLog(selectedDate,diaryPayload(parts.reflection,[...parts.entries,entry]));
-    setDailyLog(updated);
-    setQuickDiaryLine('');
-    setQuickSavedTime(timeTag);
-    setDiarySavedStatus(true);
-    setTimeout(() => {
-      setQuickSavedTime('');
-      setDiarySavedStatus(false);
-    }, 2200);
   };
 
   const getDiaryPlaceholder = (satisfaction) => {
@@ -553,12 +531,7 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
 
         </div>
         <section className="hos-diary-v132"><div className="hos-diary-quick-column">
-          <div className="hos-diary-heading"><strong><Clock size={15}/> 한 줄 기록</strong><span>{entries.length}건 · 시각 자동 저장</span></div>
-          <form className="hos-diary-quick" onSubmit={handleAddQuickDiaryLine}>
-            <textarea rows={4} aria-label="한 줄 기록" value={quickDiaryLine} onChange={e=>setQuickDiaryLine(e.target.value)} placeholder="지금의 생각이나 상태를 기록하세요"/>
-            <button className="btn btn-primary" disabled={!quickDiaryLine.trim()} type="submit">추가</button>
-          </form>
-          {quickSavedTime && <small role="status">{quickSavedTime} 기록 저장됨</small>}
+          <QuickDiaryComposer key={selectedDate} date={selectedDate} refreshTrigger={refreshTrigger} />
           </div><div className="hos-diary-list-column"><div className="hos-diary-heading"><strong>시간순 기록 목록</strong><span>{entries.length}건</span></div>
           <div className="hos-diary-events" aria-label="시간순 기록">
             {entries.length===0 && <span className="hos-diary-empty">아직 한 줄 기록이 없습니다.</span>}
