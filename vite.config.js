@@ -11,6 +11,9 @@ export default defineConfig({
       srcDir: 'src',
       filename: 'sw.js',
       registerType: 'autoUpdate',
+      injectManifest: {
+        globPatterns: ['**/*.{js,wasm,css,html,mp3}'],
+      },
       manifest: {
         name: 'Human OS',
         short_name: 'HumanOS',

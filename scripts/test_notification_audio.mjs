@@ -9,6 +9,8 @@ test('the source, public, and APK use the exact same supplied MP3',()=>{
   const hashes=files.map(file=>createHash('sha256').update(readFileSync(new URL('../'+file,import.meta.url))).digest('hex'));
   assert.ok(hashes.every(hash=>hash==='f3bdaee9339d1e6b4cca8b65746886ba9804f1fe005ef6517178e7af904b3e33'));
   assert.ok(CHIME_URL.endsWith('/assets/bell2.mp3'));
+  const viteConfig=readFileSync(new URL('../vite.config.js',import.meta.url),'utf8');
+  assert.match(viteConfig,/globPatterns:\s*\[.*mp3/);
   const receiver=readFileSync(new URL('../android/app/src/main/java/com/humanos/app/PomodoroAlarmReceiver.java',import.meta.url),'utf8');
   assert.match(receiver,/nm\.notify\(1002, builder\.build\(\)\);\s*notificationPosted = true;/);
   assert.match(receiver,/if \(!notificationPosted\) \{\s*try \{\s*PomodoroAlarmHelper\.playAlarmSound/);
