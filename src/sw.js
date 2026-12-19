@@ -42,16 +42,22 @@ self.addEventListener('message', (event) => {
 
 // Bring app to foreground when notification is tapped
 self.addEventListener('notificationclick', (event) => {
+  const openThoughtGuide = event.notification.data?.route === 'thought-guide';
   event.notification.close();
   event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clientList) => {
       for (const client of clientList) {
         if (client.url.includes(self.registration.scope) && 'focus' in client) {
-          return client.focus();
+          if (openThoughtGuide && new URL(client.url).searchParams.has('pc-relay')) continue;
+          await client.focus();
+          if (openThoughtGuide) client.postMessage({type:'OPEN_THOUGHT_GUIDE'});
+          return;
         }
       }
       if (clients.openWindow) {
-        return clients.openWindow(self.registration.scope);
+        const url = new URL(self.registration.scope);
+        if (openThoughtGuide) url.searchParams.set('thought-guide','1');
+        return clients.openWindow(url.href);
       }
     })
   );

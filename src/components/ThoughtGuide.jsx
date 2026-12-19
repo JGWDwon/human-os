@@ -31,7 +31,7 @@ export function ActionPrinciple({ onOpen }) {
   );
 }
 
-export function ThoughtGuide({ onClose }) {
+export function ThoughtGuide({ onClose, reminders }) {
   const dialog = useRef(null);
 
   useEffect(() => {
@@ -80,6 +80,16 @@ export function ThoughtGuide({ onClose }) {
         </section>
       </div>
       <footer className="hos-thought-footer">
+        <div className="hos-thought-reminder-controls">
+          <label><input type="checkbox" checked={reminders.enabled} onChange={event => reminders.toggle(event.target.checked)} /> 하루 2회 불규칙 알림</label>
+          {reminders.enabled && <div className="hos-thought-reminder-notice">
+            <span>오전 9~12시 · 오후 2~8시</span>
+            {reminders.permission && !['granted','unavailable'].includes(reminders.permission) &&
+              <button type="button" className="btn btn-secondary" disabled={reminders.requesting} onClick={reminders.allow}>기기 알림 허용</button>}
+            {reminders.permission === 'unavailable' && <span>이 브라우저에서는 기기 알림을 사용할 수 없어요.</span>}
+            {reminders.status === 'error' && <span>알림 설정을 확인해 주세요.</span>}
+          </div>}
+        </div>
         <button type="button" className="btn btn-primary" onClick={dismiss}>공부로 돌아가기 <ArrowRight size={17} aria-hidden="true" /></button>
       </footer>
     </dialog>

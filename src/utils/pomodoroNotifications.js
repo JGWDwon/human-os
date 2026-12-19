@@ -78,7 +78,7 @@ export function scheduleFocusNotification({endTime,title,body,isCurrent}) {
   });
 }
 
-export async function showWebNotification(title, options) {
+export async function showWebNotification(title, options, onClick) {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   // The app owns the custom chime; the web notification is silent to avoid two sounds.
   const notice = {...options,silent:true};
@@ -90,7 +90,10 @@ export async function showWebNotification(title, options) {
       return;
     }
   } catch { /* Fall back to a page notification. */ }
-  try { new Notification(title,notice); } catch { /* The in-app chime can still play. */ }
+  try {
+    const notification = new Notification(title,notice);
+    if (onClick) notification.onclick = () => { window.focus(); notification.close(); onClick(); };
+  } catch { /* The in-app chime can still play. */ }
 }
 
 export async function notifyImmediateCompletion({id,title,body,icon},playBell = playNotificationAudio,cancelled) {

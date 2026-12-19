@@ -16,6 +16,7 @@ import RecoverySystem from './components/RecoverySystem';
 import RecoveryNotice from './components/RecoveryNotice';
 import SleepReminder from './components/SleepReminder';
 import { ActionPrinciple, ThoughtGuide } from './components/ThoughtGuide';
+import useThoughtReminders from './utils/useThoughtReminders';
 import useRecovery from './utils/useRecovery';
 import { storage } from './utils/storage';
 import { Capacitor } from '@capacitor/core';
@@ -31,6 +32,7 @@ function App() {
   useEffect(() => { document.documentElement.dataset.hosTheme = theme; try { localStorage.setItem('humanos_ui_theme_v12', theme); } catch {} }, [theme]);
   const [activeView, setActiveView] = useState(() => demoTarget() ? 'finance-review' : 'main'); // 'main' | 'ebbinghaus' | 'insights' | 'settings'
   const [thoughtGuideOpen, setThoughtGuideOpen] = useState(false);
+  const thoughtReminders = useThoughtReminders(setThoughtGuideOpen);
   const [recoveryEntry, setRecoveryEntry] = useState(null);
   const recovery = useRecovery(activeView === 'recovery');
   const openRecovery = (target, rules) => {
@@ -535,7 +537,7 @@ function App() {
         <SubjectModal isOpen={showSubjectModal} onClose={() => setShowSubjectModal(false)} />
         <SupplementaryModal isOpen={showSupplementaryModal} onClose={() => setShowSupplementaryModal(false)} />
         <SleepReminder />
-        {thoughtGuideOpen && <ThoughtGuide onClose={() => setThoughtGuideOpen(false)} />}
+        {thoughtGuideOpen && <ThoughtGuide reminders={thoughtReminders} onClose={() => setThoughtGuideOpen(false)} />}
       </div>
     </>
   );

@@ -509,8 +509,14 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
 .hos-thought-questions li::marker { color:var(--hos-blue); }
 .hos-thought-questions p { margin:12px 0 0; padding-top:10px; border-top:1px solid var(--panel-border); color:var(--text-secondary); font-size:13px; }
 .hos-thought-questions p strong { color:var(--hos-blue); margin-right:6px; }
-.hos-thought-footer { display:flex; justify-content:flex-end; padding:12px 22px; border-top:1px solid var(--panel-border); }
+.hos-thought-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 22px; border-top:1px solid var(--panel-border); }
 .hos-thought-footer button { display:flex; align-items:center; gap:8px; padding:8px 20px; }
+.hos-thought-reminder-controls { display:grid; gap:2px; color:var(--text-secondary); font-size:13px; }
+.hos-thought-reminder-controls label { display:flex; align-items:center; gap:8px; font-size:14px; color:var(--text-primary); font-weight:650; cursor:pointer; }
+.hos-thought-reminder-controls input { width:18px; height:18px; margin:0; }
+.hos-thought-reminder-notice { display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; padding-left:26px; }
+.hos-thought-reminder-notice .btn { min-height:32px; padding:4px 8px; font-size:12px; }
+.hos-thought-footer > .btn { flex-shrink:0; }
 
 @media (max-width:1170px) {
   .hos-action-principle { grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; }
@@ -532,5 +538,6 @@ body:has(.hos6-shell){font-family:var(--font-main);font-size:15px;letter-spacing
   .hos-thought-table tbody td { padding:6px 12px; }
   .hos-thought-table .hos-thought-practice { border-radius:0 0 8px 8px; padding:9px 12px; }
   .hos-thought-mobile-label { display:block; font-size:12px; font-weight:700; margin-bottom:2px; }
-  .hos-thought-footer button { width:100%; justify-content:center; }
+  .hos-thought-footer { flex-direction:column; align-items:stretch; gap:8px; }
+  .hos-thought-footer > .btn { width:100%; justify-content:center; }
 }
