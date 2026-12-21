@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
 import {storage} from '../src/utils/storage.js';
 import {
-  advanceTimer, baseMs, changeFinanceTimer, eligibility, FINANCE_KEY, MARKS, newPattern,
+  actualFocus, advanceTimer, baseMs, changeFinanceTimer, eligibility, FINANCE_KEY, MARKS, newPattern,
   marksForPattern, patternMarked, patternQuestionCount, setPatternQuestionCount, validFinanceBackup,
   newRound, newTimer, readFinance, remaining, setTimerAction, startFinanceFocus, updateFinance, writeFocusState, readFocus,
 } from '../src/utils/financeReview.mjs';
@@ -107,31 +107,58 @@ test('Day 7 two 30-minute linked sessions use identical epochs and never charge 
   assert.equal(second.endTime,timer().since+timer().left);
   writeFocusState({isRunning:false},second.endTime+10000);
   assert.equal(timer().status,'expired'); assert.equal(timer().left,0); assert.equal(timer().spent,2*half);
-  assert.ok(startFinanceFocus(lecture,d7,half,second.endTime+11000).error);
+  const third=startFinanceFocus(lecture,d7,half,second.endTime+11000).state;
+  assert.equal(third.financeSession.cycle,second.financeSession.cycle);
+  writeFocusState({isRunning:false},third.financeSession.startedAt+600000);
+  assert.equal(timer().spent,2*half+600000);
+  assert.equal(timer().left,0);
 });
 
-test('shorter review remainder caps the main timer and unsubmitted finish can resume',()=>{
+test('the main focus timer can cross the review target and unsubmitted finish can resume',()=>{
   const {lecture}=fixture();
   const review=lecture.reviews[4];
   const start=1000;
   updateFinance(lecture,record=>{
     record.rounds[review.id]=newRound(30);
+    record.rounds[review.id].timer.spent=baseMs(30)-500;
     record.rounds[review.id].timer.left=500;
     return record;
   });
   const {state}=startFinanceFocus(lecture,review,30*60000,start);
-  assert.equal(state.endTime,start+500);
+  assert.equal(state.endTime,start+30*60000);
   assert.equal(readFinance()[0].rounds[review.id].timer.until,state.endTime);
-  changeFinanceTimer(lecture,review,'finish',start+250);
-  writeFocusState({isRunning:false},start+250);
+  assert.equal(actualFocus(readFinance()[0].rounds[review.id].timer,start+750),baseMs(30)+250);
+  changeFinanceTimer(lecture,review,'finish',start+750);
+  writeFocusState({isRunning:false},start+750);
   let timer=readFinance()[0].rounds[review.id].timer;
-  assert.equal(timer.status,'finished'); assert.equal(timer.spent,250);
+  assert.equal(timer.status,'finished'); assert.equal(timer.spent,baseMs(30)+250);
+  assert.equal(timer.left,0);
   assert.equal(advanceTimer(timer,focus(5000),3000),timer);
   assert.ok(startFinanceFocus(lecture,review,1000,3001).state)
   writeFocusState({isRunning:false},3001);
   changeFinanceTimer(lecture,review,'reset',3001);
   timer=readFinance()[0].rounds[review.id].timer;
   assert.equal(timer.left,baseMs(30)); assert.equal(timer.spent,0);
+});
+
+test('existing unfinished Day 4 rounds use the new target without losing focus and completed history stays intact',()=>{
+  const {lecture}=fixture();
+  const [d1,d4]=lecture.reviews;
+  const minute=60000;
+  updateFinance(lecture,record=>{
+    record.rounds[d1.id]={...newRound(1),completedAt:'2026-12-20T00:00:00Z',timer:{status:'finished',left:20*minute,spent:70*minute,since:null,until:null}};
+    record.rounds[d4.id]={...newRound(4),timer:{status:'expired',left:0,spent:90*minute,since:null,until:null,cycle:'old-cycle'}};
+    return record;
+  });
+  const {rounds}=readFinance()[0];
+  assert.equal(baseMs(1),60*minute);
+  assert.equal(baseMs(4),120*minute);
+  assert.equal(rounds[d1.id].timer.spent,70*minute);
+  assert.equal(rounds[d1.id].timer.left,20*minute);
+  assert.equal(rounds[d4.id].timer.spent,90*minute);
+  assert.equal(rounds[d4.id].timer.left,30*minute);
+  assert.equal(rounds[d4.id].timer.status,'manual');
+  assert.equal(startFinanceFocus(lecture,d4,30*minute,1000).state.financeSession.cycle,'old-cycle');
 });
 
 test('older armed backups stop without attaching themselves to another focus',()=>{

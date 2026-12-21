@@ -4,7 +4,7 @@ export const PROGRESS = ['미진입', '진행 중', '완료'];
 export const FINANCE_KEY = 'human_os_finance_reviews_v1';
 export const FOCUS_KEY = 'human_os_timer_state_v1';
 export const FINANCE_EVENT = 'finance-reviews-updated';
-const minutes = {1: 90, 4: 90, 7: 60, 14: 45, 30: 30};
+const minutes = {1: 60, 4: 120, 7: 60, 14: 45, 30: 30};
 export const isFinance = subject => subject === '재무';
 export const PATTERN_SUBJECTS = ['재무', '원가'];
 export const isPatternReviewSubject = subject => PATTERN_SUBJECTS.includes(subject);
@@ -25,7 +25,7 @@ export function availablePatternCatalog(catalog, registeredNumbers) {
   ]).filter(([, patterns]) => Object.keys(patterns).length));
 }
 export const baseMs = day => minutes[day] * 60000;
-export const newTimer = day => ({status:'idle', left:baseMs(day), spent:0, since:null, until:null});
+export const newTimer = day => ({status:'idle', targetMs:baseMs(day), left:baseMs(day), spent:0, since:null, until:null});
 const newProgress = () => ({objective:'미진입', advanced:'미진입'});
 export const newFinance = lecture => ({id:lecture.id, title:lecture.title, subject:lecture.subject, patterns:[], rounds:{}, progress:newProgress()});
 export const newPattern = (chapter, number, name, questionCount = 2) => ({
@@ -75,7 +75,15 @@ export function eligibility(record, round, pattern) {
 export function readFinance() {
   try {
     const records = JSON.parse(localStorage.getItem(FINANCE_KEY) || '[]');
-    return Array.isArray(records) ? records : [];
+    if (!Array.isArray(records)) return [];
+    for (const record of records) for (const round of Object.values(record.rounds)) {
+      if (round.completedAt || round.timer.targetMs !== undefined) continue;
+      const targetMs = baseMs(round.day);
+      const left = Math.max(0, targetMs - round.timer.spent);
+      round.timer = {...round.timer, targetMs, left,
+        status:round.timer.status === 'expired' && left > 0 ? 'manual' : round.timer.status};
+    }
+    return records;
   } catch { return []; }
 }
 export function writeFinance(records) {
@@ -112,10 +120,14 @@ export function financeCompletionSoundOwner(focus, lectureId, reviewId, finished
 export function advanceTimer(timer, focus, now) {
   if (timer.status !== 'armed') return timer;
   const {left, spent, since, until} = timer;
-  if (since !== null && focusEnd(focus,now) === until && now - since < left) return timer;
-  const elapsed = since === null ? 0 : Math.max(0, Math.min(left, Math.min(now,until) - since));
-  return {...timer, status:left > elapsed ? 'manual' : 'expired', left:left-elapsed,
+  if (since !== null && focusEnd(focus,now) === until) return timer;
+  const elapsed = since === null ? 0 : Math.max(0, Math.min(now,until) - since);
+  return {...timer, status:left > elapsed ? 'manual' : 'expired', left:Math.max(0,left-elapsed),
     spent:spent+elapsed, since:null, until:null};
+}
+
+export function actualFocus(timer, now) {
+  return timer.spent + (timer.since === null ? 0 : Math.max(0, Math.min(now,timer.until) - timer.since));
 }
 
 export function remaining(timer, now) {
@@ -125,10 +137,10 @@ export function remaining(timer, now) {
 export function setTimerAction(timer, action, day, focus, now) {
   const next = advanceTimer(timer, focus, now);
   const left = remaining(next, now);
-  const stopped = {...next, left, spent:next.spent + next.left - left, since:null, until:null};
+  const stopped = {...next, left, spent:actualFocus(next,now), since:null, until:null};
   if (action === 'reset') return newTimer(day);
   if (action === 'finish') return {...stopped, status:next.status === 'expired' ? 'expired' : 'finished'};
-  if (action === 'pause' && next.status !== 'expired' && next.status !== 'finished') return {...stopped, status:'manual'};
+  if (action === 'pause' && next.status !== 'finished') return {...stopped, status:left > 0 ? 'manual' : 'expired'};
   return next;
 }
 
@@ -162,7 +174,7 @@ export function financeResumeTarget(lectures, previous, now = Date.now(), subjec
     const review = lecture?.reviews.find(item => item.id === target.reviewId);
     const round = finance.find(item => item.id === lecture?.id)?.rounds[review?.id];
     if (!review || review.isCompleted || review.isSkipped || round?.completedAt) return null;
-    if (!allowUnstarted && (!round || !round.timer.spent || !remaining(round.timer,now))) return null;
+    if (!allowUnstarted && (!round || !actualFocus(round.timer,now))) return null;
     return {lectureId:lecture.id, reviewId:review.id, title:lecture.title, subject:lecture.subject,
       day:review.dayOffset, date:review.targetDate, left:round ? remaining(round.timer,now) : baseMs(review.dayOffset),
       active:active?.lectureId === lecture.id && active.reviewId === review.id};
@@ -183,9 +195,9 @@ export function startFinanceFocus(lecture, review, focusDurationMs, now = Date.n
   for (const item of records) for (const saved of Object.values(item.rounds)) {
     saved.timer = advanceTimer(saved.timer, null, now);
   }
-  const durationMs = Math.min(round.timer.left,focusDurationMs);
-  if (!Number.isFinite(durationMs) || durationMs <= 0 || round.timer.status === 'expired') {
-    return {error:'종료된 타이머는 초기화해야 다시 시작할 수 있습니다.'};
+  const durationMs = focusDurationMs;
+  if (!Number.isFinite(durationMs) || durationMs <= 0) {
+    return {error:'집중 시간을 확인해 주세요.'};
   }
   const duration = Math.ceil(durationMs / 1000);
   const endTime = now + durationMs;
@@ -215,7 +227,7 @@ export function undoFinanceFocus(link) {
   const timer = round.timer;
   const delta = Math.min(timer.spent, link.elapsedMs);
   timer.spent -= delta;
-  timer.left = Math.min(baseMs(round.day), timer.left + delta);
+  timer.left = Math.max(0, (timer.targetMs ?? (timer.left + timer.spent + delta)) - timer.spent);
   if (!round.completedAt && timer.status === 'expired' && timer.left > 0) timer.status = 'manual';
   writeFinance(records);
 }
@@ -247,7 +259,7 @@ export function validFinanceBackup(records) {
         object(round.marks) && Object.entries(round.marks).every(([id, marks]) => record.patterns.some(p => p.id === id &&
           Array.isArray(marks) && [2,3].includes(marks.length) && marks.length <= patternQuestionCount(p) && marks.every(m => m === null || MARKS.includes(m)))) &&
         object(round.timer) && ['idle','armed','manual','finished','expired'].includes(round.timer.status) &&
-        (round.timer.cycle === undefined || text(round.timer.cycle)) && time(round.timer.left) && time(round.timer.spent) && [round.timer.since,round.timer.until].every(t => t === null || time(t))
+        (round.timer.cycle === undefined || text(round.timer.cycle)) && (round.timer.targetMs === undefined || time(round.timer.targetMs)) && time(round.timer.left) && time(round.timer.spent) && [round.timer.since,round.timer.until].every(t => t === null || time(t))
       ));
 }
 

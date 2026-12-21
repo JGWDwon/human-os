@@ -69,7 +69,7 @@ test('resuming an unfinished finance timer preserves earlier focused time',()=>{
   changeFinanceTimer(lecture,review,'finish',start+600000);
   writeFocusState({isRunning:false},start+600000);
   const ref=financeResumeTarget([lecture],{lectureId:lecture.id,reviewId:review.id},start+86400000);
-  assert.equal(ref.left,4800000);
+  assert.equal(ref.left,3000000);
   assert.ok(startFinanceFocus(lecture,review,1800000,start+86400000).state);
   assert.equal(readFinance()[0].rounds[review.id].timer.spent,600000);
 });

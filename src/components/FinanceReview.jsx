@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen } from 'lucide-react';
 import {
-  availablePatternCatalog, canRemoveThirdQuestion, changeFinanceTimer, eligibility, FINANCE_DAYS, FINANCE_EVENT, focusEnd, isLinkedFocus, MARKS,
+  actualFocus, availablePatternCatalog, baseMs, canRemoveThirdQuestion, changeFinanceTimer, eligibility, FINANCE_DAYS, FINANCE_EVENT, focusEnd, isLinkedFocus, MARKS,
   marksForPattern, patternMarked, patternQuestionCount, setPatternQuestionCount,
   newFinance, newPattern, newRound, PROGRESS, readFinance, readFocus, reconcileFinanceTimers,
   registeredPatternNumbers, remaining, setTimerAction, updateFinance,
@@ -13,12 +13,12 @@ import FinanceGuide from './FinanceGuide';
 
 const lessons = {
   1:'등록한 패턴기출을 모두 해설 없이 손으로 풀어요. 오늘은 바인더, 객관식, 2차 연습서를 시작하지 않아요.',
-  4:'지난 풀이 결과와 관계없이 등록한 패턴기출을 모두 해설 없이 다시 풀어요.',
-  7:'지난번 ○는 패턴을 떠올리고, △·×·—는 패턴기출을 손으로 다시 풀어요. 패턴기출 복습 15분, 객관식 45분이 기본이에요.',
-  14:'지난번 ○는 바인더를 덮고 3분 안에 패턴(풀이 순서)을 떠올려요. △·×·—는 패턴기출을 다시 풀어요.',
+  4:'패턴기출을 모두 다시 풀고, 혼자 풀 수 있는 패턴은 객관식 교재에서 해당 문제를 풀고 ○·△·×를 표시해요.',
+  7:'지난 패턴기출 ○는 패턴을 떠올리고 △·×·—는 손으로 다시 풀어요. 객관식은 교재의 △·×만 다시 풀어요. 패턴기출 15분, 객관식 45분이 기본이에요.',
+  14:'지난 패턴기출 ○는 바인더를 덮고 3분 안에 패턴을 떠올리고 △·×·—는 다시 풀어요. 객관식은 교재의 ×만 다시 풀어요.',
   30:'Day 14처럼 패턴을 확인해요. 아직 혼자 못 푸는 패턴기출은 다음 복습에 남겨요.',
 };
-const labels = {idle:'시작 전', armed:'집중 대기', manual:'일시정지 · 남은 시간부터 재개', finished:'집중 종료 · 풀이 기록 미제출', expired:'시간 종료'};
+const labels = {idle:'시작 전', armed:'집중 대기', manual:'일시정지 · 이어하기 가능', finished:'집중 종료 · 풀이 기록 미제출', expired:'목표 시간 도달 · 이어하기 가능'};
 const fmt = (ms, elapsed=false) => {
   const sec = elapsed ? Math.floor(ms / 1000) : Math.ceil(ms / 1000);
   return String(Math.floor(sec / 60)).padStart(2,'0') + ':' + String(sec % 60).padStart(2,'0');
@@ -56,6 +56,10 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
   const focusLeft = linked ? Math.max(0,focus.endTime-now) : 0;
   const activePatterns = record.patterns.filter(p => !p.archived);
   const remainingMs = round ? remaining(round.timer, now) : 0;
+  const actualMs = round ? actualFocus(round.timer, now) : 0;
+  const targetMs = round ? round.timer.targetMs ?? (done ? round.timer.left + round.timer.spent : baseMs(round.day)) : 0;
+  const overtimeMs = Math.max(0, actualMs - targetMs);
+  const objectiveCount = activePatterns.filter(pattern => pattern.objective === '완료').length;
   const canSubmit = activePatterns.length > 0 && activePatterns.every(p => patternMarked(round,p));
 
   useEffect(() => {
@@ -144,8 +148,15 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
   };
   const setProgress = (pattern, key, value, allowed) => {
     if (!allowed || pattern.held) return;
-    patchPattern(pattern.id, {[key]:value, ...(key === 'objective' && value !== '완료' ? {corrections:false} : {}),
-      ...(value !== '미진입' ? {[key + 'Passed']:true} : {})});
+    apply(item => {
+      const saved = item.patterns.find(p => p.id === pattern.id && !p.archived);
+      if (!saved) return;
+      Object.assign(saved, {[key]:value, ...(key === 'objective' && value !== '완료' ? {corrections:false} : {}),
+        ...(value !== '미진입' ? {[key + 'Passed']:true} : {})});
+      const active = item.patterns.filter(p => !p.archived);
+      item.progress[key] = active.every(p => p[key] === '완료') ? '완료'
+        : active.some(p => p[key] !== '미진입') ? '진행 중' : '미진입';
+    });
   };
   const timerAction = async (action,removeLogs=false) => {
     try {
@@ -192,12 +203,12 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
       <p className="finance-note"><strong>Day {round.day} · {review.targetDate}</strong> {lessons[round.day]}</p>
       <div className="finance-overview">
         <section className="finance-tile" aria-label={subject + ' 복습 타이머'}>
-          <div className="finance-clock"><div><h3>{subject} 복습 타이머</h3><output aria-label={subject + ' 남은 시간'} data-started-at={linked ? round.timer.since : undefined}>{fmt(remainingMs)}</output></div>
-            <div><div>{done ? '복습 기록 완료' : round.timer.since !== null && remainingMs > 0 ? '집중 시간 차감 중' : labels[round.timer.status]}</div>
-              <small>뽀모도로 {linked ? '집중 중' : '집중 중 아님'} · 실제 집중 {fmt(round.timer.spent + round.timer.left - remainingMs,true)}</small>
+          <div className="finance-clock"><div><h3>{subject} 복습 타이머 · 목표 {targetMs / 60000}분</h3><output aria-label={subject + (overtimeMs > 0 ? ' 초과 시간' : ' 남은 시간')} data-started-at={linked ? round.timer.since : undefined}>{overtimeMs > 0 ? '+' + fmt(overtimeMs,true) : fmt(remainingMs)}</output></div>
+            <div><div>{done ? '복습 기록 완료' : linked ? (remainingMs > 0 ? '집중 시간 차감 중' : '목표 도달 · 초과 복습 중') : labels[round.timer.status]}</div>
+              <small>뽀모도로 {linked ? '집중 중' : '집중 중 아님'} · 실제 집중 {fmt(actualMs,true)}</small>
               {linked && <output className="finance-focus-time" aria-label="뽀모도로 남은 시간" data-started-at={focus.financeSession.startedAt}>{fmt(focusLeft)}</output>}</div></div>
           <div className="finance-actions">
-            <button className="btn btn-primary" type="button" disabled={done || ['armed','expired'].includes(round.timer.status)} onClick={() => timerAction('start')}>{['manual','finished'].includes(round.timer.status) ? '남은 시간 이어하기' : '집중 시작'}</button>
+            <button className="btn btn-primary" type="button" disabled={done || round.timer.status === 'armed'} onClick={() => timerAction('start')}>{remainingMs === 0 ? '초과 복습 이어하기' : ['manual','finished'].includes(round.timer.status) ? '남은 시간 이어하기' : '집중 시작'}</button>
             <button className={btn} type="button" disabled={done || round.timer.status !== 'armed'} onClick={() => timerAction('pause')}>잠시 멈추기</button>
             <button className={btn} type="button" disabled={done || round.timer.status !== 'armed'} onClick={() => timerAction('finish')}>이번 집중 끝내기</button>
             <button className={btn} type="button" disabled={done} onClick={() => setResetId(reviewId)}>타이머 초기화</button>
@@ -219,15 +230,10 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
             <small>함께 삭제할 수 있는 건 지난 초기화 이후 이 회차에 연결된 기록뿐이에요. 예전 버전의 기록은 공부방에서 직접 삭제해 주세요.</small>
           </div>}
         </section>
-        <section className="finance-tile" aria-label="교재 전체 진행 상태">
-          <h3>교재 전체 진행 상태</h3>
-          <div className="finance-fields">
-            {[['objective','객관식'],['advanced','2차 연습서']].map(([key,label]) =>
-              <label key={key}>{label}<select value={record.progress[key]} disabled={round.day < (key === 'objective' ? 4 : 14)} onChange={event => apply(item => {item.progress[key]=event.target.value;})}>
-                {PROGRESS.map(p => <option key={p}>{p}</option>)}</select></label>
-            )}
-          </div>
-          <small>강의 전체 진도예요. 패턴별 진도는 아래에서 정해요.</small>
+        <section className="finance-tile" aria-label="객관식 복습 안내">
+          <h3>객관식 복습</h3>
+          <p><strong>{round.day === 1 ? '오늘은 패턴기출만' : round.day === 4 ? '해당 패턴 객관식 전체' : round.day === 7 ? '△ · × 문제만 다시 풀기' : round.day === 14 ? '× 문제만 다시 풀기' : '남은 × 문제 확인'}</strong></p>
+          {round.day >= 4 && <><p>객관식 교재에 표시해요. ○ 혼자 맞힘 · △ 헷갈림/힌트로 해결 · × 틀림/모름</p><small>첫 풀이·마킹 완료 {objectiveCount}/{activePatterns.length} 패턴</small></>}
         </section>
       </div>
 
@@ -301,27 +307,32 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
                   })}
                 </tr>)}</tbody></table>
             </div>
-            {!pattern.archived && round.day >= 4 && <h5 className="finance-step-heading">2. 이 패턴의 객관식·2차 연습서 공부를 이어갈지 정하기</h5>}
+            {!pattern.archived && round.day >= 4 && <h5 className="finance-step-heading">2. 이 패턴의 교재 복습</h5>}
             {!pattern.archived && round.day >= 4 && (pattern.held ? (
               <dl className="finance-saved-progress" aria-label="멈추기 전에 저장한 교재 진도">
                 <div><dt>객관식 · 잠시 멈춤</dt><dd>멈추기 전 진도 · {savedProgress[pattern.objective]}</dd></div>
                 <div><dt>2차 연습서 · 잠시 멈춤</dt><dd>멈추기 전 진도 · {savedProgress[pattern.advanced]}</dd></div>
               </dl>
             ) : <div className="finance-fields finance-progress">
-              {[['objective','객관식'],['advanced','2차 연습서']].map(([key,label]) =>
-                <label key={key}>{label} · {allowed[key] ? '공부할 수 있음' : '아직 시작할 단계가 아님'}
-                  <select aria-label={pattern.name+' '+label+' 진도'} value={pattern[key]} disabled={!allowed[key]}
-                    onChange={e => setProgress(pattern,key,e.target.value,allowed[key])}>
+              <div className="finance-check-help">
+                <label className="finance-check"><input type="checkbox" checked={pattern.objective === '완료'} disabled={!allowed.objective}
+                  onChange={e => setProgress(pattern,'objective',e.target.checked ? '완료' : '진행 중',allowed.objective)} />객관식 첫 풀이·마킹 완료</label>
+                <small>{!allowed.objective ? '패턴기출을 혼자 풀 수 있게 되면 객관식을 시작해요.' : '해당 패턴의 문제를 모두 한 번 풀고 교재에 ○·△·×를 표시했다면 체크해요. 틀린 문제가 있어도 체크할 수 있어요.'}</small>
+                {round.day >= 7 && <small><strong>{round.day === 7 ? '오늘 객관식: △·×만 다시 풀어요.' : '오늘 객관식: ×만 다시 풀어요.'}</strong>{pattern.objective !== '완료' && ' 첫 풀이가 남았다면 먼저 마무리해요.'}</small>}
+              </div>
+              {round.day >= 14 && <>
+                <div className="finance-check-help">
+                  <label className="finance-check"><input type="checkbox" checked={pattern.corrections}
+                    disabled={!allowed.objective || pattern.objective !== '완료'} onChange={e => patchPattern(pattern.id,{corrections:e.target.checked})} />객관식 × 문제를 모두 혼자 풀 수 있어요</label>
+                  <small>× 문제가 없거나, 다시 풀어 모두 해결했다면 체크해요. 2차 연습서 시작 조건이에요.</small>
+                </div>
+                <label>2차 연습서 · {allowed.advanced ? '공부할 수 있음' : '아직 시작할 단계가 아님'}
+                  <select aria-label={pattern.name+' 2차 연습서 진도'} value={pattern.advanced} disabled={!allowed.advanced}
+                    onChange={e => setProgress(pattern,'advanced',e.target.value,allowed.advanced)}>
                     {PROGRESS.map(value => <option key={value}>{value}</option>)}
                   </select>
                 </label>
-              )}
-              <div className="finance-check-help">
-                <label className="finance-check"><input type="checkbox" checked={pattern.corrections}
-                  disabled={!allowed.objective || pattern.objective !== '완료'} aria-describedby={'finance-corrections-' + pattern.id}
-                  onChange={e => patchPattern(pattern.id,{corrections:e.target.checked})} />객관식 오답 다시 풀기 완료</label>
-                <small id={'finance-corrections-' + pattern.id}>이 패턴의 객관식을 끝까지 풀고, 틀린 문제를 해설 없이 다시 풀 수 있으면 체크하세요. 틀린 문제가 없었다면 객관식을 끝낸 뒤 체크하면 돼요.</small>
-              </div>
+              </>}
             </div>)}
             {!pattern.archived && round.day >= 4 && <div className="finance-hold" data-held={pattern.held}>
               <div>
