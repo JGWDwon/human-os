@@ -5,7 +5,7 @@ import {storage} from '../src/utils/storage.js';
 import {
   actualFocus, advanceTimer, baseMs, changeFinanceTimer, eligibility, FINANCE_KEY, MARKS, newPattern,
   marksForPattern, patternMarked, patternQuestionCount, setPatternQuestionCount, validFinanceBackup,
-  newRound, newTimer, objectiveStatus, readFinance, remaining, saveObjectiveStatuses, setObjectiveStatus, setTimerAction, startFinanceFocus, updateFinance, writeFocusState, readFocus,
+  newRound, newTimer, objectiveChecklist, objectiveStatus, readFinance, remaining, saveObjectiveStatuses, setObjectiveCheck, setObjectiveStatus, setTimerAction, startFinanceFocus, updateFinance, writeFocusState, readFocus,
 } from '../src/utils/financeReview.mjs';
 
 const mem = new Map();
@@ -98,6 +98,38 @@ test('legacy objective progress remains distinguishable and the original fields 
   assert.equal(validFinanceBackup([record]),true);
   record.rounds[d4.id].objectiveProgress[partial.id]='진행 중';
   assert.equal(validFinanceBackup([record]),false);
+});
+
+test('Day 4 even and Day 7 odd checkboxes are independent and retain earlier progress and backup compatibility',()=>{
+  const {lecture}=fixture();
+  const [d1,d4,d7,d14,d30]=lecture.reviews;
+  const record=readFinance()[0];
+  const [pattern,legacy]=record.patterns;
+  legacy.objective='완료';
+  for (const review of lecture.reviews) record.rounds[review.id]=newRound(review.dayOffset,'재무');
+  const status=(review,p=pattern)=>objectiveChecklist(record,record.rounds[review.id],p);
+  assert.deepEqual(status(d4),{even:false,odd:false});
+  assert.equal(setObjectiveCheck(record.rounds[d1.id],pattern,true),false);
+  setObjectiveCheck(record.rounds[d4.id],pattern,true);
+  assert.deepEqual(status(d4),{even:true,odd:false});
+  assert.deepEqual(status(d7),{even:true,odd:false});
+  setObjectiveCheck(record.rounds[d7.id],pattern,true);
+  assert.deepEqual(status(d14),{even:true,odd:true});
+  setObjectiveCheck(record.rounds[d4.id],pattern,false);
+  assert.deepEqual(status(d30),{even:false,odd:true});
+  assert.equal(setObjectiveCheck(record.rounds[d14.id],pattern,true),false);
+  assert.deepEqual(status(d7,legacy),{even:true,odd:true});
+  assert.equal(legacy.objective,'완료');
+  record.rounds[d4.id].objectiveProgress={[pattern.id]:'홀수 완료'};
+  assert.deepEqual(status(d7),{even:false,odd:true});
+  updateFinance(lecture,()=>record);
+  const backup=storage.getAllData();
+  mem.clear();
+  assert.ok(storage.importData(JSON.parse(JSON.stringify(backup)),{replace:true}));
+  const restored=readFinance()[0];
+  assert.deepEqual(restored.rounds[d4.id].objectiveChecks,{[pattern.id]:false});
+  assert.deepEqual(restored.rounds[d7.id].objectiveChecks,{[pattern.id]:true});
+  assert.deepEqual(restored.rounds[d4.id].objectiveProgress,{[pattern.id]:'홀수 완료'});
 });
 
 test('D1 and D4 remain intact during D7 hold, recovery and soft deletion',()=>{

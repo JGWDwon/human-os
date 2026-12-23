@@ -3,8 +3,8 @@ import { ArrowLeft, BookOpen } from 'lucide-react';
 import {
   actualFocus, availablePatternCatalog, baseMs, canRemoveThirdQuestion, changeFinanceTimer, eligibility, FINANCE_DAYS, FINANCE_EVENT, focusEnd, isLinkedFocus, MARKS,
   marksForPattern, patternMarked, patternQuestionCount, setPatternQuestionCount,
-  newFinance, newPattern, newRound, OBJECTIVE_PROGRESS, objectiveStatus, PROGRESS, readFinance, readFocus, reconcileFinanceTimers,
-  registeredPatternNumbers, remaining, saveObjectiveStatuses, setObjectiveStatus, setTimerAction, updateFinance,
+  newFinance, newPattern, newRound, objectiveChecklist, PROGRESS, readFinance, readFocus, reconcileFinanceTimers,
+  registeredPatternNumbers, remaining, setObjectiveCheck, setTimerAction, updateFinance,
 } from '../utils/financeReview.mjs';
 import { storage } from '../utils/storage';
 import { catalog as financeCatalog } from '../utils/financeCatalog.mjs';
@@ -60,7 +60,12 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
   const actualMs = round ? actualFocus(round.timer, now) : 0;
   const targetMs = round ? round.timer.targetMs ?? (done ? round.timer.left + round.timer.spent : baseMs(round.day)) : 0;
   const overtimeMs = Math.max(0, actualMs - targetMs);
-  const objectiveCount = activePatterns.filter(pattern => financial ? round && objectiveStatus(record,round,pattern).value === '짝수 완료' : pattern.objective === '완료').length;
+  const objectiveCount = activePatterns.filter(pattern => {
+    if (!financial) return pattern.objective === '완료';
+    if (!round) return false;
+    const {even,odd} = objectiveChecklist(record,round,pattern);
+    return round.day === 4 ? even : round.day === 7 ? odd : even && odd;
+  }).length;
   const canSubmit = activePatterns.length > 0 && activePatterns.every(p => patternMarked(round,p));
 
   useEffect(() => {
@@ -138,7 +143,6 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
     const saved = apply((item, current) => {
       const patterns = item.patterns.filter(p => !p.archived);
       if (current.completedAt || !patterns.length || patterns.some(p => !patternMarked(current,p))) return;
-      if (financial) saveObjectiveStatuses(item,current);
       current.timer = setTimerAction(current.timer, 'finish', current.day, readFocus(), finishedAt);
       current.completedAt = new Date(finishedAt).toISOString();
       completed = true;
@@ -160,10 +164,10 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
         : active.some(p => p[key] !== '미진입') ? '진행 중' : '미진입';
     });
   };
-  const setFinancialObjective = (pattern, value) => apply((item,current) => {
+  const setFinancialObjective = (pattern, checked) => apply((item,current) => {
     const saved = item.patterns.find(p => p.id === pattern.id && !p.archived);
     if (!saved || saved.held) return;
-    setObjectiveStatus(item,current,saved,value);
+    setObjectiveCheck(current,saved,checked);
   });
   const timerAction = async (action,removeLogs=false) => {
     try {
@@ -207,7 +211,7 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
             {record.rounds[item.id]?.completedAt ? ' ✓' : ''}</button>
         )}
       </nav>
-      <p className="finance-note"><strong>Day {round.day} · {review.targetDate}</strong> {financial && round.day === 4 ? '패턴기출을 다시 풀고, 혼자 풀 수 있는 패턴의 객관식 홀수 문제를 풀어요.' : financial && round.day === 7 ? '지난 패턴기출 ○는 패턴을 떠올리고 △·×·—는 다시 풀어요. 객관식 짝수 문제를 풀어요.' : lessons[round.day]}</p>
+      <p className="finance-note"><strong>Day {round.day} · {review.targetDate}</strong> {financial && round.day === 4 ? '패턴기출을 다시 풀고, 혼자 풀 수 있는 패턴의 객관식 짝수 문제를 풀어요.' : financial && round.day === 7 ? '지난 패턴기출 ○는 패턴을 떠올리고 △·×·—는 다시 풀어요. 객관식 홀수 문제를 풀어요.' : lessons[round.day]}</p>
       <div className="finance-overview">
         <section className="finance-tile" aria-label={subject + ' 복습 타이머'}>
           <div className="finance-clock"><div><h3>{subject} 복습 타이머{!financial && ` · 목표 ${targetMs / 60000}분`}</h3><output aria-label={subject + (financial ? ' 실제 집중 시간' : overtimeMs > 0 ? ' 초과 시간' : ' 남은 시간')} data-started-at={linked ? round.timer.since : undefined}>{financial ? fmt(actualMs,true) : overtimeMs > 0 ? '+' + fmt(overtimeMs,true) : fmt(remainingMs)}</output></div>
@@ -239,8 +243,8 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
         </section>
         <section className="finance-tile" aria-label="객관식 복습 안내">
           <h3>객관식 복습</h3>
-          <p><strong>{round.day === 1 ? financial ? '오늘은 패턴기출만 (객관식 미진입)' : '오늘은 패턴기출만' : round.day === 4 ? financial ? '객관식 홀수 문제 풀기' : '해당 패턴 객관식 전체' : round.day === 7 ? financial ? '객관식 짝수 문제 풀기' : '△ · × 문제만 다시 풀기' : round.day === 14 ? '× 문제만 다시 풀기' : '남은 × 문제 확인'}</strong></p>
-          {round.day >= 4 && <><p>객관식 교재에 표시해요. ○ 혼자 맞힘 · △ 헷갈림/힌트로 해결 · × 틀림/모름</p><small>{financial ? '짝수 완료' : '첫 풀이·마킹 완료'} {objectiveCount}/{activePatterns.length} 패턴</small></>}
+          <p><strong>{round.day === 1 ? financial ? '오늘은 패턴기출만 (객관식 미진입)' : '오늘은 패턴기출만' : round.day === 4 ? financial ? '짝수 풀기' : '해당 패턴 객관식 전체' : round.day === 7 ? financial ? '홀수 풀기' : '△ · × 문제만 다시 풀기' : round.day === 14 ? '× 문제만 다시 풀기' : '남은 × 문제 확인'}</strong></p>
+          {round.day >= 4 && <><p>객관식 교재에 표시해요. ○ 혼자 맞힘 · △ 헷갈림/힌트로 해결 · × 틀림/모름</p><small>{financial ? round.day === 4 ? '짝수 완료' : round.day === 7 ? '홀수 완료' : '객관식 전체 완료' : '첫 풀이·마킹 완료'} {objectiveCount}/{activePatterns.length} 패턴</small></>}
         </section>
       </div>
 
@@ -271,7 +275,9 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
         {!activePatterns.length && <p>복습에 사용할 패턴을 등록해 주세요.</p>}
         {activePatterns.map(pattern => {
           const allowed = eligibility(record, round, pattern,subject);
-          const objective = financial ? objectiveStatus(record,round,pattern) : null;
+          const objective = financial ? objectiveChecklist(record,round,pattern) : null;
+          const objectiveComplete = financial ? objective.even && objective.odd : pattern.objective === '완료';
+          const parityChecked = round.day === 4 ? objective?.even : objective?.odd;
           const currentMarks = marksForPattern(round,pattern);
           const changeCount = count => apply(item => {
             const saved = item.patterns.find(p => p.id === pattern.id && !p.archived);
@@ -318,16 +324,14 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
             {!pattern.archived && round.day >= 4 && <h5 className="finance-step-heading">2. 이 패턴의 교재 복습</h5>}
             {!pattern.archived && round.day >= 4 && (pattern.held ? (
               <dl className="finance-saved-progress" aria-label="멈추기 전에 저장한 교재 진도">
-                <div><dt>객관식 · 잠시 멈춤</dt><dd>멈추기 전 진도 · {financial ? objective.value || '기존 진행 중 (확인 필요)' : savedProgress[pattern.objective]}</dd></div>
+                <div><dt>객관식 · 잠시 멈춤</dt><dd>멈추기 전 진도 · {financial ? objectiveComplete ? '전체 완료' : [objective.even && '짝수 완료',objective.odd && '홀수 완료'].filter(Boolean).join(' · ') || '완료 미기록' : savedProgress[pattern.objective]}</dd></div>
                 <div><dt>2차 연습서 · 잠시 멈춤</dt><dd>멈추기 전 진도 · {savedProgress[pattern.advanced]}</dd></div>
               </dl>
             ) : <div className="finance-fields finance-progress">
               {financial ? <div className="finance-check-help">
-                <label>객관식 진행 상태<select aria-label={pattern.name+' 객관식 진도'} value={objective.value} onChange={e => setFinancialObjective(pattern,e.target.value)}>
-                  {objective.value === '' && <option value="" disabled>기존 진행 중 · 확인 필요</option>}
-                  {OBJECTIVE_PROGRESS.map(value => <option key={value}>{value}</option>)}
-                </select></label>
-                <small>{objective.source === 'legacy' ? '이전 버전의 패턴별 누적 진도예요. 회차별 기록은 없어요. 실제 풀이 상태를 선택하세요.' : round.day === 4 ? '홀수 문제를 모두 풀면 홀수 완료를 선택하세요.' : round.day === 7 ? '홀수와 짝수 문제를 모두 풀면 짝수 완료를 선택하세요.' : '직전 복습의 상태를 이어받아요. 실제 상태에 따라 변경할 수 있어요.'}</small>
+                {round.day === 4 || round.day === 7 ? <label className="finance-check"><input type="checkbox" checked={parityChecked}
+                  onChange={e => setFinancialObjective(pattern,e.target.checked)} />{round.day === 4 ? '짝수 완료' : '홀수 완료'}</label> :
+                  <small>객관식 · 짝수 {objective.even ? '완료' : '미완료'} · 홀수 {objective.odd ? '완료' : '미완료'}</small>}
                 {!allowed.objective && <small>패턴기출을 혼자 풀 수 있게 되면 객관식을 시작해요.</small>}
               </div> : <div className="finance-check-help">
                 <label className="finance-check"><input type="checkbox" checked={pattern.objective === '완료'} disabled={!allowed.objective}
@@ -338,7 +342,7 @@ export default function FinanceReview({lecture, initialReviewId, onClose, onHome
               {round.day >= 14 && <>
                 <div className="finance-check-help">
                   <label className="finance-check"><input type="checkbox" checked={pattern.corrections}
-                    disabled={!allowed.objective || (financial ? objective.value !== '짝수 완료' : pattern.objective !== '완료')} onChange={e => patchPattern(pattern.id,{corrections:e.target.checked})} />객관식 × 문제를 모두 혼자 풀 수 있어요</label>
+                    disabled={!allowed.objective || !objectiveComplete} onChange={e => patchPattern(pattern.id,{corrections:e.target.checked})} />객관식 × 문제를 모두 혼자 풀 수 있어요</label>
                   <small>× 문제가 없거나, 다시 풀어 모두 해결했다면 체크해요. 2차 연습서 시작 조건이에요.</small>
                 </div>
                 <label>2차 연습서 · {allowed.advanced ? '공부할 수 있음' : '아직 시작할 단계가 아님'}

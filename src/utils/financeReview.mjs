@@ -73,6 +73,26 @@ export function saveObjectiveStatuses(record, round) {
   }
 }
 
+export function objectiveChecklist(record, round, pattern) {
+  const {value} = objectiveStatus(record,round,pattern);
+  const recorded = day => {
+    if (day > round.day) return undefined;
+    const item = day === round.day ? round : Object.values(record.rounds).find(saved => saved.day === day);
+    return item?.objectiveChecks?.[pattern.id];
+  };
+  return {
+    even: recorded(4) ?? value === '짝수 완료',
+    odd: recorded(7) ?? (value === '홀수 완료' || value === '짝수 완료'),
+  };
+}
+
+export function setObjectiveCheck(round, pattern, checked) {
+  if (![4,7].includes(round.day) || typeof checked !== 'boolean') return false;
+  (round.objectiveChecks ??= {})[pattern.id] = checked;
+  if (checked) pattern.objectivePassed = true;
+  return true;
+}
+
 export function canRemoveThirdQuestion(record, pattern) {
   return patternQuestionCount(pattern) === 3 && Object.values(record.rounds)
     .every(round => !round.marks[pattern.id]?.[2]);
@@ -100,7 +120,7 @@ export function eligibility(record, round, pattern, subject = record.subject) {
   const objective = round.day >= 4 && (pattern.objectivePassed || currentVerified);
   const advanced = round.day >= 14 && (
     pattern.advancedPassed || (clean(round,pattern) && clean(previous,pattern) &&
-      (isFinance(subject) ? objectiveStatus(record,round,pattern).value === '짝수 완료' : pattern.objective === '완료') && pattern.corrections)
+      (isFinance(subject) ? Object.values(objectiveChecklist(record,round,pattern)).every(Boolean) : pattern.objective === '완료') && pattern.corrections)
   );
   return {objective: !pattern.held && objective, advanced: !pattern.held && advanced};
 }
@@ -293,6 +313,8 @@ export function validFinanceBackup(records) {
         FINANCE_DAYS.includes(round.day) && flag(round.binder) && date(round.completedAt) &&
         (round.objectiveProgress === undefined || (round.day !== 1 && object(round.objectiveProgress) &&
           Object.entries(round.objectiveProgress).every(([id,value]) => record.patterns.some(p => p.id === id) && OBJECTIVE_PROGRESS.includes(value)))) &&
+        (round.objectiveChecks === undefined || ([4,7].includes(round.day) && object(round.objectiveChecks) &&
+          Object.entries(round.objectiveChecks).every(([id,value]) => record.patterns.some(p => p.id === id) && flag(value)))) &&
         object(round.marks) && Object.entries(round.marks).every(([id, marks]) => record.patterns.some(p => p.id === id &&
           Array.isArray(marks) && [2,3].includes(marks.length) && marks.length <= patternQuestionCount(p) && marks.every(m => m === null || MARKS.includes(m)))) &&
         object(round.timer) && ['idle','armed','manual','finished','expired'].includes(round.timer.status) &&

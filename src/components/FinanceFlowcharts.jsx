@@ -66,7 +66,7 @@ export default function FinanceFlowcharts({initialChart = 0, subject}) {
     const [first,second] = node.lines;
     if (first.startsWith('Day ')) {
       const day = first.split(' · ')[0];
-      const detail = day === 'Day 4' ? '패턴기출 → 객관식 홀수 풀이' : day === 'Day 7' ? '패턴기출 → 객관식 짝수 풀이' : second;
+      const detail = day === 'Day 4' ? '패턴기출 → 객관식 짝수 풀이' : day === 'Day 7' ? '패턴기출 → 객관식 홀수 풀이' : second;
       return {...node, lines:[day,detail]};
     }
     return first === '시간이 끝나면 ×' ? {...node, lines:['끝내 못 풀면 ×',second]} : node;
