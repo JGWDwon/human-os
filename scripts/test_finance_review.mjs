@@ -5,7 +5,7 @@ import {storage} from '../src/utils/storage.js';
 import {
   actualFocus, advanceTimer, baseMs, changeFinanceTimer, eligibility, FINANCE_KEY, MARKS, newPattern,
   marksForPattern, patternMarked, patternQuestionCount, setPatternQuestionCount, validFinanceBackup,
-  newRound, newTimer, readFinance, remaining, setTimerAction, startFinanceFocus, updateFinance, writeFocusState, readFocus,
+  newRound, newTimer, objectiveStatus, readFinance, remaining, saveObjectiveStatuses, setObjectiveStatus, setTimerAction, startFinanceFocus, updateFinance, writeFocusState, readFocus,
 } from '../src/utils/financeReview.mjs';
 
 const mem = new Map();
@@ -33,6 +33,71 @@ test('finance uses guidance calendar offsets and no subject scoring',()=>{
   assert.equal(ordinary.reviews[1].targetDate,'2026-12-19');
   assert.equal(finance.scoringEnabled,false); assert.equal(ordinary.scoringEnabled,true);
   assert.notEqual(storage.addLecture('재무','재무 3-1',at).id,finance.id);
+});
+
+test('finance objective progress carries only recorded choices forward and past corrections preserve later saved rounds',()=>{
+  const {lecture,a,b}=fixture();
+  const [d1,d4,d7,d14,d30]=lecture.reviews;
+  const record=readFinance()[0];
+  const pattern=record.patterns[0];
+  for (const review of lecture.reviews) record.rounds[review.id]=newRound(review.dayOffset,'재무');
+  const get=review=>objectiveStatus(record,record.rounds[review.id],pattern).value;
+  assert.deepEqual(lecture.reviews.map(get),Array(5).fill('미진입'));
+  assert.equal(setObjectiveStatus(record,record.rounds[d1.id],pattern,'홀수 완료'),false);
+  assert.equal(setObjectiveStatus(record,record.rounds[d4.id],pattern,'홀수 완료'),true);
+  assert.deepEqual(lecture.reviews.map(get),['미진입','홀수 완료','홀수 완료','홀수 완료','홀수 완료']);
+  assert.equal(record.rounds[d7.id].objectiveProgress,undefined);
+  assert.equal(setObjectiveStatus(record,record.rounds[d7.id],pattern,'짝수 완료'),true);
+  saveObjectiveStatuses(record,record.rounds[d14.id]);
+  assert.deepEqual(lecture.reviews.map(get),['미진입','홀수 완료','짝수 완료','짝수 완료','짝수 완료']);
+  assert.equal(objectiveStatus(record,record.rounds[d7.id],b).value,'미진입');
+  setObjectiveStatus(record,record.rounds[d4.id],pattern,'미진입');
+  assert.deepEqual(lecture.reviews.map(get),['미진입','미진입','짝수 완료','짝수 완료','짝수 완료']);
+  setObjectiveStatus(record,record.rounds[d30.id],pattern,'홀수 완료');
+  assert.equal(get(d14),'짝수 완료');
+  assert.equal(get(d30),'홀수 완료');
+  updateFinance(lecture,()=>record);
+  const saved=storage.getAllData();
+  assert.equal(saved.version,'1.5');
+  mem.clear();
+  assert.ok(storage.importData(JSON.parse(JSON.stringify(saved)),{replace:true}));
+  const restored=readFinance()[0];
+  assert.deepEqual(restored.rounds,record.rounds);
+  assert.deepEqual(restored.patterns,record.patterns);
+});
+
+test('legacy objective progress remains distinguishable and the original fields are not overwritten',()=>{
+  const {lecture,a,b}=fixture();
+  const [d1,d4,d7]=lecture.reviews;
+  updateFinance(lecture,record=>{
+    record.patterns[0].objective='진행 중';
+    record.patterns[0].objectivePassed=true;
+    record.patterns[1].objective='완료';
+    record.patterns[1].corrections=true;
+    record.progress.objective='진행 중';
+    record.rounds[d4.id]={...newRound(4),marks:{[a.id]:['○','△'],[b.id]:['○','○']}};
+    return record;
+  });
+  const backup=storage.getAllData();
+  mem.clear();
+  assert.ok(storage.importData(backup,{replace:true}));
+  let [record]=readFinance();
+  const [partial,complete]=record.patterns;
+  assert.deepEqual(objectiveStatus(record,newRound(1),partial),{value:'미진입',source:'day1'});
+  assert.deepEqual(objectiveStatus(record,record.rounds[d4.id],partial),{value:'',source:'legacy'});
+  assert.deepEqual(objectiveStatus(record,record.rounds[d4.id],complete),{value:'짝수 완료',source:'legacy'});
+  saveObjectiveStatuses(record,record.rounds[d4.id]);
+  assert.equal(record.rounds[d4.id].objectiveProgress[partial.id],undefined);
+  assert.equal(objectiveStatus(record,newRound(7),partial).value,'');
+  setObjectiveStatus(record,record.rounds[d4.id],partial,'홀수 완료');
+  assert.equal(objectiveStatus(record,newRound(7),partial).value,'홀수 완료');
+  assert.equal(partial.objective,'진행 중');
+  assert.equal(complete.objective,'완료');
+  assert.equal(record.progress.objective,'진행 중');
+  assert.deepEqual(record.rounds[d4.id].marks,backup.financeReviews[0].rounds[d4.id].marks);
+  assert.equal(validFinanceBackup([record]),true);
+  record.rounds[d4.id].objectiveProgress[partial.id]='진행 중';
+  assert.equal(validFinanceBackup([record]),false);
 });
 
 test('D1 and D4 remain intact during D7 hold, recovery and soft deletion',()=>{
@@ -91,22 +156,23 @@ test('Day 7 two 30-minute linked sessions use identical epochs and never charge 
   const first=startFinanceFocus(lecture,d7,half,start).state;
   assert.equal(timer().since,first.financeSession.startedAt);
   assert.equal(timer().until,first.endTime);
-  assert.equal(timer().left,2*half);
+  assert.equal(timer().left,0);
+  assert.equal(timer().targetMs,0);
   assert.deepEqual(readFocus(),first);
-  assert.equal(remaining(timer(),start+4000),2*half-4000);
+  assert.equal(actualFocus(timer(),start+4000),4000);
   assert.ok(startFinanceFocus(lecture,d14,half,start+1).error);
   writeFocusState({isRunning:false},start+half);
-  assert.equal(timer().status,'manual'); assert.equal(timer().left,half);
+  assert.equal(timer().status,'manual'); assert.equal(timer().left,0);
   assert.equal(timer().spent,half);
   assert.equal(readFinance()[0].rounds[d14.id],undefined);
   writeFocusState(focus(start+half+100000),start+half+5000);
-  assert.equal(timer().left,half);
+  assert.equal(timer().left,0);
   writeFocusState({isRunning:false},start+half+10000);
   const second=startFinanceFocus(lecture,d7,half,start+half+10000).state;
   assert.equal(second.endTime-second.financeSession.startedAt,half);
-  assert.equal(second.endTime,timer().since+timer().left);
+  assert.equal(second.endTime,timer().until);
   writeFocusState({isRunning:false},second.endTime+10000);
-  assert.equal(timer().status,'expired'); assert.equal(timer().left,0); assert.equal(timer().spent,2*half);
+  assert.equal(timer().status,'manual'); assert.equal(timer().left,0); assert.equal(timer().spent,2*half);
   const third=startFinanceFocus(lecture,d7,half,second.endTime+11000).state;
   assert.equal(third.financeSession.cycle,second.financeSession.cycle);
   writeFocusState({isRunning:false},third.financeSession.startedAt+600000);
@@ -114,7 +180,7 @@ test('Day 7 two 30-minute linked sessions use identical epochs and never charge 
   assert.equal(timer().left,0);
 });
 
-test('the main focus timer can cross the review target and unsubmitted finish can resume',()=>{
+test('the untimed finance round keeps focus beyond the former target, can resume and reset',()=>{
   const {lecture}=fixture();
   const review=lecture.reviews[4];
   const start=1000;
@@ -138,10 +204,10 @@ test('the main focus timer can cross the review target and unsubmitted finish ca
   writeFocusState({isRunning:false},3001);
   changeFinanceTimer(lecture,review,'reset',3001);
   timer=readFinance()[0].rounds[review.id].timer;
-  assert.equal(timer.left,baseMs(30)); assert.equal(timer.spent,0);
+  assert.equal(timer.left,0); assert.equal(timer.targetMs,0); assert.equal(timer.spent,0);
 });
 
-test('existing unfinished Day 4 rounds use the new target without losing focus and completed history stays intact',()=>{
+test('existing unfinished Day 4 rounds remove targets without losing focus and completed history stays intact',()=>{
   const {lecture}=fixture();
   const [d1,d4]=lecture.reviews;
   const minute=60000;
@@ -156,7 +222,8 @@ test('existing unfinished Day 4 rounds use the new target without losing focus a
   assert.equal(rounds[d1.id].timer.spent,70*minute);
   assert.equal(rounds[d1.id].timer.left,20*minute);
   assert.equal(rounds[d4.id].timer.spent,90*minute);
-  assert.equal(rounds[d4.id].timer.left,30*minute);
+  assert.equal(rounds[d4.id].timer.left,0);
+  assert.equal(rounds[d4.id].timer.targetMs,0);
   assert.equal(rounds[d4.id].timer.status,'manual');
   assert.equal(startFinanceFocus(lecture,d4,30*minute,1000).state.financeSession.cycle,'old-cycle');
 });
@@ -174,7 +241,7 @@ test('reload keeps the timer and JSON carries progress, history, focus time and 
   const now=Date.now();
   storage.addCustomPomodoroWithMinutes(at,'10:30',30,'10:00','재무','review');
   startFinanceFocus(lecture,review,60000,now-2000);
-  assert.equal(remaining(readFinance()[0].rounds[review.id].timer, now),baseMs(1)-2000);
+  assert.equal(actualFocus(readFinance()[0].rounds[review.id].timer, now),2000);
   changeFinanceTimer(lecture,review,'pause',now);
   updateFinance(lecture,r=>{
     const round=r.rounds[review.id];
@@ -247,7 +314,7 @@ test('deleting one linked entry after JSON restore returns precise time only to 
   storage.deletePomodoroTimestamp(at,index);
   const {rounds}=readFinance()[0];
   assert.equal(rounds[d7.id].timer.spent,900000);
-  assert.equal(rounds[d7.id].timer.left,2700000);
+  assert.equal(rounds[d7.id].timer.left,0);
   assert.equal(rounds[d14.id].timer.spent,900000);
   assert.equal(storage.getDailySessions(at).length,2);
   assert.equal(storage.getPomodoroByDate(at).totalMinutes,30);
@@ -262,7 +329,7 @@ test('reset can keep old sessions and deleting those cannot affect new sessions'
   logFocus(lecture,review,1100000,900000);
   storage.deletePomodoroTimestamp(at,0);
   assert.equal(timer().spent,900000);
-  assert.equal(timer().left,2700000);
+  assert.equal(timer().left,0);
 });
 test('combined reset leaves manual entries, marks and other rounds alone',()=>{
   const {lecture,a}=fixture();
@@ -275,7 +342,7 @@ test('combined reset leaves manual entries, marks and other rounds alone',()=>{
   changeFinanceTimer(lecture,d7,'reset',3000000);
   storage.deleteFinanceCycle(lecture.id,d7.id,link.cycle);
   const {rounds}=readFinance()[0];
-  assert.deepEqual(rounds[d7.id].timer,newTimer(7));
+  assert.deepEqual(rounds[d7.id].timer,newTimer(7,'재무'));
   assert.deepEqual(rounds[d7.id].marks[a.id],['○','△']);
   assert.equal(rounds[d14.id].timer.spent,900000);
   assert.equal(storage.getPomodoroByDate(at).totalMinutes,30);

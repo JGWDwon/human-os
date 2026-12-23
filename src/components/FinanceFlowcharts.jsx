@@ -58,10 +58,19 @@ function Shape({x,y,w,h,shape='step',lines}) {
   </g>;
 }
 
-export default function FinanceFlowcharts({initialChart = 0}) {
+export default function FinanceFlowcharts({initialChart = 0, subject}) {
   const marker = useId();
   const [selected,setSelected] = useState(initialChart);
-  const chart = charts[selected];
+  const original = charts[selected];
+  const chart = subject === '재무' ? {...original, nodes:original.nodes.map(node => {
+    const [first,second] = node.lines;
+    if (first.startsWith('Day ')) {
+      const day = first.split(' · ')[0];
+      const detail = day === 'Day 4' ? '패턴기출 → 객관식 홀수 풀이' : day === 'Day 7' ? '패턴기출 → 객관식 짝수 풀이' : second;
+      return {...node, lines:[day,detail]};
+    }
+    return first === '시간이 끝나면 ×' ? {...node, lines:['끝내 못 풀면 ×',second]} : node;
+  })} : original;
   return <section className="finance-chart" aria-label="도형으로 보는 복습 순서">
     <nav className="finance-days" aria-label="도형 순서도 선택">
       {charts.map(({title},index) => <button type="button" className="btn btn-secondary" key={title}
