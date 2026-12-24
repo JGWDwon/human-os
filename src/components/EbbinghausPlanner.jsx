@@ -1,7 +1,7 @@
 import { isPatternReviewLecture } from '../utils/financeReview.mjs';
 import { useState, useEffect, useMemo } from 'react';
 import { BookOpen, Plus, Check, ChevronLeft, ChevronRight, Trash2, Calendar, BrainCircuit, RotateCcw, ArrowRight, Wand2, Settings, CheckCircle2, ChevronDown, ChevronUp, ArrowLeft, X, Sparkles, Flame, Layers, Edit2 } from 'lucide-react';
-import { storage, getSubjectColor, EBBINGHAUS_14_SCORES, CHRISTMAS_VACATION_DATE, CHRISTMAS_VACATION_ID, canUseChristmasVacationOn } from '../utils/storage';
+import { storage, getSubjectColor, EBBINGHAUS_14_SCORES, CHRISTMAS_VACATION_DATE, CHRISTMAS_VACATION_ID } from '../utils/storage';
 import confetti from 'canvas-confetti';
 import SubjectModal from './SubjectModal';
 
@@ -118,7 +118,8 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
   const vacationQuota = storage.getMonthlyVacationQuota(todayStr.slice(0, 7));
   const vacationToday = storage.isVacationDate(todayStr);
   const cancellableVacation = storage.getCancellableVacationToday(todayStr);
-  const christmasToday = canUseChristmasVacationOn(todayStr);
+  const christmasPlan = todayStr <= CHRISTMAS_VACATION_DATE ? storage.getChristmasVacationPlan(todayStr) : null;
+  const christmasReservation = storage.getCancellableChristmasVacation(todayStr);
   const christmasUsed = cancellableVacation?.specialVacation === CHRISTMAS_VACATION_ID;
   const [selectedDateForAdd, setSelectedDateForAdd] = useState(todayStr);
 
@@ -415,7 +416,7 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
   };
 
   const changeTodayVacation = (cancel = false) => {
-    const christmas = cancel ? christmasUsed : christmasToday;
+    const christmas = cancel && christmasUsed;
     const label = christmas ? '5주년 특별휴가' : '오늘 휴가';
     const prompt = cancel
       ? christmas
@@ -425,7 +426,7 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
     if (!window.confirm(prompt)) return;
 
     try {
-      const result = cancel ? storage.cancelVacationToday() : storage.useVacationToday(new Date(), {christmas});
+      const result = cancel ? storage.cancelVacationToday() : storage.useVacationToday();
       if (!result.success) {
         setVacationMessage(result.reason);
         return;
@@ -434,6 +435,20 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
         ? `${label} 취소 · 복습 ${result.count}건 복구`
         : `${label} 사용 · 복습 ${result.count}건 이동`);
       refreshData();
+    } catch {
+      setVacationMessage('변경사항을 저장하지 못했어요. 다시 시도해 주세요.');
+    }
+  };
+
+  const changeChristmasVacation = (cancel = false) => {
+    const period = christmasPlan?.days === 1 ? `${Number(christmasPlan.startDate.slice(-2))}일` : '24~25일 이틀';
+    const prompt = cancel ? '5주년 특별휴가 예약을 취소할까요? 되돌릴 수 있는 복습 일정이 복구돼요.'
+      : `12월 ${period}을 5주년 특별휴가로 등록할까요? 해당 기간 시작일부터 미완료 복습 일정이 밀려요.`;
+    if (!window.confirm(prompt)) return;
+    try {
+      const result = cancel ? storage.cancelChristmasVacation() : storage.reserveChristmasVacation();
+      setVacationMessage(result.success ? `5주년 특별휴가 ${cancel ? '취소' : '등록'} · 복습 ${result.count}건 ${cancel ? '복구' : '이동'}` : result.reason);
+      if (result.success) refreshData();
     } catch {
       setVacationMessage('변경사항을 저장하지 못했어요. 다시 시도해 주세요.');
     }
@@ -2058,12 +2073,11 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
                 <h4 id="today-vacation-heading" style={{ margin: 0 }}>여행·휴가</h4>
                 <p>이번 달 <strong>{vacationQuota.remaining}회 남음</strong> / 총 4회</p>
                 <p>오늘 하루만 적용돼요. 오늘부터 예정된 미완료 복습이 하루씩 밀려요.</p>
-                {todayStr <= CHRISTMAS_VACATION_DATE && <p><strong>🎉 5주년 특별휴가</strong> · 12월 24일과 25일에 각각 당일 사용 / 월 4회 차감 없음</p>}
+                {christmasPlan && <p><strong>🎉 5주년 특별휴가</strong> · 12월 24~25일 미리 등록 / 월 4회 차감 없음</p>}
                 <div className="hos-vacation-actions">
                   <button type="button" className="btn btn-primary" onClick={() => changeTodayVacation()}
-                    disabled={vacationToday || (!christmasToday && vacationQuota.remaining === 0)}>
-                    {vacationToday ? (christmasUsed ? '5주년 특별휴가 사용 완료' : '오늘 휴가 사용 완료')
-                      : christmasToday ? '5주년 특별휴가 쓰기'
+                    disabled={vacationToday || vacationQuota.remaining === 0}>
+                    {vacationToday ? '오늘 휴가 사용 완료'
                       : vacationQuota.remaining === 0 ? '이번 달 휴가 사용 완료'
                       : '오늘 휴가 쓰기'}
                   </button>
@@ -2071,7 +2085,14 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
                     onClick={() => changeTodayVacation(true)}>
                     {christmasUsed ? '5주년 특별휴가 취소' : '오늘 휴가 취소'}
                   </button>}
+                  {christmasPlan?.days > 0 && <button type="button" className="btn btn-primary" onClick={() => changeChristmasVacation()}>
+                    {christmasPlan.days === 2 ? '12월 24~25일 특별휴가 등록' : `12월 ${Number(christmasPlan.startDate.slice(-2))}일 특별휴가 등록`}
+                  </button>}
+                  {christmasReservation && <button type="button" className="btn btn-secondary" onClick={() => changeChristmasVacation(true)}>
+                    특별휴가 예약 취소
+                  </button>}
                 </div>
+                {christmasPlan?.reason && <p>{christmasPlan.reason}</p>}
                 {vacationMessage && <p role="status">{vacationMessage}</p>}
               </section>
 

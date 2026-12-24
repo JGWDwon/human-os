@@ -7,7 +7,11 @@ import { diaryParts, diaryPayload } from './diary-model.mjs';
 import appUsage from '../../docs/app-usage-for-coaches.json' with { type:'json' };
 export const CHRISTMAS_VACATION_DATE = '2026-12-25';
 export const CHRISTMAS_VACATION_ID = 'christmas-2026';
-export const canUseChristmasVacationOn = date => date === '2026-12-24' || date === CHRISTMAS_VACATION_DATE;
+const christmasVacationDates = ['2026-12-24', CHRISTMAS_VACATION_DATE];
+const anniversaryReservationPrefix = 'vac_anniversary_';
+const coversVacationDate = (vacation, date) => date >= vacation.startDate && date <= vacation.endDate;
+const isAnniversaryReservation = entry => entry.specialVacation === CHRISTMAS_VACATION_ID &&
+  entry.id?.startsWith(anniversaryReservationPrefix) && Array.isArray(entry.reviewMoves);
 function financeCompletion(round, review, localDate) {
   if (!round?.completedAt) return {};
   const completedDate = localDate(new Date(round.completedAt));
@@ -2185,20 +2189,19 @@ export const storage = {
 
   isChristmasVacationDate(dateStr) {
     return this.getVacations().some(vac => vac.specialVacation === CHRISTMAS_VACATION_ID &&
-      dateStr >= vac.startDate && dateStr <= vac.endDate);
+      coversVacationDate(vac,dateStr));
   },
 
   _dateToStr(d) {
     return new Date(d.getTime() - (d.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
   },
 
-  getAdjustedTargetDate(dateStr) {
+  getAdjustedTargetDate(dateStr, vacations = this.getVacations()) {
     let currentStr = dateStr;
-    const vacations = this.getVacations();
     if (!vacations || vacations.length === 0) return currentStr;
 
     let safetyCounter = 0;
-    while (this.isVacationDate(currentStr) && safetyCounter < 365) {
+    while (vacations.some(vac => coversVacationDate(vac,currentStr)) && safetyCounter < 365) {
       const d = new Date(currentStr + 'T00:00:00');
       d.setDate(d.getDate() + 1);
       currentStr = this._dateToStr(d);
@@ -2209,14 +2212,14 @@ export const storage = {
 
   // Core: Count `offset` non-vacation days from startDateStr
   // Vacation days are treated as "non-existent" and don't count toward the interval
-  getDateAfterNonVacationDays(startDateStr, offset) {
+  getDateAfterNonVacationDays(startDateStr, offset, vacations = this.getVacations()) {
     const current = new Date(startDateStr + 'T00:00:00');
     let counted = 0;
     let safety = 0;
     while (counted < offset && safety < 730) {
       current.setDate(current.getDate() + 1);
       const str = this._dateToStr(current);
-      if (!this.isVacationDate(str)) {
+      if (!vacations.some(vac => coversVacationDate(vac,str))) {
         counted++;
       }
       safety++;
@@ -2225,17 +2228,17 @@ export const storage = {
   },
 
   // Get target review date: 1일차 is same day (당일 시작), 4/7/14/30 are spaced by non-vacation days
-  getTargetDateForReview(baseDateStr, offset, subject, patternReview = isPatternReviewSubject(subject)) {
+  getTargetDateForReview(baseDateStr, offset, subject, patternReview = isPatternReviewSubject(subject), vacations = this.getVacations()) {
     if (patternReview) {
       const date = new Date(baseDateStr + 'T12:00:00');
       date.setDate(date.getDate() + offset - 1);
-      return this.getAdjustedTargetDate(this._dateToStr(date));
+      return this.getAdjustedTargetDate(this._dateToStr(date),vacations);
     }
     if (offset === 1) {
       // 1일차 복습: 공부한 당일 시작
-      return this.getAdjustedTargetDate(baseDateStr);
+      return this.getAdjustedTargetDate(baseDateStr,vacations);
     }
-    return this.getDateAfterNonVacationDays(baseDateStr, offset);
+    return this.getDateAfterNonVacationDays(baseDateStr, offset,vacations);
   },
 
   addLecture(subject, title, dateStr) {
@@ -2280,14 +2283,27 @@ export const storage = {
 
     lectures.push(newLecture);
     const vacations = this.getVacations();
-    const activeDayOff = vacations.find(item => item.reviewOnly && item.startDate === dateStr && Array.isArray(item.reviewMoves));
+    const activeDayOff = vacations.find(item => item.reviewOnly && !isAnniversaryReservation(item) && item.startDate === dateStr && Array.isArray(item.reviewMoves));
+    const anniversary = vacations.find(isAnniversaryReservation);
+    let vacationChanged = false;
     if (activeDayOff) {
       const potential = newLecture.reviews[0];
-      if (potential.targetDate !== dateStr) activeDayOff.reviewMoves.push({
-        lectureId:newLecture.id, reviewId:potential.id, from:dateStr, to:potential.targetDate,
-      });
-      this._saveVacationChange(vacations, lectures, true);
-    } else {
+      if (potential.targetDate !== dateStr) {
+        activeDayOff.reviewMoves.push({lectureId:newLecture.id, reviewId:potential.id, from:dateStr, to:potential.targetDate});
+        vacationChanged = true;
+      }
+    }
+    if (anniversary) {
+      const otherVacations = vacations.filter(entry => entry !== anniversary);
+      for (const review of newLecture.reviews) {
+        const from = this.getTargetDateForReview(dateStr,review.dayOffset,subject,patternReview,otherVacations);
+        if (from === review.targetDate) continue;
+        anniversary.reviewMoves.push({lectureId:newLecture.id, reviewId:review.id, from, to:review.targetDate});
+        vacationChanged = true;
+      }
+    }
+    if (vacationChanged) this._saveVacationChange(vacations, lectures, true);
+    else {
       localStorage.setItem(STORAGE_KEYS.LECTURES, JSON.stringify(lectures));
       this._dispatchSync();
     }
@@ -3170,7 +3186,23 @@ export const storage = {
   // 휴가 등록 시 startDate 이상 미완료 복습을 days만큼 뒤로 이동하는 공통 헬퍼
   getCancellableVacationToday(date) {
     return this.getVacations().find(entry =>
-      entry.reviewOnly && entry.startDate === date && Array.isArray(entry.reviewMoves));
+      entry.reviewOnly && !isAnniversaryReservation(entry) && entry.startDate === date && Array.isArray(entry.reviewMoves));
+  },
+
+  getChristmasVacationPlan(date) {
+    const vacations = this.getVacations();
+    const missing = christmasVacationDates.filter(day => !vacations.some(entry =>
+      entry.specialVacation === CHRISTMAS_VACATION_ID && coversVacationDate(entry,day)));
+    if (!missing.length) return {reason:'5주년 특별휴가 등록 완료'};
+    if (date > missing[0]) return {reason:'5주년 특별휴가는 시작일까지만 등록할 수 있어요.'};
+    if (missing.some(day => vacations.some(entry => coversVacationDate(entry,day)))) {
+      return {reason:'12월 24~25일에 이미 다른 휴가가 등록되어 있어요.'};
+    }
+    return {startDate:missing[0], endDate:missing.at(-1), days:missing.length};
+  },
+
+  getCancellableChristmasVacation(date) {
+    return this.getVacations().find(entry => isAnniversaryReservation(entry) && date <= entry.startDate);
   },
 
   _saveVacationChange(vacations, lectures, changedReviews) {
@@ -3186,45 +3218,59 @@ export const storage = {
     this._dispatchSync();
   },
 
-  useVacationToday(now = new Date(), {christmas = false} = {}) {
+  useVacationToday(now = new Date()) {
     const date = this._dateToStr(now);
-    if (christmas && !canUseChristmasVacationOn(date)) {
-      return { success: false, reason: '5주년 특별휴가는 2026년 12월 24일과 25일에 각각 사용할 수 있어요.' };
-    }
     if (this.isVacationDate(date)) return { success: false, reason: '오늘은 이미 휴가일이에요.' };
-    if (!christmas && this.getMonthlyVacationQuota(date.slice(0, 7)).remaining === 0) {
+    if (this.getMonthlyVacationQuota(date.slice(0, 7)).remaining === 0) {
       return { success: false, reason: '이번 달 휴가 4회를 모두 사용했어요.' };
     }
+    return this._registerReviewVacation({id:'vac_today_' + date,startDate:date,endDate:date,days:1,countsTowardQuota:true},now);
+  },
 
+  reserveChristmasVacation(now = new Date()) {
+    const plan = this.getChristmasVacationPlan(this._dateToStr(now));
+    if (!plan.days) return {success:false, reason:plan.reason};
+    return this._registerReviewVacation({...plan,id:anniversaryReservationPrefix + plan.startDate,
+      countsTowardQuota:false,specialVacation:CHRISTMAS_VACATION_ID},now);
+  },
+
+  _registerReviewVacation(details, now) {
     const vacations = this.getVacations();
     const lectures = this.getLectures();
     const reviewMoves = [];
     for (const lecture of lectures) {
       for (const review of lecture.reviews) {
-        if (review.isCompleted || review.isSkipped || !review.targetDate || review.targetDate < date) continue;
+        if (review.isCompleted || review.isSkipped || !review.targetDate || review.targetDate < details.startDate) continue;
         const from = review.targetDate;
         const next = new Date(from + 'T00:00:00');
-        next.setDate(next.getDate() + 1);
-        const to = this.getAdjustedTargetDate(this._dateToStr(next));
+        next.setDate(next.getDate() + details.days);
+        const to = this.getAdjustedTargetDate(this._dateToStr(next),vacations);
         reviewMoves.push({lectureId:lecture.id, reviewId:review.id, from, to});
         review.targetDate = to;
       }
     }
     const reservedAt = now.toISOString();
     const entry = {
-      id: 'vac_today_' + date, date, startDate: date, endDate: date,
-      days: 1, reservedAt, appliedAt: reservedAt, countsTowardQuota: !christmas, reviewOnly: true, reviewMoves,
-      ...(christmas ? {specialVacation: CHRISTMAS_VACATION_ID} : {}),
+      ...details, date:details.startDate, reservedAt, appliedAt:reservedAt, reviewOnly:true, reviewMoves,
     };
     this._saveVacationChange([entry, ...vacations], lectures, reviewMoves.length);
-    return { success: true, date, count: reviewMoves.length };
+    return { success:true, date:details.startDate, days:details.days, count:reviewMoves.length };
   },
 
   cancelVacationToday(now = new Date()) {
     const date = this._dateToStr(now);
     const entry = this.getCancellableVacationToday(date);
     if (!entry) return { success: false, reason: '취소할 오늘 휴가가 없어요.' };
+    return this._cancelReviewVacation(entry);
+  },
 
+  cancelChristmasVacation(now = new Date()) {
+    const entry = this.getCancellableChristmasVacation(this._dateToStr(now));
+    if (!entry) return {success:false,reason:'특별휴가는 예약한 기간의 시작일까지 취소할 수 있어요.'};
+    return this._cancelReviewVacation(entry);
+  },
+
+  _cancelReviewVacation(entry) {
     const lectures = this.getLectures();
     const byId = new Map(lectures.map(lecture => [lecture.id, lecture]));
     let count = 0;
