@@ -1,0 +1,37 @@
+.hos-timer-routine {
+  min-width: 0;
+  border-top: 1px solid var(--panel-border);
+  padding-top: 3px;
+  text-align: left;
+}
+
+.hos-timer-routine > summary {
+  display: grid;
+  gap: 3px;
+  min-height: 44px;
+  padding: 5px 0;
+  cursor: pointer;
+  list-style: none;
+  color: var(--text-secondary);
+}
+
+.hos-timer-routine > summary::-webkit-details-marker { display: none; }
+.hos-timer-routine > summary:focus-visible { outline: 2px solid var(--hos-blue); outline-offset: 3px; border-radius: 4px; }
+.hos-timer-routine-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; font-size: .78rem; }
+.hos-timer-routine-title { display: inline-flex; align-items: center; gap: 4px; font-weight: 650; color: var(--text-primary); }
+.hos-timer-routine[open] .hos-timer-routine-title svg { transform: rotate(180deg); }
+.hos-timer-routine-period { margin-inline-start: 4px; white-space: nowrap; }
+.hos-timer-routine-plan { display: flex; flex-wrap: wrap; gap: 2px 7px; font-size: .94rem; font-weight: 650; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.hos-timer-routine-next { color: var(--hos-blue); }
+.hos-timer-routine-note, .hos-timer-routine-goal { font-size: .78rem; color: var(--text-secondary); }
+.hos-timer-routine-tables { display: grid; gap: 12px; margin-top: 9px; }
+.hos-timer-routine-table-wrap { max-width: 100%; overflow-x: auto; }
+.hos-timer-routine table { width: 100%; border-collapse: collapse; font-size: .78rem; color: var(--text-secondary); }
+.hos-timer-routine caption { padding-bottom: 5px; text-align: left; font-weight: 650; color: var(--text-primary); }
+.hos-timer-routine :is(th,td) { padding: 5px 6px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--panel-border); }
+.hos-timer-routine th { color: var(--text-primary); font-weight: 600; }
+.hos-timer-routine-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hos-timer-routine [data-today=true] { color: var(--hos-green); }
+.hos-timer-routine tr[data-current=true] { background: color-mix(in srgb, var(--hos-green) 19%, var(--panel-bg)); }
+.hos-timer-routine tr[data-current=true] :is(th,td) { color: var(--text-primary); }
+.hos-timer-routine-current { display: inline-block; margin-inline-start: 5px; font-size: .69rem; font-weight: 700; color: var(--hos-green); }

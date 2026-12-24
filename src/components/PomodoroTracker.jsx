@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom';
 import { inferBedDateType } from '../utils/time-model.mjs';
 import { minute, sessionInterval } from '../utils/time-model.mjs';
 import { FocusClock, StudyMetric } from './WorkspaceUI';
+import TimerRoutine, { useTimerRoutine } from './TimerRoutine';
 import { useState, useEffect, useRef, useMemo, useImperativeHandle } from 'react';
 import { Plus, CalendarDays, Trash2, Clock, Play, Pause, RotateCcw, Bell, Check, BookOpen, Target, X, UtensilsCrossed, Headphones, Sun, Edit2, Bookmark, CheckSquare, Square, ExternalLink, Sparkles, Zap } from 'lucide-react';
 import { financeCompletionSoundOwner, isPatternReviewSubject, isLinkedFocus, readFocus, startFinanceFocus, writeFocusState } from '../utils/financeReview.mjs';
@@ -1511,6 +1512,11 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
   const activeMinutes = customDuration ? parseInt(customDuration, 10) : selectedDuration;
 
   const todayStudyMins = (todayData?.totalMinutes || 0);
+  const routine = useTimerRoutine();
+  const routineVacation = storage.isVacationDate(routine.date);
+  const showTodayMetric = selectedDate === routine.date;
+  const routineTodayMinutes = showTodayMetric ? undefined : storage.getPomodoroByDate(routine.date).totalMinutes;
+  const routineNotice = <TimerRoutine routine={routine} vacation={routineVacation} todayMinutes={routineTodayMinutes} />;
   const weeklyGoal = useMemo(() => storage.getWeeklyGoalInfo(0), [todayData, selectedDate]);
 
   const todayLectureMins = (todayData.timestamps || []).reduce((s, ts) => (ts.activityType === 'lecture' ? s + (ts.minutes || 25) : s), 0);
@@ -1752,6 +1758,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
                 <RotateCcw size={18} />
               </button>
             </div>
+
+            {routineNotice}
 
             {activeFinanceReturn && <button type="button" className="btn btn-primary hos-finance-return" onClick={() => onChooseFinance(activeFinanceReturn.subject)}>
               <BookOpen size={19} aria-hidden="true" />
@@ -2178,6 +2186,8 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
         </div>
       )}
 
+      {activeTimerMode === 'meal' && routineNotice}
+
       {/* Daily Timestamped Log & Collapsible Manual Input */}
       <dialog ref={timelineDialog} className="hos-timeline-dialog" aria-label="집중 타임라인" onClick={e=>{if(e.target===e.currentTarget)e.currentTarget.close();}}>
         <div className="hos-timeline-dialog-head"><button type="button" className="btn btn-secondary" aria-label="닫기" onClick={()=>timelineDialog.current?.close()}><X size={18}/></button></div>
@@ -2381,11 +2391,12 @@ export default function PomodoroTracker({ selectedDate, onUpdate, onOpenSuppleme
         <section className="glass-panel hos-goal-surface" aria-label="공부시간 목표">
           <div className="hos-metric-grid">
             <StudyMetric
-              title={selectedDate === getTodayStr()
-                ? '오늘 공부시간'
+              title={showTodayMetric
+                ? '오늘 순공'
                 : new Date(selectedDate + 'T00:00:00').toLocaleDateString('ko-KR', {month:'long', day:'numeric'}) + ' 공부시간'}
               minutes={todayStudyMins}
-              goals={[6, 8]}
+              goals={showTodayMetric ? [] : [6, 8]}
+              caption={showTodayMetric && !routineVacation && routine.phase ? `시간표 목표 ${routine.phase.goal}` : undefined}
             />
             <StudyMetric title="이번 주 공부시간" minutes={weeklyGoal.weeklyMinutes}
               goals={[weeklyGoal.targetMinHours, weeklyGoal.targetMaxHours]} />

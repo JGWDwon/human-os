@@ -9,7 +9,7 @@ export function FocusClock({label, remaining, total, running, paused, meal=false
     <div className="hos-clock-face"><span>{meal ? '식사 시간' : (subject || '과목 선택')}</span><strong>{label}</strong><span>{running ? '진행 중' : paused ? '일시정지' : (mode || '시작할 준비')}</span></div>
   </div>;
 }
-export function StudyMetric({ title, minutes, goals }) {
+export function StudyMetric({ title, minutes, goals, caption }) {
   const elapsed = Number.isFinite(minutes) ? Math.max(0, minutes) : 0;
   const targets = [...new Set(goals.filter(goal => Number.isFinite(goal) && goal > 0))].sort((a, b) => a - b);
   const max = (targets.at(-1) ?? 0) * 60;
@@ -20,6 +20,7 @@ export function StudyMetric({ title, minutes, goals }) {
     <div className="hos-study-metric">
       <span>{title}</span>
       <strong>{Math.floor(elapsed / 60)}<small>시간</small> {Math.floor(elapsed % 60)}<small>분</small></strong>
+      {caption && <small className="hos-timer-routine-goal">{caption}</small>}
       {max > 0 && (
         <div className="hos-goal-gauge" role="progressbar" aria-label={title + ' 목표'}
           aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.min(elapsed, max)}

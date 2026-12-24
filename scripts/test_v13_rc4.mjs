@@ -6,7 +6,7 @@ const app=read('src/App.jsx'), timer=read('src/components/PomodoroTracker.jsx'),
 test('goal banner shows daily and weekly gauges in the header portal',()=>{
   assert.match(app, /<header[\s\S]*?className="hos-goal-host" ref=\{setGoalHost\}[\s\S]*?<\/header>/);
   assert.match(app,/goalHost=\{goalHost\}/);
-  assert.match(timer,/createPortal\([\s\S]*?오늘 공부시간[\s\S]*?이번 주 공부시간[\s\S]*?goalHost\)/);
+  assert.match(timer,/createPortal\([\s\S]*?오늘 순공[\s\S]*?이번 주 공부시간[\s\S]*?goalHost\)/);
   assert.doesNotMatch(timer,/학습 목표 상세|목표 세부 단계 및 남은 시간/);
   assert.equal((timer.match(/className="glass-panel hos-goal-surface"/g)||[]).length,1);
 });
