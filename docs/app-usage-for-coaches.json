@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "rc7-finance-even-odd-checkboxes",
+  "revision": "rc7-anniversary-vacation-two-days",
   "backupVersion": "1.5",
   "interpretation": "이 안내는 해당 소스 또는 백업을 생성한 앱의 사용법입니다. 이전 날짜의 기록에 최신 규칙을 소급 적용하지 않으며, 사용법은 실제 사용이나 개선 효과의 증거가 아닙니다. 누락 항목과 미기록 날짜는 0으로 해석하지 않습니다.",
   "features": [
@@ -10,7 +10,7 @@
     {"id":"recovery","title":"회복지원","usage":"기상 지연, 짧은 수면 구간, 등록 식단 외 식사, 같은 과목의 연속 복습·자습을 설정 기준으로 자동 감지한다. 강의는 연속 복습 시간에 합산하지 않으며 강의가 끼면 새 복습 구간으로 센다. 짧은 휴식은 허용하되 실제 복습시간만 합산한다. 수동으로 상황을 선택해 대응법을 확인할 수도 있다.","data":"recoverySupport.events를 사용한다. studyScope=review-only는 새 복습 전용 감지이며 없는 기존 감지는 강의를 포함했을 수 있다. dailyComparison.actualMinutes는 실제 총 공부시간, estimatedWithoutRecoveryMinutes는 가정값이므로 실제 효과나 인과 증거로 해석하지 않는다. 평상시 공부시간의 90% 이상이 변수 없는 날 이틀 연속 유지되면 가정선을 초기화한다."},
     {"id":"sleep","title":"취침·기상 기록","usage":"앱 실행 시 오늘의 취침·기상 기록이 없거나 불완전하면 수면 기록창이 표시된다. 저장하거나 닫기·나중에 등록으로 건너뛸 수 있다. 공부방 하루 기록에서 나중에 수정할 수 있다. 성장 리포트 타임테이블의 수면 시간은 기상한 날짜에 전체 수면 구간을 집계한다. 색칠은 실제 시간 구간을 오전 5시부터 다음 날 오전 5시까지의 열에 계속 표시한다.","data":"dailyLogs의 bedTime, wakeTime, bedDate, wakeDate, bedDateType은 입력된 시각과 날짜 구분이다. 건너뛰기는 수면시간 0이나 수면 부족의 확정 근거가 아니다."},
     {"id":"meal","title":"식사 기록","usage":"식사 타이머와 직접 등록한 식단을 사용한다. 등록 식단 외 식사는 회복지원 감지 대상이다.","data":"meals 기록은 입력한 시간과 메뉴이며 식사량이나 건강상태를 확정하지 않는다."},
-    {"id":"vacation","title":"여행·휴가","usage":"당일 휴가를 월 4회까지 사용하면 오늘 이후 예정된 미완료 복습이 하루씩 밀린다. 당일 취소로 일정과 사용 횟수를 복구한다. 2026년 12월 25일에만 월 4회 차감 없이 하루 특별휴가를 사용할 수 있으며 당일 취소도 가능하다.","data":"vacations 및 변경된 targetDate는 등록·조정 이력이다. specialVacation=christmas-2026은 해당 날짜의 특별휴가이고 countsTowardQuota=false이므로 일반 월간 휴가 사용 횟수에 포함하지 않는다. 실제 휴식이나 복습 수행과 구분한다."},
+    {"id":"vacation","title":"여행·휴가","usage":"당일 휴가를 월 4회까지 사용하면 오늘 이후 예정된 미완료 복습이 하루씩 밀린다. 당일 취소로 일정과 사용 횟수를 복구한다. 2026년 12월 24일과 25일에 각각 월 4회 차감 없이 5주년 특별휴가를 사용할 수 있다. 각 날짜에 하루씩 등록하거나 당일 취소하며, 등록한 날짜에는 달력에 🎉가 표시된다.","data":"vacations 및 변경된 targetDate는 등록·조정 이력이다. specialVacation=christmas-2026은 해당 날짜의 특별휴가이고 countsTowardQuota=false이므로 일반 월간 휴가 사용 횟수에 포함하지 않는다. 실제 휴식이나 복습 수행과 구분한다."},
     {"id":"supplement","title":"보충 슬롯","usage":"어려운 문제를 보충 슬롯으로 남기고 나중에 다시 볼 수 있다.","data":"supplementarySlots 등록·완료 상태를 구분한다. 미완료가 곧 풀이 불능을 뜻하지 않는다."},
     {"id":"scoring","title":"점수화와 과목 관리","usage":"점수화 활성 기준에 해당하는 신규 과목만 기존 점수 규칙을 사용한다. 등록된 과목의 색상과 표시 순서를 관리할 수 있다.","data":"subjectRegistrations, scoringEnabledAt과 lectures의 점수화 상태가 판단 근거다. subjectOrder는 표시 순서, subjectColors는 색상 설정이며 학습 우선순위의 확정 근거가 아니다."},
     {"id":"backup","title":"JSON 백업 및 PC 분석","usage":"학습 자료를 JSON으로 백업하거나 PC 분석 프로그램에 전달한다.","data":"analysisContext.appUsage는 백업 생성 당시 안내다. 공식 운영 배포일, 기록의 기간, 앱 기능의 실제 적용 여부를 구분한다."},

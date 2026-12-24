@@ -7,6 +7,7 @@ import { diaryParts, diaryPayload } from './diary-model.mjs';
 import appUsage from '../../docs/app-usage-for-coaches.json' with { type:'json' };
 export const CHRISTMAS_VACATION_DATE = '2026-12-25';
 export const CHRISTMAS_VACATION_ID = 'christmas-2026';
+export const canUseChristmasVacationOn = date => date === '2026-12-24' || date === CHRISTMAS_VACATION_DATE;
 function financeCompletion(round, review, localDate) {
   if (!round?.completedAt) return {};
   const completedDate = localDate(new Date(round.completedAt));
@@ -2182,6 +2183,11 @@ export const storage = {
     return vacations.some(vac => dateStr >= vac.startDate && dateStr <= vac.endDate);
   },
 
+  isChristmasVacationDate(dateStr) {
+    return this.getVacations().some(vac => vac.specialVacation === CHRISTMAS_VACATION_ID &&
+      dateStr >= vac.startDate && dateStr <= vac.endDate);
+  },
+
   _dateToStr(d) {
     return new Date(d.getTime() - (d.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
   },
@@ -3182,8 +3188,8 @@ export const storage = {
 
   useVacationToday(now = new Date(), {christmas = false} = {}) {
     const date = this._dateToStr(now);
-    if (christmas && date !== CHRISTMAS_VACATION_DATE) {
-      return { success: false, reason: '1225 특별휴가는 2026년 12월 25일에만 사용할 수 있어요.' };
+    if (christmas && !canUseChristmasVacationOn(date)) {
+      return { success: false, reason: '5주년 특별휴가는 2026년 12월 24일과 25일에 각각 사용할 수 있어요.' };
     }
     if (this.isVacationDate(date)) return { success: false, reason: '오늘은 이미 휴가일이에요.' };
     if (!christmas && this.getMonthlyVacationQuota(date.slice(0, 7)).remaining === 0) {

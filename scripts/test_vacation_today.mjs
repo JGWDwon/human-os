@@ -115,13 +115,13 @@ test('failed vacation schedule write leaves the quota and schedule intact', () =
   }
 });
 
-test('1225 special vacation is limited to Christmas 2026 and does not consume the monthly quota', () => {
+test('anniversary special vacation is available December 24 and 25 in 2026 without using the monthly quota', () => {
   memory.clear();
   for (const day of ['01','02','03','04']) {
     assert.ok(storage.useVacationToday(at('2026-12-' + day)).success);
   }
   assert.equal(storage.getMonthlyVacationQuota('2026-12').remaining,0);
-  for (const date of ['2026-12-24','2026-12-26','2027-12-25']) {
+  for (const date of ['2026-12-23','2026-12-26','2027-12-24','2027-12-25']) {
     assert.equal(storage.useVacationToday(at(date),{christmas:true}).success,false);
     assert.equal(storage.isVacationDate(date),false);
   }
@@ -143,6 +143,8 @@ test('1225 special vacation is limited to Christmas 2026 and does not consume th
   assert.equal(storage.useVacationToday(now,{christmas:true}).count,6);
   const entry=storage.getCancellableVacationToday(date);
   assert.equal(entry.specialVacation,CHRISTMAS_VACATION_ID);
+  assert.equal(storage.isChristmasVacationDate(date),true);
+  assert.equal(storage.isChristmasVacationDate('2026-12-01'),false);
   assert.equal(entry.countsTowardQuota,false);
   assert.equal(entry.reviewOnly,true);
   assert.equal(storage.isLegacyRestDay(date),false);
@@ -165,6 +167,27 @@ test('1225 special vacation is limited to Christmas 2026 and does not consume th
   assert.equal(storage.getLectures().find(l=>l.id===newLecture.id).reviews[0].targetDate,date);
   assert.equal(storage.useVacationToday(now,{christmas:true}).success,true);
   assert.equal(storage.getMonthlyVacationQuota('2026-12').used,4);
+});
+
+test('December 24 and 25 can each be registered and cancelling the 25th retains the 24th', () => {
+  memory.clear();
+  const first='2026-12-24';
+  const second=CHRISTMAS_VACATION_DATE;
+  localStorage.setItem(lecturesKey,JSON.stringify([{id:'anniversary',subject:'재무',reviews:[
+    {id:'r',targetDate:first},
+  ]}]));
+  const target=()=>storage.getLectures()[0].reviews[0].targetDate;
+  assert.ok(storage.useVacationToday(at(first),{christmas:true}).success);
+  assert.equal(target(),second);
+  assert.ok(storage.useVacationToday(at(second),{christmas:true}).success);
+  assert.equal(target(),'2026-12-26');
+  assert.ok(storage.isChristmasVacationDate(first));
+  assert.ok(storage.isChristmasVacationDate(second));
+  assert.equal(storage.getMonthlyVacationQuota('2026-12').used,0);
+  assert.ok(storage.cancelVacationToday(at(second)).success);
+  assert.equal(target(),second);
+  assert.ok(storage.isChristmasVacationDate(first));
+  assert.equal(storage.isChristmasVacationDate(second),false);
 });
 
 test('a previously used ordinary vacation on Christmas cannot be duplicated as special leave', () => {

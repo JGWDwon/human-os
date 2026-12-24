@@ -174,14 +174,15 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
     }
   };
 
-  const getTooltip = (dayData) => {
+  const getTooltip = (dayData, isAnniversaryVacation) => {
     const totalMins = dayData.totalMinutes || 0;
     const h = Math.floor(totalMins / 60);
     const m = totalMins % 60;
     const timeDisplay = totalMins === 0 ? '0분' : h > 0 ? `${h}시간 ${m > 0 ? `${m}분` : ''}` : `${m}분`;
     
     let base = '';
-    if (dayData.status === 'hibernation') base = `🌴 휴무/휴가 일자 (집중시간: ${timeDisplay})`;
+    if (isAnniversaryVacation) base = `🎉 5주년 특별휴가 (집중시간: ${timeDisplay})`;
+    else if (dayData.status === 'hibernation') base = `🌴 휴무/휴가 일자 (집중시간: ${timeDisplay})`;
     else if (totalMins >= 480) base = `🌲 3단계(8h+) 완벽 달성! (울창, 집중: ${timeDisplay})`;
     else if (totalMins >= 420) base = `🌳 2단계(7h+) 우수 달성! (도약, 집중: ${timeDisplay})`;
     else if (totalMins >= 360) base = `🌿 1단계(6h+) 기본 달성! (성장, 집중: ${timeDisplay})`;
@@ -292,6 +293,8 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
           
           {/* Calendar Days */}
           {history.map((day) => {
+            const isAnniversaryVacation = storage.isChristmasVacationDate(day.date);
+            const tooltip = getTooltip(day,isAnniversaryVacation);
             const totalMins = day.totalMinutes || 0;
             const h = Math.floor(totalMins / 60);
             const m = totalMins % 60;
@@ -299,7 +302,8 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
 
             // Emoji based on focus study time (6h, 7h, 8h 차등)
             let emoji = '';
-            if (day.status === 'hibernation') emoji = '🌴';
+            if (isAnniversaryVacation) emoji = '🎉';
+            else if (day.status === 'hibernation') emoji = '🌴';
             else if (day.status === 'completed') emoji = '🌲'; // 8h+ (3단계 완벽)
             else if (day.status === 'level2') emoji = '🌳';    // 7h+ (2단계 우수)
             else if (day.status === 'partial') emoji = '🌿';   // 6h+ (1단계 달성)
@@ -312,9 +316,9 @@ export default function ForestPixelMap({ refreshTrigger, selectedDate, onDateSel
                 data-status={day.status}
                 data-selected={day.date === selectedDate ? "yes" : "no"}
                 role="button" tabIndex={0}
-                aria-label={getTooltip(day)}
+                aria-label={tooltip}
                 onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onDateSelect && onDateSelect(day.date); } }}
-                title={getTooltip(day)}
+                title={tooltip}
                 style={{
                   minHeight: '48px',
                   backgroundColor: getColor(day.status),

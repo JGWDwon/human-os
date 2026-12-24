@@ -1,7 +1,7 @@
 import { isPatternReviewLecture } from '../utils/financeReview.mjs';
 import { useState, useEffect, useMemo } from 'react';
 import { BookOpen, Plus, Check, ChevronLeft, ChevronRight, Trash2, Calendar, BrainCircuit, RotateCcw, ArrowRight, Wand2, Settings, CheckCircle2, ChevronDown, ChevronUp, ArrowLeft, X, Sparkles, Flame, Layers, Edit2 } from 'lucide-react';
-import { storage, getSubjectColor, EBBINGHAUS_14_SCORES, CHRISTMAS_VACATION_DATE, CHRISTMAS_VACATION_ID } from '../utils/storage';
+import { storage, getSubjectColor, EBBINGHAUS_14_SCORES, CHRISTMAS_VACATION_DATE, CHRISTMAS_VACATION_ID, canUseChristmasVacationOn } from '../utils/storage';
 import confetti from 'canvas-confetti';
 import SubjectModal from './SubjectModal';
 
@@ -118,7 +118,7 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
   const vacationQuota = storage.getMonthlyVacationQuota(todayStr.slice(0, 7));
   const vacationToday = storage.isVacationDate(todayStr);
   const cancellableVacation = storage.getCancellableVacationToday(todayStr);
-  const christmasToday = todayStr === CHRISTMAS_VACATION_DATE;
+  const christmasToday = canUseChristmasVacationOn(todayStr);
   const christmasUsed = cancellableVacation?.specialVacation === CHRISTMAS_VACATION_ID;
   const [selectedDateForAdd, setSelectedDateForAdd] = useState(todayStr);
 
@@ -416,10 +416,10 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
 
   const changeTodayVacation = (cancel = false) => {
     const christmas = cancel ? christmasUsed : christmasToday;
-    const label = christmas ? '1225 특별휴가' : '오늘 휴가';
+    const label = christmas ? '5주년 특별휴가' : '오늘 휴가';
     const prompt = cancel
       ? christmas
-        ? '1225 특별휴가를 취소할까요? 되돌릴 수 있는 복습 일정이 복구돼요.'
+        ? '5주년 특별휴가를 취소할까요? 되돌릴 수 있는 복습 일정이 복구돼요.'
         : '오늘 휴가를 취소할까요? 이번 달 사용 횟수 1회와 되돌릴 수 있는 복습 일정이 복구돼요.'
       : label + '를 쓸까요? 오늘부터 예정된 미완료 복습이 하루씩 밀려요.';
     if (!window.confirm(prompt)) return;
@@ -561,6 +561,7 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
       dateStr,
       isToday,
       isVacation,
+      isAnniversaryVacation: isVacation && storage.isChristmasVacationDate(dateStr),
       dayName: ['일','월','화','수','목','금','토'][d.getDay()],
       reviews: dayReviews
     };
@@ -1425,7 +1426,7 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
                 </span>
                 {day.isVacation && (
                   <span style={{ fontSize: "0.78rem", background: 'rgba(16, 185, 129, 0.4)', color: "var(--text-primary)", padding: '0.05rem 0.3rem', borderRadius: '3px' }}>
-                    🌴
+                    <span role="img" aria-label={day.isAnniversaryVacation ? '5주년 특별휴가' : '휴가'}>{day.isAnniversaryVacation ? '🎉' : '🌴'}</span>
                   </span>
                 )}
               </div>
@@ -1438,7 +1439,7 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
             <div style={{ padding: '0.4rem', display: 'flex', flexDirection: 'column', gap: '0.4rem', flex: 1, overflowY: 'auto' }}>
               {day.reviews.length === 0 ? (
                 <div style={{ color: day.isVacation ? "var(--hos-green)" : 'var(--text-muted)', fontSize: "0.875rem", textAlign: 'center', marginTop: '1rem', opacity: 0.6 }}>
-                  {day.isVacation ? '🌴 휴가' : (subjectFilter !== 'all' ? `${subjectFilter} 복습 없음` : '-')}
+                  {day.isAnniversaryVacation ? '🎉 5주년 특별휴가' : day.isVacation ? '🌴 휴가' : (subjectFilter !== 'all' ? `${subjectFilter} 복습 없음` : '-')}
                 </div>
               ) : (
                 day.reviews.map((rev, revIdx) => {
@@ -2057,18 +2058,18 @@ export default function EbbinghausPlanner({ onClose, onOpenFinance, weeklyEntry 
                 <h4 id="today-vacation-heading" style={{ margin: 0 }}>여행·휴가</h4>
                 <p>이번 달 <strong>{vacationQuota.remaining}회 남음</strong> / 총 4회</p>
                 <p>오늘 하루만 적용돼요. 오늘부터 예정된 미완료 복습이 하루씩 밀려요.</p>
-                {todayStr <= CHRISTMAS_VACATION_DATE && <p><strong>🎄 1225 특별휴가</strong> · 12월 25일 당일 사용 / 월 4회 차감 없음</p>}
+                {todayStr <= CHRISTMAS_VACATION_DATE && <p><strong>🎉 5주년 특별휴가</strong> · 12월 24일과 25일에 각각 당일 사용 / 월 4회 차감 없음</p>}
                 <div className="hos-vacation-actions">
                   <button type="button" className="btn btn-primary" onClick={() => changeTodayVacation()}
                     disabled={vacationToday || (!christmasToday && vacationQuota.remaining === 0)}>
-                    {vacationToday ? (christmasUsed ? '1225 특별휴가 사용 완료' : '오늘 휴가 사용 완료')
-                      : christmasToday ? '1225 특별휴가 쓰기'
+                    {vacationToday ? (christmasUsed ? '5주년 특별휴가 사용 완료' : '오늘 휴가 사용 완료')
+                      : christmasToday ? '5주년 특별휴가 쓰기'
                       : vacationQuota.remaining === 0 ? '이번 달 휴가 사용 완료'
                       : '오늘 휴가 쓰기'}
                   </button>
                   {cancellableVacation && <button type="button" className="btn btn-secondary"
                     onClick={() => changeTodayVacation(true)}>
-                    {christmasUsed ? '1225 특별휴가 취소' : '오늘 휴가 취소'}
+                    {christmasUsed ? '5주년 특별휴가 취소' : '오늘 휴가 취소'}
                   </button>}
                 </div>
                 {vacationMessage && <p role="status">{vacationMessage}</p>}
