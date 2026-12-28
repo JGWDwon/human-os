@@ -23,13 +23,13 @@ const row = (start, weekday, hospital = weekday, weekend = weekday, weekdayPlan 
   ({start, weekday, hospital, weekend, weekdayPlan, weekendPlan});
 
 const daytime = [
-  row('05:30','기상 및 준비'),
+  row('05:00','기상 및 준비'),
+  row('05:30','아침 식사'),
   row('06:00','공부 2시간','공부 2시간','공부 2시간','공부','공부'),
-  row('08:30','청소·운동·귀가','청소·운동·귀가','청소·식사·공부 1시간','운동·식사','청소·식사·공부'),
-  row('10:50','식사','병원','공부','운동·식사','공부'),
-  row('11:20','공부 30분','11:50까지 병원, 이후 식사','공부','공부','공부'),
-  row('12:00','공부','식사 및 정비','점심 식사'),
-  row('12:20','공부','공부','식사 후 공부'),
+  row('08:30','청소·운동·귀가','청소·운동·귀가','청소·휴식·공부 1시간','청소·운동·귀가','청소·휴식·공부'),
+  row('10:50','점심 식사·휴식','병원','공부'),
+  row('11:50','공부 30분','점심 식사·휴식','점심 식사·휴식','공부'),
+  row('12:30','공부 2시간','공부 2시간','공부 2시간','공부','공부'),
   row('15:00','휴식'),
   row('15:30','공부 2시간','공부 2시간','공부 2시간','공부','공부'),
   row('18:00','저녁 식사 및 휴식'),
@@ -60,10 +60,10 @@ export function getTimerRoutine(now) {
   const index = segments.findLastIndex(entry => minutes(entry.start) <= time);
   const current = segments.at(index);
   const next = segments[(index + 1) % segments.length];
-  const nextLabel = current.label === '운동·식사' && next.label === '공부' ? '공부 재개' : next.label;
+  const nextLabel = current.label === '점심 식사·휴식' && next.label === '공부' ? '공부 재개' : next.label;
 
   return {date,dayType,phase,rows,currentRow:currentRow.start,current,next:{start:next.start,label:nextLabel},
-    hospitalNote:dayType === 'weekday' && time >= minutes('08:30') && time < minutes('12:20')};
+    hospitalNote:dayType === 'weekday' && time >= minutes('08:30') && time < minutes('12:30')};
 }
 
 export const routineStartNotice = `${monthDay(ROUTINE_PHASES[0].start)} 시작 예정`;

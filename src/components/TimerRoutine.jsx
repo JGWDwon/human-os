@@ -44,7 +44,7 @@ export default function TimerRoutine({routine, vacation, todayMinutes}) {
         <span className="hos-timer-routine-plan">
           {vacation ? '오늘은 휴가일' : <><span>{current.start}~{current.end} {current.label}</span><span className="hos-timer-routine-next">→ {next.start} {next.label}</span></>}
         </span>
-        {!vacation && hospitalNote && <span className="hos-timer-routine-note">병원 가는 날은 12:20 재개</span>}
+        {!vacation && hospitalNote && <span className="hos-timer-routine-note">병원 가는 날은 12:30 재개</span>}
         {todayMinutes !== undefined && <span className="hos-timer-routine-note">
           오늘 순공 {Math.floor(todayMinutes / 60)}시간 {todayMinutes % 60}분{goal && ` / 시간표 목표 ${goal}`}
         </span>}
@@ -62,7 +62,7 @@ export default function TimerRoutine({routine, vacation, todayMinutes}) {
                 <td>{entry.weekday}</td><td>{entry.hospital}</td><td>{entry.weekend}</td>
               </tr>;
             })}</tbody>
-            <tfoot><tr><th scope="row">18시 이전 순공 목표</th><td>7시간</td><td>6시간 10분</td><td>8시간</td></tr></tfoot>
+            <tfoot><tr><th scope="row">18시 이전 순공 목표</th><td>6시간 30분</td><td>6시간</td><td>8시간</td></tr></tfoot>
           </table>
         </div>
 
