@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 env:
-  VERSION: 1.0.0
+  VERSION: 1.1.0
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -29,7 +29,7 @@ jobs:
           echo "Checking manifest"
           "$(dirname "$signer")/aapt2" dump badging "$apk" > "$RUNNER_TEMP/pkg"
           head -1 "$RUNNER_TEMP/pkg"
-          grep -F "package: name='kr.humanos.study.orbit36' versionCode='10000' versionName='$VERSION'" "$RUNNER_TEMP/pkg"
+          grep -F "package: name='kr.humanos.study.orbit36' versionCode='10100' versionName='$VERSION'" "$RUNNER_TEMP/pkg"
           unzip -Z1 "$apk" > "$RUNNER_TEMP/files"
           if grep -Ei '\.(pdf|jks|p12|keystore|zip)$|human-os-backup' "$RUNNER_TEMP/files"; then exit 1; fi
           cmp native/assets/guide.json docs/app-usage-for-coaches.json
@@ -58,5 +58,5 @@ jobs:
           set -eu
           tag="android-v$VERSION"
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" "dist/HumanOS-$VERSION.apk" "dist/HumanOS-$VERSION.apk.sha256" --target "$GITHUB_SHA" --title "Human OS $VERSION" --notes "Android 10 이상. 이전 앱은 JSON 백업 후 이전하세요. 개인 교재 PDF는 별도로 연결합니다. 설치 안내는 저장소 README를 확인하세요." --latest
+            gh release create "$tag" "dist/HumanOS-$VERSION.apk" "dist/HumanOS-$VERSION.apk.sha256" --target "$GITHUB_SHA" --title "Human OS $VERSION" --notes "월간 달력, 주간 집중 그래프, 회복지원 비교 그래프, 설정과 아이콘을 개선했습니다. 1.0.0은 삭제 없이 업데이트하세요. 개인 교재 PDF는 별도로 연결합니다. 설치 안내는 저장소 README를 확인하세요." --latest
           fi

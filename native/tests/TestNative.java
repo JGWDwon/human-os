@@ -45,7 +45,13 @@ public class TestNative {
   for(Data.Round a:d.range(null,t.minusDays(1)))a.finish(true);
   for(Data.Round a:d.range(t,t))if(a.day()==4){int z=0;for(Data.Q q:d.queue(a)){if(z++==4)break;d.mark(a,q,"○");}}
   for(int i=13;i<23;i++)d.register("재무","추가 "+i,i,i,t);Assert.assertTrue(d.range(t,t).size()>=12);
-  s.home();shot(s,"orbit-home");s.board();shot(s,"orbit-week");s.shelf();shot(s,"orbit-shelf");Study.Work work=s.busy("재무 패턴 연결");s.update(work,"1 / 3   PDF 저장 중","64 MB / 100 MB",64);Assert.assertEquals(64,work.progress.getProgress());s.finishWork(work,()->{});Assert.assertNull(s.work);
+  Continuity engine=new Continuity(d);engine.event(t.minusDays(3).atTime(9,0),new org.json.JSONArray(),"delay");engine.timeline(t);
+  Trend graph=new Trend(s,t.minusDays(6),7,true);Assert.assertTrue(graph.variable[3]);Assert.assertTrue(graph.b[3]>0);Assert.assertEquals(d.total(t),graph.a[6]);
+  s.home();shot(s,"orbit-home");s.report();shot(s,"growth");s.recovery();shot(s,"recover");s.settings();shot(s,"setup");java.util.ArrayList<View> found=new java.util.ArrayList<>();
+  s.frame.findViewsWithText(found,"학습 기록 JSON 내보내기",View.FIND_VIEWS_WITH_TEXT);
+  Assert.assertEquals(1,found.size());Assert.assertTrue(found.get(0).getHeight()>=90);
+  s.rangeDays=14;s.recovery();shot(s,"fourteen");s.rangeDays=4;s.recovery();shot(s,"four");
+  s.month=LocalDate.of(2026,12,1);s.home();shot(s,"december");s.month=LocalDate.of(2026,8,1);s.home();shot(s,"sixweeks");s.month=t.withDayOfMonth(1);s.board();shot(s,"orbit-week");s.shelf();shot(s,"orbit-shelf");Study.Work work=s.busy("재무 패턴 연결");s.update(work,"1 / 3   PDF 저장 중","64 MB / 100 MB",64);Assert.assertEquals(64,work.progress.getProgress());s.finishWork(work,()->{});Assert.assertNull(s.work);
   s.sub="원가";s.kind="review";Data.Round active=d.range(t,t).get(0);s.startFocus(active.key());s.start-=120000;s.stop(false);Assert.assertTrue(active.at(active.day(),false).getJSONObject("timer").getLong("spent")>=120000);s.home();
   File book=s.pdf("financeP");
   java.nio.file.Files.copy(java.nio.file.Path.of("../native/tests/fixture.pdf"),book.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);

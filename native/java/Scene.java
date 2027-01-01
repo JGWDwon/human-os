@@ -21,7 +21,14 @@ final class Scene extends Drawable{
  float w=b.width(),h=b.height();c.save();c.translate(b.left,b.top);
  Path clip=new Path();clip.addRoundRect(0,0,w,h,22,22,Path.Direction.CW);c.clipPath(clip);
  float scale=Math.max(w/image.getWidth(),h/image.getHeight()),dw=image.getWidth()*scale,dh=image.getHeight()*scale;
- float x=(w-dw)*.75f,y=(h-dh)*.5f;
+ float x=(w-dw)*.75f,y=(h-dh)*(name.equals("rest")?.72f:name.startsWith("rise")?.38f:.5f);
+ if(name.equals("rest") && w>h*2){
+  scale=1.51f*h/image.getHeight();dw=image.getWidth()*scale;dh=image.getHeight()*scale;
+  x=w-dw;y=-dh*.212f;
+  Shader sky=new BitmapShader(image,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
+  Matrix transform=new Matrix();transform.setScale(scale,scale);transform.postTranslate(x,y);
+  sky.setLocalMatrix(transform);p.setShader(sky);c.drawRect(0,0,w,h,p);p.setShader(null);
+ }
  p.setColor(Color.WHITE);c.drawBitmap(image,null,new RectF(x,y,x+dw,y+dh),p);
  p.setShader(new LinearGradient(0,0,w*.78f,0,0xdc10161c,0x0010161c,Shader.TileMode.CLAMP));c.drawRect(0,0,w,h,p);p.setShader(null);
  if(name.startsWith("home")){

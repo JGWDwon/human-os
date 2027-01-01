@@ -1,2 +1,2 @@
 <resources><style name="Study" parent="@android:style/Theme.Material.NoActionBar">
-<item name="android:fontFamily">sans</item><item name="android:windowBackground">#11131E</item><item name="android:colorAccent">#BFACFF</item><item name="android:navigationBarColor">#11131E</item></style></resources>
+<item name="android:fontFamily">sans</item><item name="android:windowBackground">#101316</item><item name="android:colorAccent">#9BDFE5</item><item name="android:navigationBarColor">#101316</item></style></resources>
