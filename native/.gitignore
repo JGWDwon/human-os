@@ -1,0 +1,9 @@
+build/
+*.jks
+*.keystore
+*.p12
+*.apk
+*.pdf
+!tests/fixture.pdf
+human-os-backup*
+.env*

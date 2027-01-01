@@ -1,16 +1,17 @@
-# React + Vite
+# Human OS · Android 1.0.0
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+[정식 APK 설치 파일](https://github.com/JGWDwon/human-os/raw/main/dist/HumanOS-1.0.0.apk) · [파일 검증값](dist/HumanOS-1.0.0.apk.sha256) · [소스 및 빌드](native/README.md)
 
-Currently, two official plugins are available:
+Android 10 이상에서 사용하는 태블릿 학습 앱입니다. 집중 타이머, 강의 등록, 회차별 복습, PDF 필기와 채점, 성장 리포트, 회복지원을 제공합니다. 공개 설치 파일에 교재와 개인 학습 기록은 포함되지 않습니다.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## 기존 기록 옮기기
 
-## React Compiler
+1. 이전 앱에서 진행 중인 집중을 종료하고 최신 학습 기록 JSON을 저장하세요. Orbit 필기와 객관식 백업은 별도로 보관하세요.
+2. APK를 설치하세요. Orbit 36~38은 기존 앱 위에 업데이트합니다. 이전 웹앱과 구형 Android 앱은 별도 설치되며 자동으로 기록을 가져오지 않습니다.
+3. 새 설치라면 **기록과 설정 → 학습 기록 JSON 가져오기**에서 백업을 선택하세요. 가져오면 현재 기록이 교체됩니다. 업데이트 후 기존 기록이 그대로 보이면 다시 가져올 필요가 없습니다.
+4. **교재**에서 본인 PDF를 연결하세요. 기준 판본은 재무 패턴 486쪽, 재무 객관식 591쪽, 원가 패턴 183쪽, 원가 객관식 384쪽입니다. 이전에 내장 교재를 사용했다면 재연결이 필요할 수 있습니다.
+5. 별도 필기 백업은 같은 판본에서 복원하세요. 최근 공부시간, 복습 날짜와 채점, 필기 위치를 확인할 때까지 이전 앱과 백업을 유지하세요.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## 배포
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+정식 앱의 기준 소스는 [native](native)입니다. 기존 웹 소스는 기록 호환성 확인을 위해 보존합니다. PC 분석 프로그램은 이 배포에 포함되지 않습니다. 실제 기기에서의 펜 입력과 백그라운드 알림 검증은 남아 있습니다.

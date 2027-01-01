@@ -1,86 +1,57 @@
-name: Build Android APK
-
+name: Human OS Android
 on:
   push:
-    branches:
-      - main
+    branches: [main]
+    paths: ['dist/**', 'native/**', '.github/workflows/build-apk.yml', 'docs/app-usage-for-coaches.json']
   workflow_dispatch:
-
+permissions:
+  contents: read
+env:
+  VERSION: 1.0.0
 jobs:
-  build:
-    name: Build APK
+  verify:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: 22
-
-      - name: Setup Java 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'zulu'
-          java-version: '21'
-
-      - name: Install Dependencies
-        run: npm install
-
-      - name: Build Web Assets
-        run: npm run build
-
-      - name: Sync Capacitor
-        run: npx cap sync
-
-      - name: Generate Debug Keystore (Fresh on CI)
+          persist-credentials: false
+      - name: Verify signed Android package
         run: |
-          keytool -genkey -v \
-            -keystore android/app/debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "C=US, O=Android, CN=Android Debug"
-
-      - name: Print Android SHA-1 Hash (for Firebase Console)
-        run: |
-          dos2unix android/gradlew 2>/dev/null || true
-          chmod +x android/gradlew
-          cd android
-          ./gradlew signingReport 2>&1 | grep -A8 'Variant: debug'
-
-      - name: Copy Alarm Sound to Android Resources
-        run: |
-          mkdir -p android/app/src/main/res/raw
-          cp src/assets/bell2.mp3 android/app/src/main/res/raw/bell2.mp3
-
-      - name: Fix gradlew permissions and line endings
-        run: |
-          sudo apt-get update && sudo apt-get install -y dos2unix
-          dos2unix android/gradlew
-          chmod +x android/gradlew
-
-      - name: Build Android APK (Debug)
-        run: |
-          cd android
-          ./gradlew assembleDebug
-
-      - name: Verify packaged alarm audio and APK signature
-        run: |
-          apk=android/app/build/outputs/apk/debug/app-debug.apk
-          expected=$(sha256sum src/assets/bell2.mp3 | cut -d ' ' -f1)
-          actual=$(unzip -p "$apk" res/raw/bell2.mp3 | sha256sum | cut -d ' ' -f1)
-          test "$actual" = "$expected"
-          echo "Packaged alarm MP3 SHA-256: $actual"
-          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
-          "$signer" verify --print-certs "$apk"
-
-      - name: Upload Debug APK
-        uses: actions/upload-artifact@v4
+          set -euo pipefail
+          apk="dist/HumanOS-$VERSION.apk"
+          (cd dist && sha256sum -c "HumanOS-$VERSION.apk.sha256")
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$signer" verify --print-certs "$apk" > "$RUNNER_TEMP/cert"
+          grep -Fx "Signer #1 certificate SHA-256 digest: $(cat native/signer.sha256)" "$RUNNER_TEMP/cert"
+          "$(dirname "$signer")/aapt2" dump badging "$apk" > "$RUNNER_TEMP/pkg"
+          grep -F "package: name='kr.humanos.study.orbit36' versionCode='10000' versionName='$VERSION'" "$RUNNER_TEMP/pkg"
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/files"
+          if grep -Ei '\.(pdf|jks|p12|keystore|zip)$|human-os-backup' "$RUNNER_TEMP/files"; then exit 1; fi
+          cmp native/assets/guide.json docs/app-usage-for-coaches.json
+          (cd native && sha256sum -c assets.sha256)
+          unzip -q "$apk" 'assets/*' -d "$RUNNER_TEMP/pkgfiles"
+          diff -qr native/assets "$RUNNER_TEMP/pkgfiles/assets"
+          cp "$apk" app-debug.apk
+      - uses: actions/upload-artifact@v4
         with:
           name: human-os-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: app-debug.apk
+  publish:
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="android-v$VERSION"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" "dist/HumanOS-$VERSION.apk" "dist/HumanOS-$VERSION.apk.sha256" --target "$GITHUB_SHA" --title "Human OS $VERSION" --notes "Android 10 이상. 이전 앱은 JSON 백업 후 이전하세요. 개인 교재 PDF는 별도로 연결합니다. 설치 안내는 저장소 README를 확인하세요." --latest
+          fi

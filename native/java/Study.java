@@ -1,0 +1,1053 @@
+package kr.humanos.study.orbit36;
+import android.app.*;
+import android.os.*;
+import android.content.*;
+import android.content.res.*;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.pdf.PdfRenderer;
+import android.view.*;
+import android.widget.*;
+import android.text.*;
+import android.net.Uri;
+import android.util.AtomicFile;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import java.io.*;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.*;
+import java.nio.charset.StandardCharsets;
+import org.json.*;
+import static kr.humanos.study.orbit36.Data.*;
+import static android.view.ViewGroup.LayoutParams.*;
+
+public class Study extends Activity {
+ int bg=0xff101316,card=0xff191e22,soft=0xff283137,white=0xfff6f6ff,mut=0xffa8b0c7,lav=0xffabe1d4,blue=0xff93cafc,sun=0xffffc08d,mint=0xff8ae1c2;
+ static final int H=0,V=1,F=-1,W=-2;
+ Data data;JSONObject map,guide;SharedPreferences prefs;
+ FrameLayout frame;LinearLayout body;Handler handler=new Handler(Looper.getMainLooper());ExecutorService io=Executors.newSingleThreadExecutor();
+ String screen="home",sub=FIN,kind="lecture",pickKey="",timerKey="",timerSub="",timerType="",timerId="";
+ Round chosen,review;LocalDate week,month;int duration=30;long start,end;
+ TextView clock;boolean compact,importing;volatile boolean dead;volatile int epoch;AlertDialog spinner;Runnable cancel;
+ LocalDate today(){return LocalDate.now();}
+ int dp(float d){return Math.round(d*getResources().getDisplayMetrics().density);}
+ LinearLayout.LayoutParams lp(int w,int h,float weight){return new LinearLayout.LayoutParams(w<0?w:dp(w),h<0?h:dp(h),weight);}
+ <T extends View>T add(LinearLayout l,T v,int w,int h){l.addView(v,lp(w,h,0));return v;}
+ <T extends View>T fill(LinearLayout l,T v,float n){l.addView(v,l.getOrientation()==H?lp(0,F,n):lp(F,0,n));return v;}
+ void gap(LinearLayout l,int n){add(l,new Space(this),n,n);}
+ void pad(View v,int h,int dy){v.setPadding(dp(h),dp(dy),dp(h),dp(dy));}
+ LinearLayout line(int d){LinearLayout l=new LinearLayout(this);l.setOrientation(d);l.setGravity(d==H?Gravity.CENTER_VERTICAL:Gravity.START);return l;}
+ GradientDrawable shape(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
+ LinearLayout panel(){LinearLayout l=line(V);pad(l,compact?13:24,compact?13:20);l.setBackground(shape(card,23));return l;}
+ TextView text(String name,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(name);t.setTextSize(size);t.setTextColor(color);t.setGravity(Gravity.CENTER_VERTICAL);t.setIncludeFontPadding(false);if(bold)t.setTypeface(Typeface.DEFAULT_BOLD);return t;}
+ TextView label(LinearLayout l,String s,int z,int c){return add(l,text(s,z,c,z>=18),F,W);}
+ TextView btn(String s,int color,Runnable action){TextView t=text(s,compact?14:16,color==lav||color==sun||color==mint?bg:white,true);t.setGravity(Gravity.CENTER);t.setMinWidth(dp(46));t.setMinHeight(dp(48));t.setMaxLines(2);t.setEllipsize(TextUtils.TruncateAt.END);pad(t,compact?8:14,7);t.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x448e9ce9),shape(color,15),null));t.setOnClickListener(v->action.run());return t;}
+ TextView button(LinearLayout l,String s,int c,Runnable r){return add(l,btn(s,c,r),l.getOrientation()==V?F:W,W);}
+ void grow(LinearLayout l){fill(l,new Space(this),1);}
+ LinearLayout row(LinearLayout l){return add(l,line(H),F,W);}
+ LinearLayout rail(LinearLayout l){HorizontalScrollView sv=add(l,new HorizontalScrollView(this),F,W);sv.setHorizontalScrollBarEnabled(false);LinearLayout r=line(H);sv.addView(r);return r;}
+ LinearLayout scroll(LinearLayout l){ScrollView sv=fill(l,new ScrollView(this),1);LinearLayout col=line(V);sv.addView(col);sv.setFillViewport(true);return col;}
+ void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+ void ask(String title,String msg,String ok,Runnable r){new AlertDialog.Builder(this).setTitle(title).setMessage(msg).setNegativeButton("취소",null).setPositiveButton(ok,(d,i)->r.run()).show();}
+ void menu(String title,String[] options,java.util.function.IntConsumer fn){new AlertDialog.Builder(this).setTitle(title).setItems(options,(d,i)->fn.accept(i)).setNegativeButton("닫기",null).show();}
+ File file(String s){return new File(getFilesDir(),s);}
+ static String read(InputStream in)throws IOException{try(InputStream f=in;ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[32768];int n;while((n=f.read(b))!=-1){if(out.size()+n>64000000)throw new IOException("파일 용량을 확인하세요");out.write(b,0,n);}return out.toString("UTF-8");}}
+ JSONObject local(String name)throws Exception{AtomicFile af=new AtomicFile(file(name));return af.getBaseFile().exists()?new JSONObject(read(af.openRead())):obj();}
+ static void write(File file,String json)throws Exception{AtomicFile a=new AtomicFile(file);FileOutputStream o=a.startWrite();try{o.write(json.getBytes(StandardCharsets.UTF_8));a.finishWrite(o);}catch(Exception e){a.failWrite(o);throw e;}}
+ void save(){try{JSONObject ctx=data.root.optJSONObject("analysisContext");if(ctx!=null){JSONObject prev=ctx.optJSONObject("appUsage");if(prev!=null&&!prev.optString("revision").equals(guide.optString("revision"))&&!ctx.has("orbitPriorGuide"))set(ctx,"orbitPriorGuide",prev);set(ctx,"appUsage",guide);}write(file("study"),data.pack());}catch(Exception e){toast("저장 실패 · 저장 공간을 확인하고 백업하세요.");}}
+ public void onCreate(Bundle state){
+  super.onCreate(state);File[] oldCache=getCacheDir().listFiles();if(oldCache!=null)for(File f:oldCache)if(f.getName().matches("[a-f0-9]{32}[.](png|json)")&&System.currentTimeMillis()-f.lastModified()>3600000L)f.delete();frame=new FrameLayout(this);frame.setBackgroundColor(bg);
+  if(Build.VERSION.SDK_INT>=35)frame.setOnApplyWindowInsetsListener((v,i)->{Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());v.setPadding(a.left,a.top,a.right,a.bottom);return i;});
+  setContentView(frame);prefs=getSharedPreferences("orbit",0);
+  try{map=new JSONObject(read(getAssets().open("map.json")));guide=new JSONObject(read(getAssets().open("guide.json")));data=new Data(local("study"),map,guide,obj());}
+  catch(Exception e){frame.addView(text("저장 자료를 읽을 수 없어요. 원본을 보호하기 위해 기록을 중단했어요.",18,white,true));return;}
+  start=prefs.getLong("start",0);end=prefs.getLong("end",0);timerType=prefs.getString("type","");timerId=prefs.getString("id","");timerSub=prefs.getString("sub","");timerKey=prefs.getString("round","");
+  if(end>0){sub=timerSub;kind=timerType;}else sub=data.root.optString("selectedSubject",FIN);if(sub.equals("null")||sub.trim().isEmpty())sub=FIN;
+  duration=prefs.getInt("duration",30);month=today().withDayOfMonth(1);thisWeek();home();handler.post(tick);if(prefs.getBoolean("guideReminder",false))ThoughtAlarm.update(this);if(ThoughtAlarm.ACTION.equals(getIntent().getAction()))thought();
+ }
+ void thisWeek(){selected=today();week=today().with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));}
+ boolean light(){return "light".equals(data.root.optString("theme"));}
+ void palette(boolean day){
+  bg=day?0xffeff2f4:0xff101316;card=day?0xffffffff:0xff191e22;soft=day?0xffdce6eb:0xff283137;white=day?0xff162831:0xfff6f6ff;mut=day?0xff425569:0xffa8b0c7;lav=day?0xff145d56:0xffabe1d4;blue=day?0xff2a5991:0xff93cafc;sun=day?0xff9e5018:0xffffc08d;mint=day?0xff206750:0xff8ae1c2;
+ }
+ void base(String where){
+  palette(light()&&!where.equals("reader"));frame.setBackgroundColor(bg);
+  epoch++;screen=where;clock=null;compact=getResources().getConfiguration().screenWidthDp<980;
+  frame.removeAllViews();body=line(V);frame.addView(body);
+  if(where.equals("reader"))return;fullscreen=false;frame.setSystemUiVisibility(0);
+  pad(body,compact?10:25,compact?6:14);LinearLayout nav=compact?rail(body):row(body);
+  if(!compact){add(nav,text("◒   ORBIT",20,sun,true),132,53);}
+  String[] ids={"home","week","books","report","rest","setup"};
+  Runnable[] actions={this::home,this::board,this::shelf,this::report,this::recovery,this::settings};
+  String[] names=compact?new String[]{"공부방","복습","교재","리포트","회복","설정"}:new String[]{"나의 공부방","에빙하우스 복습","교재","성장 리포트","회복지원","기록과 설정"};
+  for(int i=0;i<6;i++){boolean on=ids[i].equals(where);TextView t=button(nav,names[i],on?soft:0,actions[i]);t.setTextColor(on?lav:mut);gap(nav,compact?1:6);}
+  if(!compact)grow(nav);
+  if(end>0&&!where.equals("home"))clock=button(nav,"",soft,this::timerActions);
+  else if(!compact&&getResources().getConfiguration().screenWidthDp>1160)button(nav,today().format(DateTimeFormatter.ofPattern("M월 d일 EEEE",Locale.KOREAN)),0,this::home);
+  gap(body,compact?6:14);sync();
+ }
+ String hm(int m){return m/60+"시간 "+m%60+"분";}
+ String ds(LocalDate d){return d.format(DateTimeFormatter.ofPattern("M월 d일",Locale.KOREAN));}
+ String mode(String type){return type.equals("review")?"복습·자습":"강의 수강";}
+ boolean autoStart;int pendingRead=-1;TextView patternLabel;
+ void home(){autoStart=false;pendingRead=-1;
+  base("home");LinearLayout wrap=scroll(body),l=add(wrap,line(compact?V:H),F,W);
+  int height=Math.max(610,getResources().getConfiguration().screenHeightDp-107);
+  LinearLayout left=panel(),right=line(V);int minutes=data.total(today());left.setBackground(beacon=new Scene(this,"home"+(minutes>=420?3:minutes>=240?2:minutes>=120?1:0)));
+  if(compact){add(l,left,F,555);gap(l,14);add(l,right,F,W);}else{l.addView(left,lp(0,height,1));gap(l,19);l.addView(right,lp(0,height,.8f));}
+  palette(false);LinearLayout tabs=row(left);if(!compact)pad(tabs,34,5);
+  for(String ty:new String[]{"lecture","review"}){fill(tabs,btn(mode(ty),kind.equals(ty)?0xff39565b:0x88111921,()->{if(end>0){timerActions();return;}kind=ty;home();}),1);gap(tabs,6);}
+  button(tabs,duration+"분  ▾",0x88111921,()->menu("집중 시간",new String[]{"15분","25분","30분","45분","50분","60분"},i->{duration=new int[]{15,25,30,45,50,60}[i];prefs.edit().putInt("duration",duration).apply();home();}));
+  FrameLayout ring=fill(left,new FrameLayout(this),1);
+  LinearLayout face=line(V);face.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);pad(face,16,0);ring.addView(face);
+  TextView subject=button(face,(sub.equals(FIN)?"재무회계":sub.equals(COST)?"원가관리회계":sub)+"  ▾",0,()->{if(end>0){timerActions();return;}Set<String> subjects=new LinkedHashSet<>();try{JSONArray saved=new JSONArray(data.root.getString("subjects"));for(int x=0;x<saved.length();x++)subjects.add(saved.getString(x));}catch(Exception ignored){}subjects.add(FIN);subjects.add(COST);subjects.add("기타");String[] all=subjects.toArray(new String[0]);menu("공부 과목",all,i->{sub=all[i];set(data.root,"selectedSubject",sub);save();home();});});subject.getLayoutParams().width=W;subject.setTextColor(tint(sub,white));subject.setTextSize(19);
+  clock=add(face,text("",compact?65:90,white,false),W,W);clock.setGravity(Gravity.LEFT);clock.setTypeface(Typeface.create("sans-serif-light",Typeface.NORMAL));clock.setLetterSpacing(-.05f);
+  label(face,end>0?mode(timerType)+" 진행 중":"오늘  "+hm(minutes),16,white);
+  gap(left,8);
+  LinearLayout actions=row(left);if(!compact)pad(actions,92,0);else actions.setPadding(0,0,dp(Math.max(0,getResources().getConfiguration().screenWidthDp*0.39f)),0);
+  TextView go=fill(actions,btn(prefs.getLong("mealStart",0)>0?"식사 종료":end>0?"이어서 공부하기":kind.equals("lecture")?"▶   강의 시작":"▶   복습 시작",lav,()->{
+   if(prefs.getLong("mealStart",0)>0){mealClock();return;}if(end>0){resume();return;}if(kind.equals("review")){todayPick();return;}startFocus("");if(bookSubject()&&has(bookKey(sub,false)))openLast();else{home();if(bookSubject())missing(bookKey(sub,false));}
+  }),1);
+  go.setTextSize(19);go.setMinHeight(dp(58));go.setBackground(shape(lav,32));
+  if(end>0){gap(actions,10);button(actions,"종료",soft,this::timerActions);}
+  gap(left,14);
+  palette(light());
+  if(end==0&&compact){gap(right,8);}
+  calendar(right);
+  if(end==0){JSONObject log=data.logs.optJSONObject(today().toString());LinearLayout help=rail(right);button(help,"생각이 많아질 때",0,this::thought);
+   if(log==null||log.optString("wakeTime").isEmpty()||log.optString("bedTime").isEmpty())button(help,"취침 · 기상 기록",0,()->lifeForm(1));}
+  gap(right,15);LinearLayout plan=compact?add(right,panel(),F,W):fill(right,panel(),1);LinearLayout h=row(plan);fill(h,text("오늘의 복습",20,white,true),1);button(h,"주간 보기  →",soft,()->{thisWeek();board();});
+  List<Round> due=data.range(today(),today());due.sort(Comparator.comparing(Round::done));
+  LinearLayout roster=compact?plan:scroll(plan);if(!compact){ScrollView nested=(ScrollView)roster.getParent();nested.setOnTouchListener((v,e)->{if(e.getActionMasked()==0)v.getParent().requestDisallowInterceptTouchEvent(true);return false;});}int n=0;for(Round a:due){n++;{gap(roster,6);LinearLayout item=add(roster,line(H),F,66);
+    TextView dot=add(item,text("●   ",14,a.sub().equals(COST)?sun:lav,true),W,W);
+    LinearLayout info=fill(item,line(V),1);info.setGravity(Gravity.CENTER_VERTICAL);label(info,a.title()+(a.f!=null?"강":"")+"     ·     Day "+a.day(),17,white).setTypeface(Typeface.DEFAULT_BOLD);
+    gap(info,4);label(info,a.f==null?"일반 복습":a.day()==1?"패턴 예제":a.day()==4?"예제와 짝수 객관식":a.day()==7?"예제와 홀수 객관식":a.day()==14?"오답 다시 풀기":"누적 복습",14,mut);
+    String next=a.day()==14?"재풀이 확인":"회차 확인";
+    for(Q q:data.queue(a))if(data.grade(a,q,a.day()).isEmpty()){next="P"+Data.pad(q.n)+"  "+q.text();break;}
+    add(item,text(a.r.optBoolean("isSkipped")?"건너뜀":a.done()?"✓   완료":next+"   ›",15,a.done()?mint:mut,true),W,W);
+    item.setOnClickListener(v->openRound(a));add(roster,new View(this),F,1).setBackgroundColor(soft);}
+}
+  if(n==0){gap(plan,13);label(plan,"오늘 남은 복습이 없어요.",16,mut);}gap(plan,8);LinearLayout quick=row(plan);fill(quick,btn("✎   오늘의 한 줄",soft,this::jot),1);gap(quick,6);button(quick,prefs.getLong("mealStart",0)>0?"식사 중 · 종료":"생활 기록",soft,this::life);gap(quick,6);button(quick,"달력",soft,()->calendarMonth(today().withDayOfMonth(1)));gap(plan,10);routineText=label(plan,"",14,mut);routineText.setOnClickListener(v->showDay(today()));sync();
+ }
+ void calendar(LinearLayout right){
+  LinearLayout cal=add(right,panel(),F,W);LocalDate t=today();
+  if(homeWeek==null)homeWeek=t.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
+  LinearLayout h=row(cal);fill(h,text(ds(homeWeek)+" – "+ds(homeWeek.plusDays(6)),compact?16:20,white,true),1);
+  button(h,"‹",0,()->{homeWeek=homeWeek.minusWeeks(1);home();});button(h,"이번 주",soft,()->{homeWeek=null;home();});button(h,"›",0,()->{homeWeek=homeWeek.plusWeeks(1);home();});
+  gap(cal,14);LinearLayout r=add(cal,line(H),F,98);
+  for(int i=0;i<7;i++){LocalDate d=homeWeek.plusDays(i);int m=data.total(d);
+   TextView v=fill(r,btn("일월화수목금토".charAt(i)+"\n"+d.getDayOfMonth()+"\n"+(m>0?m/60+":"+Data.pad(m%60):"—"),d.equals(t)?lav:soft,()->{week=homeWeek;selected=d;pickKey="";board();}),1);
+   pad(v,0,0);v.setMaxLines(3);v.setTextSize(14);v.setLineSpacing(dp(5),1);gap(r,3);}
+  gap(cal,16);label(cal,"오늘   "+hm(data.total(t))+"    ·    강의 "+hm(data.minutes(t,"lecture"))+"    복습·자습 "+hm(data.minutes(t,"review")),15,mut);
+ }
+ Scene beacon;TextView routineText;JSONObject routines;
+ String rhythm(){
+  if(routines==null)try{routines=new JSONObject(read(getAssets().open("routine.json")));}catch(Exception e){return "";}
+  String k="2026-12-26";for(Iterator<String> it=routines.keys();it.hasNext();){String a=it.next();if(a.compareTo(k)>0&&a.compareTo(today().toString())<=0)k=a;}
+  String time=LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm",Locale.US));
+  List<JSONObject> rows=list(routines.optJSONArray(k));String key=today().getDayOfWeek().getValue()>5?"weekendPlan":"weekdayPlan";
+  int i=rows.size()-1;for(int j=0;j<rows.size();j++)if(time.compareTo(rows.get(j).optString("start"))>=0)i=j;
+  JSONObject now=rows.get(i),next=null;for(int j=1;j<rows.size();j++){next=rows.get((i+j)%rows.size());if(!next.optString(key).equals(now.optString(key)))break;}
+  return now.optString(key)+"   →   "+next.optString("start")+"  "+next.optString(key);
+ }
+ void calendarMonth(LocalDate first){
+  LinearLayout l=panel(),r=row(l);AlertDialog dlg=new AlertDialog.Builder(this).setView(l).setNegativeButton("닫기",null).create();
+  button(r,"‹",soft,()->{dlg.dismiss();calendarMonth(first.minusMonths(1));});
+  fill(r,text(first.getYear()+"년 "+first.getMonthValue()+"월",19,white,true),1).setGravity(Gravity.CENTER);
+  button(r,"›",soft,()->{dlg.dismiss();calendarMonth(first.plusMonths(1));});
+  r=add(l,line(H),F,35);for(char day:"일월화수목금토".toCharArray())fill(r,text(""+day,14,mut,true),1).setGravity(Gravity.CENTER);
+  int offset=first.getDayOfWeek().getValue()%7;
+  for(int i=0;i<42;i++){
+   if(i%7==0)r=add(l,line(H),F,60);LocalDate d=first.plusDays(i-offset);
+   if(d.getMonth()!=first.getMonth()){grow(r);continue;}
+   int m=data.total(d);
+   TextView b=fill(r,btn(d.getDayOfMonth()+"\n"+(m>0?m/60+":"+Data.pad(m%60):"—"),m>=360?lav:m>=240?(light()?0xffbee6d6:0xff40675d):m>0?soft:0,()->showDay(d)),1);
+   b.setTextSize(13);pad(b,0,0);
+  }dlg.show();
+ }
+ String[] subjects(boolean ordinary){
+  LinkedHashSet<String> names=new LinkedHashSet<>();if(!ordinary){names.add(FIN);names.add(COST);}
+  try{JSONArray a=array("subjects");for(int i=0;i<a.length();i++){String s=a.optString(i);if(!s.isEmpty()&&!s.equals(FIN)&&!s.equals(COST))names.add(s);}}catch(Exception ignore){}
+  return names.toArray(new String[0]);
+ }
+ void normalForm(String subject){
+  LinearLayout form=panel();EditText title=entry(form,"강의명 또는 범위","");LocalDate[] date={today()};
+  TextView select=button(form,date[0].toString(),soft,()->{});select.setOnClickListener(v->pickDate(date[0],"수강일",d->{date[0]=d;select.setText(d.toString());}));
+  label(form,new Records(data).enabled(subject)?"Day 14 성취도 계산 대상":"기존 과목 · 점수 없이 기록",15,mut);
+  AlertDialog dlg=new AlertDialog.Builder(this).setTitle(subject+" 수강 등록").setView(form).setPositiveButton("등록",null).setNegativeButton("취소",null).show();
+  dlg.getButton(-1).setOnClickListener(v->{if(val(title).isEmpty()){title.setError("범위를 입력하세요.");return;}
+   new Records(data).register(subject,val(title),date[0]);save();dlg.dismiss();pickKey="";selected=data.adjust(date[0]);week=selected.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));board();});
+ }
+ void normalFocus(Round a){
+  if(a.done()){focusBoard(a);return;}
+  if(end>0&&!timerKey.equals(a.key())){ask("진행 중인 집중을 종료할까요?",a.title(),"복습으로 전환",()->{stop(false);normalFocus(a);});return;}
+  kind="review";sub=a.sub();if(end==0)startFocus(a.key());focusBoard(a);
+ }
+ void focusBoard(Round a){week=a.date().with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));pickKey=a.key();board();}
+ void outcome(Round a,String state,boolean only){
+  if(a.key().equals(timerKey))stop(false);
+  new Records(data).result(a,state);set(a.r,"markedOnly",only);save();focusBoard(a);
+ }
+ void ordinaryDone(Round a){
+  if(a.done()){ask("처리 취소",a.title()+" · 기록을 미완료로 되돌려요.","확인",()->outcome(a,"undo",false));return;}
+  if(!a.l.optBoolean("scoringEnabled")){ask("복습을 완료할까요?",a.title(),"완료",()->outcome(a,"mid",false));return;}
+  menu("오늘의 성취도",new String[]{"상 · 혼자 인출했어요","중 · 일부 확인했어요","하 · 다시 봐야 해요"},i->outcome(a,new String[]{"high","mid","low"}[i],false));
+ }
+ void manualDay(LocalDate d){
+  if(end>0){toast("집중을 종료한 후 수정하세요.");return;}
+  LinearLayout box=panel();ScrollView scroll=new ScrollView(this);scroll.addView(box);
+  AlertDialog dlg=new AlertDialog.Builder(this).setTitle(ds(d)+" · 공부 기록").setView(scroll).setNegativeButton("닫기",null).create();
+  String[] options=subjects(false);int[] choice={Math.max(0,Arrays.asList(options).indexOf(sub))};
+  TextView subject=button(box,options[choice[0]]+" ▾",soft,()->{});subject.setOnClickListener(v->menu("과목",options,i->{choice[0]=i;subject.setText(options[i]+" ▾");}));
+  EditText startAt=entry(box,"시작","06:00"),endAt=entry(box,"종료","06:30");LinearLayout row=row(box);
+  for(String act:new String[]{"lecture","review"})fill(row,btn(mode(act)+" 추가",lav,()->{try{
+    new Records(data).manual(d,LocalTime.parse(val(startAt)),LocalTime.parse(val(endAt)),options[choice[0]],act);
+    save();dlg.dismiss();home();showDay(d);
+   }catch(Exception ex){toast(ex instanceof IllegalArgumentException?ex.getMessage():"시각은 06:30 형식이에요.");}}),1);
+  JSONObject p=data.pomo.optJSONObject(d.toString());
+  if(p!=null)for(JSONObject t:list(p.optJSONArray("timestamps"))){
+   String name=t.optString("startTime")+" – "+t.optString("endTime")+"   "+t.optString("subject");
+   button(box,name+"   삭제",0,()->ask("기록 삭제",name,"삭제",()->{try{new Records(data).remove(d,t);save();dlg.dismiss();home();showDay(d);}catch(Exception e){toast(e.getMessage());}}));
+  }
+  if(p!=null)button(box,"이 날짜 집중 기록 모두 삭제",0,()->ask(ds(d)+" 집중 기록을 모두 지울까요?","연결된 복습 시간도 차감돼요. 일기와 식사는 유지해요.","삭제",()->{
+   try{write(file("study.previous"),data.pack());new Records(data).clear(d);save();dlg.dismiss();home();}catch(Exception e){toast("기록 확인이 필요해요.");}
+  }));
+  dlg.show();
+ }
+ void reviewLog(Round a){
+  LinearLayout box=panel();ScrollView sc=new ScrollView(this);sc.addView(box);
+  AlertDialog dlg=new AlertDialog.Builder(this).setTitle(a.title()+" · 복습 기록").setView(sc).setNegativeButton("닫기",null).create();
+  EditText note=entry(box,"주의사항",a.r.optString("orbitNote",""));
+  CheckBox binder=add(box,new CheckBox(this),F,48);binder.setTextColor(white);binder.setText("단권화 확인");JSONObject rd=a.at(a.day(),false);binder.setChecked(rd!=null&&rd.optBoolean("binder"));
+  ArrayList<Runnable> commits=new ArrayList<>();
+  for(JSONObject p:list(a.f.optJSONArray("patterns"))){
+   if(p.optBoolean("archived"))continue;
+   label(box,"패턴 "+p.optString("number")+"   "+p.optString("name"),18,sun);
+   String pid=p.optString("id");int count=p.optInt("questionCount",2);
+   LinearLayout marks=rail(box);
+   for(int day:DAYS){
+    JSONObject round=a.at(day,false);JSONArray values=round==null||round.optJSONObject("marks")==null?null:round.optJSONObject("marks").optJSONArray(pid);
+    String value="D"+day+"   ";for(int q=0;q<count;q++)value+=values==null||values.isNull(q)?"· ":values.optString(q)+" ";
+    add(marks,text(value,15,day==a.day()?lav:mut,true),W,42);gap(marks,15);
+   }
+   if(!a.done()&&(a.day()==4||a.day()==7)){
+    JSONObject checks=rd==null?null:rd.optJSONObject("objectiveChecks");
+    CheckBox check=add(box,new CheckBox(this),F,46);check.setText(a.day()==4?"이번 회차 짝수 완료":"이번 회차 홀수 완료");check.setTextColor(white);
+    check.setChecked(checks!=null&&checks.optBoolean(pid));boolean initial=check.isChecked();
+    commits.add(()->{if(initial!=check.isChecked()){set(child(a.at(a.day(),true),"objectiveChecks"),pid,check.isChecked());if(check.isChecked())set(p,"objectivePassed",true);}});
+   }
+   for(String key:new String[]{"held","corrections","objectivePassed","advancedPassed"}){
+    CheckBox c=add(box,new CheckBox(this),F,42);c.setText(key.equals("held")?"보류":key.equals("corrections")?"정오표 확인":key.equals("objectivePassed")?"객관식 통과":"2차 연습서 통과");c.setTextColor(white);c.setChecked(p.optBoolean(key));boolean was=c.isChecked();commits.add(()->{if(was!=c.isChecked())set(p,key,c.isChecked());});
+   }
+   for(String key:new String[]{"objective","advanced"}){
+    String[] vals={"미진입","진행 중","완료"};int[] idx={Math.max(0,Arrays.asList(vals).indexOf(p.optString(key)))};
+    String name=key.equals("objective")?"객관식":"2차 연습서";
+    TextView b=button(box,name+" · "+vals[idx[0]],soft,()->{});b.setOnClickListener(v->menu(name,vals,i->{idx[0]=i;b.setText(name+" · "+vals[i]);}));commits.add(()->set(p,key,vals[idx[0]]));
+   }
+   if(a.day()!=1){
+    String[] vals={"미진입","짝수 완료","홀수 완료"};JSONObject progress=rd==null?null:rd.optJSONObject("objectiveProgress");
+    int[] sel={progress==null?0:Math.max(0,Arrays.asList(vals).indexOf(progress.optString(pid)))};
+    TextView b=button(box,"이번 회차 · "+vals[sel[0]],soft,()->{});b.setOnClickListener(v->menu("객관식",vals,i->{sel[0]=i;b.setText("이번 회차 · "+vals[i]);}));
+    int original=sel[0];commits.add(()->{if(sel[0]!=original){set(child(a.at(a.day(),true),"objectiveProgress"),pid,vals[sel[0]]);if(sel[0]>0)set(p,"objectivePassed",true);}});
+   }
+   gap(box,12);
+  }
+  dlg.setButton(-1,"저장",(d,i)->{set(a.r,"orbitNote",val(note));set(a.at(a.day(),true),"binder",binder.isChecked());for(Runnable job:commits)job.run();save();});dlg.show();
+ }
+ void mealClock(){
+  long started=prefs.getLong("mealStart",0);
+  if(started==0){if(end>0){toast("먼저 집중을 종료하세요.");return;}prefs.edit().putLong("mealStart",System.currentTimeMillis()).apply();home();toast("식사 시작 · 생활 기록에서 종료해요.");return;}
+  LinearLayout form=panel();EditText food=entry(form,"식단","");presets(form,food);
+  new AlertDialog.Builder(this).setTitle("식사 "+((System.currentTimeMillis()-started)/60000)+"분").setView(form).setNegativeButton("계속",null).setNeutralButton("취소", (d,i)->ask("식사 기록을 취소할까요?","진행 중인 식사만 취소해요.","취소하기",()->{prefs.edit().remove("mealStart").apply();home();})).setPositiveButton("식사 종료",(d,i)->{
+   try{long now=System.currentTimeMillis();LocalDateTime t=LocalDateTime.ofInstant(Instant.ofEpochMilli(started),ZoneId.systemDefault());
+    DateTimeFormatter fmt=DateTimeFormatter.ofPattern("HH:mm",Locale.US);JSONObject meals=new JSONObject(data.root.getString("meals"));
+    arr(meals,t.toLocalDate().toString()).put(obj("id","meal_"+uid(),"startTime",t.format(fmt),"endTime",LocalTime.now().format(fmt),"minutes",Math.max(1,(now-started)/60000),"timestamp",started,"menu",val(food)));set(data.root,"meals",meals.toString());evaluate("meal");write(file("study"),data.pack());prefs.edit().remove("mealStart").apply();home();
+   }catch(Exception e){toast("식사 기록을 저장하지 못했어요.");}}).show();
+ }
+ void presets(LinearLayout form,EditText food){
+  button(form,"등록 식단 선택",soft,()->{String[] choices=new Continuity(data).menus();menu("등록 식단",choices,i->food.setText(choices[i]));});
+  button(form,"입력한 식단을 목록에 추가",0,()->{if(val(food).isEmpty())return;for(String x:new Continuity(data).menus())if(Continuity.food(x).equals(Continuity.food(val(food)))){toast("이미 등록된 식단이에요.");return;}arr(data.root,"orbitMealPresets").put(val(food));save();toast("식단을 추가했어요.");});
+ }
+ void life(){
+  menu("생활 기록",new String[]{"식사 시간 기록","취침과 기상 시각","오늘 기록 보기",prefs.getLong("mealStart",0)>0?"식사 종료":"식사 타이머 시작"},this::lifeForm);
+ }
+ void lifeForm(int i){if(i==3){mealClock();return;}
+   if(i==2){showDay(today());return;}
+   JSONObject log=data.logs.optJSONObject(today().toString());if(log==null)log=obj();
+   LinearLayout form=panel();EditText begin=add(form,new EditText(this),F,W),finish=add(form,new EditText(this),F,W);
+   DateTimeFormatter fmt=DateTimeFormatter.ofPattern("HH:mm",Locale.US);
+   EditText food=entry(form,"식단 (선택)","");if(i!=0){form.removeViewAt(form.getChildCount()-1);form.removeViewAt(form.getChildCount()-1);}else presets(form,food);
+   begin.setTextColor(white);finish.setTextColor(white);begin.setHint("취침  21:30");finish.setHint("기상  05:00");
+   begin.setText(i==0?LocalTime.now().minusMinutes(30).format(fmt):log.optString("bedTime"));finish.setText(i==0?LocalTime.now().format(fmt):log.optString("wakeTime"));
+   AlertDialog dialog=new AlertDialog.Builder(this).setTitle(i==0?"오늘 식사 시작 · 종료":"취침 · 오늘 기상").setView(form).setNegativeButton("취소",null).setPositiveButton("저장",null).create();dialog.show();
+   dialog.getButton(-1).setOnClickListener(v->{try{
+    String a=begin.getText().toString().trim(),b=finish.getText().toString().trim();LocalTime x=LocalTime.parse(a),y=LocalTime.parse(b);
+    if(i==0){int minutes=(int)Duration.between(x,y).toMinutes();if(minutes<=0)throw new IllegalArgumentException();JSONObject meals=new JSONObject(data.root.isNull("meals")?"{}":data.root.getString("meals"));arr(meals,today().toString()).put(obj("id","meal_"+uid(),"startTime",a,"endTime",b,"minutes",minutes,"timestamp",System.currentTimeMillis(),"menu",val(food)));set(data.root,"meals",meals.toString());}
+    else{if(x.equals(y)||y.isAfter(LocalTime.now())){toast("취침과 기상 시각을 확인하세요.");return;}JSONObject o=child(data.logs,today().toString());set(o,"bedTime",a);set(o,"wakeTime",b);set(o,"bedDateType",x.isAfter(y)?"prev":"same");set(o,"wakeDate",today().toString());set(o,"bedDate",(x.isAfter(y)?today().minusDays(1):today()).toString());set(o,"updatedAt",System.currentTimeMillis());}
+    evaluate(i==0?"meal":"sleep");save();dialog.dismiss();
+   }catch(Exception e){toast("시각을 05:00 형식으로 확인하세요.");}});
+ }
+ void editRound(Round a){
+  if(end>0){toast("집중이 끝난 뒤 수정할 수 있어요.");return;}
+  EditText name=new EditText(this);name.setTextColor(white);name.setText(a.l.optString("title"));
+  LinearLayout form=panel();add(form,name,F,W);ArrayList<CheckBox> checks=new ArrayList<>();List<JSONObject> patterns=list(a.f==null?null:a.f.optJSONArray("patterns"));
+  for(JSONObject p:patterns){
+   CheckBox box=add(form,new CheckBox(this),F,W);box.setTextColor(white);box.setText(p.optString("number")+"   "+p.optString("name"));box.setChecked(!p.optBoolean("archived"));checks.add(box);
+  }
+  ScrollView sc=new ScrollView(this);sc.addView(form);
+  AlertDialog dlg=new AlertDialog.Builder(this).setTitle("수강 범위 수정 · 전체 회차 적용").setView(sc).setNegativeButton("취소",null).setPositiveButton("저장",null).create();dlg.show();
+  dlg.getButton(-1).setOnClickListener(v->{
+   String title=name.getText().toString().trim();if(title.isEmpty()){name.setError("범위를 입력하세요.");return;}
+   Set<Integer> used=data.used(a.sub());boolean any=false;
+   for(int i=0;i<checks.size();i++)if(checks.get(i).isChecked()){any=true;JSONObject p=patterns.get(i);if(p.optBoolean("archived")&&used.contains(num(p))){toast("다른 강의에 등록된 패턴이에요.");return;}}
+   if(!any&&!checks.isEmpty()){toast("패턴을 하나 이상 선택하세요.");return;}
+   for(int i=0;i<checks.size();i++)set(patterns.get(i),"archived",!checks.get(i).isChecked());
+   set(a.l,"title",title);if(a.f!=null)set(a.f,"title",title);save();dlg.dismiss();board();
+  });
+ }
+ void showDay(LocalDate d){
+  StringBuilder s=new StringBuilder();for(JSONObject o:list(data.sessions.optJSONArray(d.toString())))s.append(o.optString("startTime")+" – "+o.optString("endTime")+"   "+o.optString("subject","")+"   "+o.optString("type").replace("focus",mode(o.optString("activityType")))+"\n");
+  JSONObject l=data.logs.optJSONObject(d.toString());if(l!=null)s.append("\n취침 "+l.optString("bedTime","—")+"   기상 "+l.optString("wakeTime","—")+"\n"+l.optString("diary",l.optString("note","")));
+  try{for(JSONObject o:list(new JSONObject(data.root.getString("meals")).optJSONArray(d.toString())))s.append("\n식사 "+o.optString("startTime")+" – "+o.optString("endTime"));}catch(Exception ignore){}
+  new AlertDialog.Builder(this).setTitle(ds(d)+"   "+hm(data.total(d))).setMessage(s.length()==0?"기록이 없어요.":s.toString()).setNegativeButton("식사 · 일기",(v,i)->editLife(d)).setNeutralButton("공부 기록 편집",(v,i)->manualDay(d)).setPositiveButton("닫기",null).show();
+ }
+ void jot(){
+  JSONObject log=child(data.logs,today().toString());JSONArray a=arr(log,"quickEntries");EditText edit=new EditText(this);edit.setHint("지금 떠오른 생각");edit.setMinLines(2);
+  StringBuilder msg=new StringBuilder();for(JSONObject o:list(a))msg.append(o.optString("text")).append("\n");
+  new AlertDialog.Builder(this).setTitle("오늘의 한 줄").setMessage(msg.toString()).setView(edit).setPositiveButton("기록",(d,i)->{String s=edit.getText().toString().trim();if(!s.isEmpty()){a.put(obj("id",uid(),"text",s,"createdAt",now(),"time",LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm",Locale.US))));String old=log.optString("diary",log.optString("note",""));String entry="["+a.optJSONObject(a.length()-1).optString("time")+"] "+s;
+   String merged=old.isEmpty()?entry:old+"\n"+entry;set(log,"diary",merged);set(log,"note",merged);set(log,"updatedAt",System.currentTimeMillis());save();toast("기록했어요.");}}).setNegativeButton("취소",null).show();
+ }
+ LocalDate selected,homeWeek;
+ int boardY;LocalDate previousDay;void board(){
+  base("week");LocalDate t=today();
+  if(selected==null||selected.isBefore(week)||selected.isAfter(week.plusDays(6)))selected=t.isBefore(week)||t.isAfter(week.plusDays(6))?week:t;
+  List<Round> rs=data.range(week,week.plusDays(6));chosen=null;
+  for(Round a:rs)if(a.key().equals(pickKey)){selected=a.date();chosen=a;}
+  LinearLayout head=rail(body);button(head,"‹",soft,()->{pickKey="";week=week.minusWeeks(1);board();});
+  button(head,ds(week)+" – "+ds(week.plusDays(6)),0,()->{thisWeek();selected=t;pickKey="";board();});
+  button(head,"›",soft,()->{pickKey="";week=week.plusWeeks(1);board();});gap(head,14);
+  button(head,"오늘",soft,()->{thisWeek();selected=t;pickKey="";board();});
+  List<Round> late=data.range(null,t.minusDays(1));late.removeIf(Round::done);
+  if(!late.isEmpty())button(head,"밀린 복습 "+late.size(),0,()->menu("밀린 복습",new String[]{"회차 열기","여러 회차 이동"},i->{if(i==0)choose(late,false);else multiMove(late);}));
+  gap(head,10);button(head,"＋ 복습 등록",lav,this::registerMenu);gap(head,8);button(head,"휴가",soft,this::holidays);button(head,"재배치",soft,this::redistribute);gap(body,10);
+  LinearLayout days=add(body,line(H),F,compact?58:70);
+  for(int i=0;i<7;i++){LocalDate d=week.plusDays(i);List<Round> day=data.range(d,d);int n=day.size();day.removeIf(Round::done);
+   TextView b=fill(days,btn("일월화수목금토".charAt(i)+"  "+d.getDayOfMonth()+"\n"+(n==0?"—":(n-day.size())+" / "+n),selected.equals(d)?lav:soft,()->{selected=d;pickKey="";board();}),1);pad(b,1,1);gap(days,4);}
+  gap(body,14);
+  List<Round> day=data.range(selected,selected);day.sort(Comparator.comparing(Round::done));int n=day.size(),complete=0;
+  for(Round a:day)if(a.r.optBoolean("isCompleted"))complete++;
+  if(chosen==null&&n>0)chosen=day.get(0);
+  LinearLayout wrap=compact?scroll(body):fill(body,line(H),1);
+  LinearLayout pane=compact?add(wrap,line(V),F,W):fill(wrap,line(V),1);
+  if(!compact)gap(wrap,22);
+  LinearLayout all=compact?wrap:scroll(fill(wrap,line(V),1.85f));
+  LinearLayout hero=add(all,line(V),F,compact?162:245);pad(hero,24,24);
+  Scene sky=new Scene(this,"bay"+(n==0?0:Math.round(8f*complete/n)));sky.n=n;sky.done=complete;sky.seed=selected.toEpochDay();hero.setBackground(sky);
+  palette(false);label(hero,ds(selected)+"   /   복습",17,white);gap(hero,10);label(hero,complete+" / "+n,39,white);gap(hero,8);label(hero,n==0?"예정 없음":n==complete?"항구 도착":"완료한 복습",15,sun);
+  palette(light());gap(all,15);label(pane,"복습 목록     "+n,19,white);gap(pane,10);
+  LinearLayout cards=compact?add(pane,line(V),F,W):scroll(pane);
+  if(!selected.equals(previousDay))boardY=0;previousDay=selected;
+  if(!compact){ScrollView sc=(ScrollView)cards.getParent();int keep=boardY;sc.post(()->sc.scrollTo(0,keep));sc.setOnScrollChangeListener((v,x,y,ox,oy)->{if(v.isAttachedToWindow())boardY=y;});}
+  for(Round a:day){LinearLayout r=add(cards,line(H),F,72);pad(r,13,3);r.setBackground(shape(a==chosen?(light()?0xffccede8:0xff314348):card,12));
+   add(r,text("Day "+a.day(),15,a.sub().equals(FIN)?lav:sun,true),75,46);fill(r,text(a.title(),17,white,true),1);
+   button(r,a.r.optBoolean("isSkipped")?"건너뜀":a.done()?"✓":"열기 ›",0,()->openRound(a));r.setOnClickListener(v->{pickKey=a.key();board();});gap(cards,5);}
+  if(chosen==null){label(pane,"이날은 복습 일정이 없어요.",16,mut);return;}
+  Round a=chosen;LinearLayout detail=add(all,panel(),F,W),more=detail,meters=detail;
+  LinearLayout titleRow=row(more);titleRow.addView(text(a.title()+(a.f!=null?"강":"")+"     ·     Day "+a.day(),compact?21:26,white,true),lp(0,48,1));
+  button(titleRow,"수강 관리",0,()->courseActions(a));if(!a.done())button(titleRow,"일정 이동",soft,()->move(a));gap(more,12);
+  List<Q> tasks=data.queue(a);int done=0;Q first=null;
+  for(Q q:tasks)if(!data.grade(a,q,a.day()).isEmpty())done++;else if(first==null)first=q;
+  String stage=a.f==null?"일반 복습"+(a.l.has("score14")?"   "+a.l.optInt("score14")+"점  "+(a.l.optInt("score14")<70?"재복습 필수":a.l.optInt("score14")<80?"재복습 권장":"통과"):""):a.day()==1?"패턴 예제":a.day()==4?"예제 → 짝수 객관식":a.day()==7?"예제 → 홀수 객관식":a.day()==14?"△ · × 다시 풀기":"범위 누적 복습";
+  label(more,(a.done()?"완료  ·  ":"")+stage+(tasks.isEmpty()?"":"      "+done+" / "+tasks.size()+" 문항 기록"),16,mut);gap(more,22);LinearLayout actions=rail(more);
+  gap(meters,14);if(!tasks.isEmpty()){
+   LinearLayout stages=add(meters,line(compact?H:V),F,compact?60:125);
+   int[] totals=new int[2],completed=new int[2];
+   for(Q q:tasks){int i=q.obj()?1:0;totals[i]++;if(!data.grade(a,q,a.day()).isEmpty())completed[i]++;}
+   for(int i=0;i<2;i++)if(totals[i]>0){
+    LinearLayout seg=fill(stages,line(V),1);pad(seg,0,9);
+    label(seg,(i==0?"패턴 예제":"객관식")+"     "+completed[i]+" / "+totals[i],16,i==0?lav:sun);
+    gap(seg,7);LinearLayout meter=add(seg,line(H),F,5);
+    if(completed[i]>0)fill(meter,new View(this),completed[i]).setBackground(shape(i==0?lav:sun,5));
+    if(completed[i]<totals[i])fill(meter,new View(this),totals[i]-completed[i]).setBackground(shape(soft,5));gap(stages,compact?18:4);
+   }
+   if(first!=null)label(meters,(first.n>100?"별도":"P"+Data.pad(first.n))+"    "+data.pattern(a.sub(),first.n).optString("title"),16,white);
+   TextView play=button(actions,first==null?"다시 보기":"패턴 "+Data.pad(first.n)+"  ·  "+first.text()+" 열기  →",sun,()->openRound(a));play.setTextSize(17);pad(play,22,10);gap(actions,8);button(actions,"복습표",soft,()->{review=a;queue=tasks;batch();});}
+  else label(more,a.day()==14?"재풀이 대상이 없어요. 객관식 기록을 가져왔는지 확인하세요.":"직접 복습 후 완료를 기록하세요.",15,mut);
+  if(a.f==null&&a.l.optBoolean("scoringEnabled")&&a.r.optBoolean("isCompleted"))button(actions,"성취도 수정",soft,()->menu("성취도",new String[]{"상","중","하"},i->{String v=new String[]{"high","mid","low"}[i];new Records(data).result(a,v,a.r.optBoolean("isCompleted"));save();board();}));
+  if(a.f==null&&!a.done()){
+   button(actions,"단권화만 완료",0,()->ask("단권화만 완료",a.title(),"기록",()->outcome(a,"mid",true)));
+   button(actions,a.key().equals(timerKey)?"집중 종료":"집중 시작",lav,()->{if(a.key().equals(timerKey))timerActions();else normalFocus(a);});
+   if(a.day()!=1)button(actions,"건너뛰기",0,()->menu("이 회차만 건너뛰기",new String[]{"건너뛰기","단권화만 진행"},i->outcome(a,"skip",i==1)));
+  }
+  if(a.f!=null){
+   button(actions,"복습 기록",0,()->reviewLog(a));JSONObject r=a.at(a.day(),false);
+   if(r!=null&&r.optJSONObject("timer")!=null)button(actions,r.optJSONObject("timer").optLong("spent")/60000+"분 · 초기화",0,()->resetCycle(a));
+  }
+  gap(actions,8);button(actions,a.r.optBoolean("isSkipped")?"건너뛰기 취소":a.done()?"완료 취소":"복습 완료",soft,()->finishReview(a));sync();
+ }
+ void finishReview(Round a){if(a.f==null){ordinaryDone(a);return;}
+  int left=0;for(Q q:data.queue(a))if(data.grade(a,q,a.day()).isEmpty())left++;
+  ask(a.done()?"미완료로 바꿀까요?":"이 회차를 완료할까요?",a.title()+"　Day "+a.day()+(left>0?"\n미입력 "+left+"문항":""),"확인",()->{if(a.key().equals(timerKey))stop(false);set(a.r,"isSkipped",false);a.finish(!a.r.optBoolean("isCompleted"));save();pickKey=a.key();board();});
+ }
+ void move(Round a){DatePickerDialog picker=new DatePickerDialog(this,(v,y,m,d)->{
+  LocalDate target=LocalDate.of(y,m+1,d);if(data.holiday(target)){toast("휴가일에는 복습을 배치할 수 없어요.");return;}
+  ask(ds(target)+"로 이동",a.title()+" Day "+a.day()+"만 옮겨요. 선택한 날짜의 기존 복습 "+data.range(target,target).size()+"건","이동",()->{
+   if(!a.r.has("scheduledDate"))set(a.r,"scheduledDate",a.date().toString());set(a.r,"targetDate",target.toString());week=target.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));pickKey=a.key();save();board();});
+ },a.date().getYear(),a.date().getMonthValue()-1,a.date().getDayOfMonth());
+ try{picker.getDatePicker().setMinDate(LocalDate.parse(a.l.optString("dateAdded")).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli());}catch(Exception ignored){}picker.show();}
+ void choose(List<Round> rs,boolean direct){
+  if(rs.isEmpty()){toast("해당 복습이 없어요.");return;}
+  String[] opts=new String[rs.size()];for(int j=0;j<rs.size();j++){Round a=rs.get(j);opts[j]=ds(a.date())+"    "+a.title()+"   ·   Day "+a.day();}
+  menu(direct?"오늘의 복습":"밀린 복습",opts,i->{Round a=rs.get(i);if(direct)openRound(a);else{week=a.date().with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));pickKey=a.key();board();}});
+ }
+ void todayPick(){
+  List<Round> rs=data.range(today(),today());rs.removeIf(Round::done);
+  if(rs.isEmpty()){ask("오늘 남은 복습이 없어요.",sub+" 자습을 시작할까요?","자습 시작",()->{startFocus("");home();});return;}choose(rs,true);
+ }
+ void registerMenu(){menu("수강 등록",new String[]{"재무회계","원가관리회계","재무 별도 논점","원가 별도 논점","일반 과목"},i->{if(i==4){String[] names=subjects(true);if(names.length==0)manage(2);else menu("일반 과목",names,j->normalForm(names[j]));return;}String subject=i%2==0?FIN:COST;if(i<2)register(subject);else extraMenu(subject);});}
+ void extraMenu(String s){
+  String[] items=new String[s.equals(FIN)?28:17];for(int j=0;j<items.length;j++)items[j]=data.pattern(s,101+j).optString("title");
+  menu("별도 논점  ·  Day 4, 7, 14",items,i->{try{data.register(s,items[i],101+i,101+i,today());save();thisWeek();selected=today().plusDays(3);week=selected.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));pickKey="";board();}catch(Exception e){toast(e.getMessage());}});
+ }
+ void register(String s){
+  LinearLayout form=panel();EditText name=new EditText(this);name.setTextColor(white);name.setHintTextColor(mut);name.setHint("강의 범위  예) 1–4강");add(form,name,F,W);
+  ArrayList<Integer> ids=new ArrayList<>();ArrayList<String> choices=new ArrayList<>();Set<Integer> used=data.used(s);
+  LocalDate[] course={today()};TextView date=button(form,ds(today())+" 수강 ▾",soft,()->{});date.setOnClickListener(v->pickDate(course[0],"수강 날짜",d->{course[0]=d;date.setText(ds(d)+" 수강 ▾");}));
+  int pre=0;for(int i=1;i<=(s.equals(FIN)?70:35);i++)if(!used.contains(i)){if(i==pat)pre=ids.size();ids.add(i);choices.add(Data.pad(i)+"   "+data.pattern(s,i).optString("title"));}
+  if(ids.isEmpty()){toast("등록할 패턴이 없어요.");return;}
+  Spinner a=new Spinner(this),b=new Spinner(this);
+  for(Spinner x:new Spinner[]{a,b}){label(form,x==a?"시작 패턴":"마지막 패턴",15,mut);x.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,choices));add(form,x,F,55);x.setSelection(pre);}
+  TextView preview=label(form,"",15,lav);
+  AdapterView.OnItemSelectedListener update=new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> v){}public void onItemSelected(AdapterView<?> v,View view,int pos,long id){
+   int lo=ids.get(a.getSelectedItemPosition()),hi=ids.get(b.getSelectedItemPosition());if(v==a&&hi<lo){b.setSelection(pos);return;}
+   int count=0;for(int n=lo;n<=hi;n++)count+=data.pattern(s,n).optJSONArray("pages").length()-1;preview.setText("패턴 "+lo+"–"+hi+"   ·   예제 "+count+"문제");
+  }};
+  a.setOnItemSelectedListener(update);b.setOnItemSelectedListener(update);
+  AlertDialog dlg=new AlertDialog.Builder(this).setTitle(s+" 수강 완료 · 복습 등록").setView(form).setNegativeButton("나중에",null).setPositiveButton("등록",null).create();dlg.show();
+  dlg.getButton(-1).setOnClickListener(v->{try{int lo=ids.get(a.getSelectedItemPosition()),hi=ids.get(b.getSelectedItemPosition());String t=name.getText().toString().trim();data.register(s,t.isEmpty()?Data.pad(lo)+"–"+Data.pad(hi):t,lo,hi,course[0]);save();dlg.dismiss();selected=data.adjust(course[0]);week=selected.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));pickKey="";board();}catch(Exception e){toast(e.getMessage());}});
+ }
+ int weekShift;
+ void report(){
+  base("report");LinearLayout l=scroll(body);LocalDate first=today().with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY)).plusWeeks(weekShift);LocalDate now=first.plusDays(6);
+  LinearLayout heads=rail(l);button(heads,"‹ 이전 주",soft,()->{weekShift--;report();});button(heads,ds(first)+" ~ "+ds(now)+"   ·   이번 주",0,()->{weekShift=0;report();});if(weekShift<0)button(heads,"다음 주 ›",soft,()->{weekShift++;report();});gap(l,14);
+  int lect=0,rev=0;for(int j=0;j<7;j++){LocalDate d=now.minusDays(j);lect+=data.minutes(d,"lecture");rev+=data.minutes(d,"review");}
+  int days=0;for(int j=0;j<7;j++)if(data.total(now.minusDays(j))>0)days++;LinearLayout sky=add(l,line(V),F,compact?190:245);sky.setBackground(new Scene(this,"rise"+days));pad(sky,25,38);palette(false);label(sky,"공부한 날     "+days+" / 7",18,sun);gap(sky,18);label(sky,"주간 집중    "+hm(lect+rev),26,white);label(sky,"강의 "+hm(lect)+"     복습·자습 "+hm(rev),17,lav);gap(l,22);
+  palette(light());for(int j=6;j>=0;j--){LocalDate d=now.minusDays(j);LinearLayout line=row(l);add(line,text(ds(d),16,mut,true),110,58);
+   int a=data.minutes(d,"lecture"),b=data.minutes(d,"review");
+   LinearLayout bar=fill(line,line(H),1);bar.getLayoutParams().height=dp(15);if(a>0)fill(bar,new View(this),a).setBackground(shape(lav,5));if(b>0)fill(bar,new View(this),b).setBackground(shape(sun,5));fill(bar,new Space(this),Math.max(1,540-a-b));gap(line,10);add(line,text(d.isAfter(today())?"—":!data.pomo.has(d.toString())?"미기록":hm(data.total(d)),14,white,true),105,46);line.setOnClickListener(v->showDay(d));gap(l,4);}
+  Map<String,Integer> sums=new LinkedHashMap<>();for(int i=0;i<7;i++){JSONObject day=data.pomo.optJSONObject(first.plusDays(i).toString());if(day!=null)for(JSONObject t:list(day.optJSONArray("timestamps")))sums.merge(t.optString("subject","미지정"),t.optInt("minutes"),Integer::sum);}
+  int daily=6;for(int j=0;j<7;j++){String date=first.plusDays(j).toString();for(JSONObject v:list(data.vacations))if(!v.optBoolean("reviewOnly")&&date.compareTo(v.optString("startDate"))>=0&&date.compareTo(v.optString("endDate"))<=0){daily--;break;}}
+  daily=Math.max(0,daily);gap(l,15);label(l,"주간 목표   "+daily*6+" ~ "+daily*7+"시간",16,white);
+  for(Map.Entry<String,Integer> e:sums.entrySet())label(l,e.getKey()+"    "+hm(e.getValue()),16,tint(e.getKey(),mut));
+ }
+ void thought(){
+  String[] what={"더 좋은 공부법이 떠오른다","현재 방법이 틀린 것 같다","시간을 낭비하는 것 같다","합격할 수 있을지 불안하다","AI 발전으로 미래가 불안하다","계획대로 하지 못했다","확신이 들지 않는다","불안한 생각이 반복된다"},how={"풀던 문제를 마치고 나중에 검토한다.","충분히 실행했는지 먼저 확인한다.","실제 결과를 확인할 때까지 판단을 보류한다.","합격 여부보다 오늘의 학습에 집중한다.","진로 판단과 오늘의 공부를 분리한다.","지금 가능한 행동 하나부터 재개한다.","확신이 없는 상태에서 작은 행동을 시작한다.","생각은 허용하되 행동은 유지한다."};
+  menu("확신이 없어도 시작할 수 있어요",what,i->manualGuide(what[i],how[i],0));
+ }
+ void reminder(){
+  boolean next=!prefs.getBoolean("guideReminder",false);
+  if(next&&Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0){requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},38);return;}
+  prefs.edit().putBoolean("guideReminder",next).apply();ThoughtAlarm.update(this);settings();
+ }
+ public void onRequestPermissionsResult(int req,String[] p,int[] result){super.onRequestPermissionsResult(req,p,result);if(req==38&&result.length>0&&result[0]==0)reminder();if(req==36&&end>0)FocusAlarm.schedule(this,end);}
+ protected void onNewIntent(Intent intent){super.onNewIntent(intent);if(ThoughtAlarm.ACTION.equals(intent.getAction())&&data!=null)thought();}
+ void recovery(){
+  base("rest");LinearLayout l=scroll(body);LinearLayout quiet=add(l,line(V),F,compact?330:500);quiet.setBackground(new Scene(this,"rest"));pad(quiet,28,45);palette(false);label(quiet,"잠깐 멈춰도 기록은 남아요.",26,lav);gap(l,16);label(quiet,"지금 떠오른 생각을 한 줄로 남겨두세요.",18,white);gap(l,22);
+  palette(light());LinearLayout choices=rail(l);String[] items={"생각이 많아질 때","시작이 어려울 때","흐름이 끊겼을 때"};String[] help={"지금 해결하고 싶은 생각을 한 줄만 적고, 5분 동안 풀던 문제를 이어가요.","교재를 열고 첫 번째 조건에 밑줄 하나만 그어 봐요.","마지막으로 읽은 줄을 찾고, 그다음에 필요한 계산 하나만 적어 봐요."};
+  for(int i=0;i<items.length;i++){int j=i;button(choices,items[i],soft,()->{if(j==0)thought();else manualGuide(items[j],help[j],j);});gap(choices,8);}gap(l,10);
+  button(l,"한 줄 남기기",soft,this::jot);gap(l,10);button(l,end>0?"공부 이어가기":"공부방으로",lav,()->{if(end>0)resume();else home();});gap(l,16);events(l);
+ }
+ void startFocus(String key){if(end>0)return;if(prefs.getLong("mealStart",0)>0){mealClock();return;}timerKey=key;timerSub=sub;timerType=kind;start=System.currentTimeMillis();end=start+duration*60000L;timerId=uid();prefs.edit().putLong("start",start).putLong("end",end).putString("round",key).putString("type",kind).putString("sub",sub).putString("id",timerId).apply();FocusAlarm.schedule(this,end);sync();}
+ void stop(boolean completed){autoStart=false;if(end==0)return;data.focus(start,Math.min(end,System.currentTimeMillis()),timerSub,timerType,timerId,completed,timerKey);evaluate("study");save();end=0;start=0;timerKey="";prefs.edit().putLong("end",0).putLong("start",0).putString("round","").apply();FocusAlarm.schedule(this,0);sync();}
+ void timerActions(){
+  if(end==0){if(screen.equals("reader")&&review!=null&&review.done()){toast("완료한 회차입니다.");return;}startFocus(screen.equals("reader")&&review!=null?review.key():"");if(!screen.equals("reader"))home();return;}
+  String s=timerSub;boolean lecture=timerType.equals("lecture");
+  menu(timerSub+" "+mode(timerType)+" 종료",lecture?new String[]{"강의 완료 · 복습 등록","다른 일로 종료"}:new String[]{"집중 종료"},i->{stop(false);if(screen.equals("week"))board();else if(!screen.equals("reader"))home();if(i==0&&lecture){if(s.equals(FIN)||s.equals(COST))register(s);else normalForm(s);}});
+ }
+ void sync(){
+  long n=end>0?Math.max(0,(end-System.currentTimeMillis()+999)/1000):duration*60;
+  if(clock!=null)clock.setText((screen.equals("home")?"":end>0?"":"시작  ")+Data.pad((int)n/60)+":"+Data.pad((int)n%60));
+  if(screen.equals("home")&&routineText!=null){routineText.setText(rhythm());if(resumed&&beacon!=null)beacon.invalidateSelf();}
+ }
+ boolean resumed;static volatile boolean visible;
+ final Runnable tick=new Runnable(){public void run(){
+  if(dead)return;
+  if(end>0&&System.currentTimeMillis()>=end&&resumed){
+   String k=timerKey;long due=end;stop(true);if(screen.equals("home"))home();else if(screen.equals("week"))board();
+   FocusAlarm.chime(Study.this,due);
+   ask("집중 완료","같은 공부를 계속할까요?","다음 집중",()->{if(end==0){startFocus(k);if(screen.equals("home"))home();else if(screen.equals("week"))board();}});
+  }sync();handler.postDelayed(this,1000);
+ }};
+ boolean bookSubject(){return sub.equals(FIN)||sub.equals(COST);}
+ void resume(){if(!timerKey.isEmpty())for(Round a:data.range(null,LocalDate.of(2199,12,31)))if(a.key().equals(timerKey)){openRound(a);return;}if(bookSubject())openLast();else toast("집중 기록 중입니다.");}
+ String pendingBook;
+ String bookKey(String s,boolean obj){return (s.equals(FIN)?"finance":"cost")+(obj?"Q":"P");}
+ String bookLabel(String k){return (k.startsWith("finance")?"재무":"원가")+(k.endsWith("P")?" 패턴교재":" 객관식");}
+ File pdf(String k){return file(k+".pdf");}
+ void shelf(){pendingRead=-1;autoStart=false;
+  base("books");LinearLayout l=scroll(body);LinearLayout shelf=add(l,line(V),F,compact?135:197);shelf.setBackground(new Scene(this,"shelf"));pad(shelf,25,22);label(shelf,"내 교재",26,Color.WHITE);gap(shelf,10);button(row(shelf),"최근 교재 이어보기  ›",soft,()->readBook(prefs.getString("last","costP")));gap(l,12);label(l,"태블릿에 한 번 저장하면 오프라인에서도 열립니다. 재무 패턴과 객관식은 각각 선택하세요.",16,mut);gap(l,18);
+  for(String key:new String[]{"financeP","financeQ","costP","costQ"}){
+   boolean ready=has(key);
+   LinearLayout slot=add(l,panel(),F,W),h=row(slot);fill(h,text(bookLabel(key),19,white,true),1);
+   if(ready){button(h,"열기",lav,()->readBook(key));gap(h,10);}
+   button(h,ready?"교체":"PDF 선택 후 열기",ready?soft:lav,()->{if(ready)ask("교재 교체","다른 판본은 쪽 연결과 필기 위치가 달라질 수 있어요. 먼저 필기를 백업해 주세요.","파일 선택",()->selectPDF(key));else selectPDF(key);});
+   gap(slot,9);label(slot,ready?prefs.getString(key+"name","기본 교재")+"   ·   최근 "+prefs.getInt(key+"page",1)+"쪽":key.startsWith("cost")?(key.endsWith("P")?"패턴 원가 183쪽 기준":"객관식 원가 384쪽 기준"):key.endsWith("P")?"패턴 중급회계 486쪽 기준":"객관식 재무회계 591쪽 기준",15,mut);gap(l,12);
+  }
+  button(l,"수강 범위 등록",soft,this::registerMenu);
+ }
+ void readBook(String k){if(end>0&&(!timerSub.equals(k.startsWith("finance")?FIN:COST)||!timerKey.isEmpty())){ask("진행 중인 집중이 있어요.","기존 집중을 종료하고 교재를 열까요?","종료 후 열기",()->{stop(false);readBook(k);});return;}autoStart=false;sub=k.startsWith("finance")?FIN:COST;kind=end>0?timerType:"lecture";review=null;queue=null;idx=0;pat=prefs.getInt(sub+"pat",1);if(pat>100)pat=1;reader(k,prefs.getInt(k+"page",1));}
+ void openLast(){readBook(bookKey(sub,false));}
+ void selectPDF(String key){pendingBook=key;prefs.edit().putString("pending",key).apply();openFile(1,"application/pdf");}
+ void openFile(int code,String mime){try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType(mime).addCategory(Intent.CATEGORY_OPENABLE),code);}catch(Exception e){toast("파일 앱을 열지 못했어요.");}}
+ static class Work{
+  volatile boolean cancelled=false;volatile InputStream stream;long last=System.currentTimeMillis();
+  TextView label,detail;ProgressBar progress;AlertDialog dlg;int phase;
+ }
+ Work work;
+ Work busy(String title){
+  Work w=new Work();work=w;LinearLayout box=panel();
+  w.label=label(box,"파일 정보를 확인하고 있어요.",18,white);gap(box,15);w.progress=add(box,new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal),F,14);
+  w.progress.setIndeterminate(true);gap(box,12);w.detail=label(box,"파일을 여는 중",15,mut);
+  w.dlg=new AlertDialog.Builder(this).setTitle(title).setView(box).setCancelable(false).setNegativeButton("취소",(d,i)->{w.cancelled=true;work=null;new Thread(()->{try{if(w.stream!=null)w.stream.close();}catch(Exception ignored){}}).start();toast("취소했어요. 이전 파일은 유지됩니다.");}).show();
+  handler.postDelayed(new Runnable(){public void run(){if(work!=w||dead)return;long n=(System.currentTimeMillis()-w.last)/1000;if(n>=6)w.detail.setText(n+"초째 데이터 대기 중 · 연결이 느리면 취소하고 내 파일에서 다시 선택하세요.");handler.postDelayed(this,1000);}},1000);return w;
+ }
+ void update(Work w,String title,String desc,int progress){
+  runOnUiThread(()->{if(w!=work||dead)return;w.last=System.currentTimeMillis();w.label.setText(title);w.detail.setText(desc);w.progress.setIndeterminate(progress<0);if(progress>=0)w.progress.setProgress(progress);});
+ }
+ void finishWork(Work w,Runnable then){runOnUiThread(()->{if(w!=work||dead)return;work=null;w.dlg.dismiss();then.run();});}
+ void fail(Work w,Exception ex){finishWork(w,()->new AlertDialog.Builder(this).setTitle("파일 처리 실패").setMessage("이전 자료는 그대로 있어요.\n"+(ex.getMessage()==null?"파일과 저장 공간을 확인하세요.":ex.getMessage())).setPositiveButton("닫기",null).show());}
+ void loadPdf(String key,Uri uri){
+  Work w=busy(bookLabel(key)+" 연결");File temp=file("part-"+uid());int want=key.equals("financeP")?486:key.equals("financeQ")?591:key.equals("costP")?183:384;
+  io.execute(()->{
+   try{
+    long size=-1;String name=bookLabel(key);
+    try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE},null,null,null)){
+     if(c!=null&&c.moveToFirst()){if(!c.isNull(0))name=c.getString(0);if(!c.isNull(1))size=c.getLong(1);}
+    }catch(Exception ignored){}
+    if(size>0&&size+32*1024*1024L>getFilesDir().getUsableSpace())throw new IOException("저장 공간이 부족해요.");
+    update(w,"1 / 3   PDF 저장 중",name,0);
+    long total=0,last=0;
+    try(InputStream in=getContentResolver().openInputStream(uri);FileOutputStream o=new FileOutputStream(temp)){
+     w.stream=in;byte[] b=new byte[262144];int n;
+     if(in==null)throw new IOException("선택한 파일을 열 수 없어요.");
+     while((n=in.read(b))!=-1){if(w.cancelled||dead)throw new IOException();o.write(b,0,n);total+=n;
+      long t=SystemClock.elapsedRealtime();if(t-last>110||total==size){last=t;
+       int pct=size>0?(int)Math.min(100,total*100/size):-1;
+       update(w,"1 / 3   PDF 저장 중",String.format(Locale.US,"%.1f MB",total/1e6)+(size>0?String.format(Locale.US," / %.1f MB     %d%%",size/1e6,pct):"   ·   전체 용량 확인 중"),pct);}
+     }o.getFD().sync();
+    }
+    if(size>=0&&total!=size)throw new IOException("복사가 중단됐어요. 다시 선택하세요.");
+    update(w,"2 / 3   PDF 확인 중","암호와 페이지 수를 확인하고 있어요.",-1);int pages;
+    try(PdfRenderer renderer=renderer(temp)){
+     pages=renderer.getPageCount();if(pages<1)throw new IOException("빈 PDF입니다.");
+     if(key.startsWith("finance")&&pages==(want==486?591:486))throw new IOException("다른 재무 교재 같아요. 패턴과 객관식을 확인해 주세요.");
+     update(w,"3 / 3   첫 쪽 준비 중",pages+"쪽 · 첫 화면을 그리는 중",-1);
+     try(PdfRenderer.Page p=renderer.openPage(0)){Bitmap b=render(p,760);b.recycle();}
+    }
+    final String display=name;
+    runOnUiThread(()->{
+     if(w.cancelled||dead||work!=w){temp.delete();return;}
+     finishWork(w,()->{
+      Runnable commit=()->{
+       if(!temp.renameTo(pdf(key))){temp.delete();toast("파일 교체 실패 · 이전 교재 유지");return;}
+       prefs.edit().putString(key+"name",display).putInt(key+"page",1).putInt(key+"count",pages).apply();
+       cache.evictAll();int dest=pendingRead;pendingRead=-1;if(dest>=0&&review!=null&&queue!=null)jump(dest);else readBook(key);
+      };
+      if(want>0&&pages!=want)new AlertDialog.Builder(this).setTitle("페이지 수 확인").setMessage("선택한 교재 "+pages+"쪽 · 기준 "+want+"쪽\n판본에 따라 자동 연결이 다를 수 있어요.").setPositiveButton("열기",(d,i)->commit.run()).setNegativeButton("취소",(d,i)->temp.delete()).setOnCancelListener(d->temp.delete()).show();else commit.run();
+     });
+    });
+   }catch(Exception|OutOfMemoryError e){temp.delete();fail(w,e instanceof Exception?(Exception)e:new IOException("메모리가 부족해요."));}
+  });
+ }
+ PdfRenderer renderer(File f)throws IOException{ParcelFileDescriptor fd=ParcelFileDescriptor.open(f,ParcelFileDescriptor.MODE_READ_ONLY);try{return new PdfRenderer(fd);}catch(Exception e){fd.close();throw e;}}
+ Bitmap render(PdfRenderer.Page p,int width){
+  int h=(int)Math.min(2850,Math.max(1,1.0*width*p.getHeight()/p.getWidth()));Bitmap b=Bitmap.createBitmap(width,h,Bitmap.Config.ARGB_8888);b.eraseColor(Color.WHITE);p.render(b,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);return b;
+ }
+ android.util.LruCache<String,Bitmap> cache=new android.util.LruCache<String,Bitmap>(3);
+ String key;int page,pat=1,idx,requested;Paper paper;List<Q> queue;TextView pageLabel,loadLabel,penLabel,lockLabel;
+ boolean objective(){return key.endsWith("Q");}
+ void openRound(Round a){if(a.f==null){normalFocus(a);return;}
+  List<Q> qs=data.queue(a);if(qs.isEmpty()){ask("자동으로 열 문항이 없어요.","등록된 패턴이나 이전 채점을 확인하세요.","주간 보기",()->{week=a.date().with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));pickKey=a.key();board();});return;}
+  if(end>0&&!a.key().equals(timerKey)){ask("다른 집중 진행 중","현재 집중을 종료하고 이 복습으로 바꿀까요?","바꾸기",()->{stop(false);openRound(a);});return;}
+  autoStart=end==0;kind="review";sub=a.sub();review=a;queue=qs;int next=0;while(next<qs.size()&&!data.grade(a,qs.get(next),a.day()).isEmpty())next++;jump(next<qs.size()?next:0);
+ }
+ void jump(int index){
+  if(index<0||index>=queue.size()){batch();return;}
+  if(end>0&&!timerKey.equals(review.key())){ask("집중 전환","현재 집중을 끝내고 복습할까요?","전환",()->{stop(false);autoStart=true;jump(index);});return;}
+  sub=review.sub();kind="review";Q q=queue.get(index);String dest=bookKey(sub,q.obj());pendingRead=-1;if(!has(dest)){pendingRead=index;missing(dest);return;}
+  idx=index;pat=q.n;reader(dest,q.page);
+ }
+ boolean has(String k){if(pdf(k).exists())return true;if(!k.startsWith("cost"))return false;try(InputStream in=getAssets().open(k.endsWith("P")?"cost17.pdf":"ob18.pdf")){return true;}catch(IOException e){return false;}}
+ void missing(String k){ask("교재를 연결해 주세요.",bookLabel(k)+" 파일을 선택하면 저장 진행률을 볼 수 있어요.","교재 선택",()->selectPDF(k));}
+ boolean target(){if(page!=requested||review==null)return false;Q q=queue.get(idx);return q.obj()==objective()&&q.n==pat&&q.page==page;}
+ boolean fullscreen;
+ void reader(String k,int pg){
+  if(!has(k)){missing(k);return;}page=0;key=k;base("reader");paper=new Paper(this,this::turn);paper.locked=prefs.getBoolean("lock",false);paper.zoom=paper.locked?prefs.getFloat("zoom",1):1;paper.permanent=review==null||!targetFor(pg);
+  LinearLayout bar=rail(body);button(bar,"‹ 공부방",0,this::home);patternLabel=button(bar,sub+" "+(review==null?(kind.equals("review")?"자습":"강의"):"복습 Day "+review.day())+" · "+Data.pad(pat)+" ▾",soft,this::patterns);
+  clock=button(bar,"",0,this::timerActions);clock.setTextColor(review==null?blue:mint);button(bar,"종료",soft,()->{if(end>0)timerActions();else if(review!=null)board();else register(sub);});
+  button(bar,"‹",0,()->turn(-1));pageLabel=button(bar,"쪽",0,this::gotoPage);button(bar,"›",0,()->turn(1));
+  LinearLayout tools=rail(body);penLabel=button(tools,paper.permanent?"보관 펜":"풀이 펜",soft,this::penMenu);
+  button(tools,"형광",0,()->{if(paper.tool==1)paper.straight=!paper.straight;paper.tool=1;toast(paper.straight?"직선 형광펜 · 다시 누르면 자유선":"자유선 형광펜");});
+  button(tools,"테이프",0,()->{paper.tool=2;toast("가린 곳을 손가락으로 누르면 보여요.");});
+  button(tools,"지우개",0,()->{paper.tool=paper.tool==3?4:3;toast(paper.tool==3?"영역 지우개":"획 지우개");});
+  button(tools,"↶",0,()->paper.undo(false));button(tools,"↷",0,()->paper.undo(true));lockLabel=button(tools,paper.locked?"🔒":"🔓",0,()->{paper.locked=!paper.locked;prefs.edit().putBoolean("lock",paper.locked).putFloat("zoom",paper.zoom).apply();lockLabel.setText(paper.locked?"🔒":"🔓");toast(paper.locked?"배율 고정 · 두 손가락으로 이동":"배율 고정 해제");});
+  button(tools,"풀이 지우기",soft,()->paper.wipe());
+  FrameLayout stage=fill(body,new FrameLayout(this),1);stage.addView(paper);loadLabel=text("첫 쪽 준비 중…",17,white,true);loadLabel.setGravity(Gravity.CENTER);loadLabel.setBackgroundColor(0xdd171926);stage.addView(loadLabel);
+  LinearLayout bottom=rail(body);button(bottom,"이론",0,()->theory(pat));button(bottom,"예제",0,()->exercise(false));
+  if(review!=null){
+   button(bottom,"객관식",0,()->exercise(true));Q q=queue.get(idx);button(bottom,q.text()+" ▾",soft,this::batch);
+   for(String m:new String[]{"○","△","×","—"})button(bottom,m,data.grade(review,q,review.day()).equals(m)?lav:0,()->{if(review.done()){toast("완료한 회차입니다.");return;}if(!target()){toast("선택한 문항으로 돌아가세요.");return;}score(q,m);for(int i=4;i<8;i++){TextView v=(TextView)bottom.getChildAt(i);boolean on=m.contentEquals(v.getText());v.setBackground(shape(on?lav:0,12));v.setTextColor(on?bg:white);}});
+   button(bottom,idx+1<queue.size()?"다음 ›":"모아 채점",lav,()->{if(!target())jump(idx);else jump(idx+1);});
+  }else{button(bottom,"수강 등록",soft,()->register(sub));button(bottom,"다음 패턴 ›",lav,()->theory(pat+1));}
+  if(review!=null)button(tools,"복습 기록",soft,()->reviewLog(review));button(tools,"GPT 질문 ↗",soft,this::question);
+  View strip=(View)bar.getParent();strip.setVisibility(fullscreen?8:0);
+  TextView full=button(tools,fullscreen?"기본 화면":"전체화면",0,()->{});
+  full.setOnClickListener(v->{fullscreen=!fullscreen;strip.setVisibility(fullscreen?8:0);frame.setSystemUiVisibility(fullscreen?5894:0);full.setText(fullscreen?"기본 화면":"전체화면");});
+  if(fullscreen)frame.setSystemUiVisibility(5894);
+  sync();load(pg);
+ }
+ boolean targetFor(int pg){return review!=null&&queue.get(idx).obj()==objective()&&queue.get(idx).page==pg;}
+ void penMenu(){
+  if(paper.tool!=0){paper.tool=0;toast(paper.permanent?"보관 펜":"풀이 펜");return;}
+  menu("펜",new String[]{"보관 펜","풀이 펜","검정","파랑","빨강"},i->{if(i<2)paper.permanent=i==0;else paper.ink=new int[]{0xff191b25,0xff2356de,0xffd03b49}[i-2];penLabel.setText(paper.permanent?"보관 펜":"풀이 펜");});
+ }
+ void patterns(){int n=(sub.equals(FIN)?70:35);String[] opts=new String[n];for(int i=1;i<=n;i++)opts[i-1]=Data.pad(i)+"   "+data.pattern(sub,i).optString("title");menu("패턴 선택",opts,i->theory(i+1));}
+ void theory(int n){if(n>100){toast("별도 논점은 객관식 교재에서 확인하세요.");return;}JSONObject c=data.pattern(sub,n);if(c==null){toast("마지막 패턴입니다.");return;}pat=n;reader(bookKey(sub,false),c.optJSONArray("pages").optInt(0));}
+ void exercise(boolean o){
+  if(pat>100){toast("별도 논점은 객관식만 있어요.");return;}if(review==null){reader(bookKey(sub,false),data.pattern(sub,pat).optJSONArray("pages").optInt(1));return;}
+  for(int i=0;i<queue.size();i++)if(queue.get(i).n==pat&&queue.get(i).obj()==o){jump(i);return;}toast("이 회차의 대상 문항이 없어요.");
+ }
+ void score(Q q,String m){try{if(review.done()){toast("완료된 회차예요.");return;}data.mark(review,q,m);save();}catch(Exception e){toast("결과 저장 실패");}}
+ void batch(){
+  LinearLayout wrap=panel();ScrollView sv=new ScrollView(this);LinearLayout c=line(V);sv.addView(c);add(wrap,sv,F,Math.max(160,getResources().getConfiguration().screenHeightDp-310));
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle(review.title()+"  ·  Day "+review.day()).setView(wrap).setPositiveButton("회차 확인",(d,i)->finishReview(review)).setNegativeButton("닫기",null).create();
+  int last=-1;for(Q q:queue){
+   if(last!=q.n){label(c,"패턴 "+Data.pad(q.n)+" · "+data.pattern(review.sub(),q.n).optString("title"),17,lav);last=q.n;}
+   int n=queue.indexOf(q);LinearLayout r=row(c);fill(r,btn(q.text(),0,()->{dialog.dismiss();jump(n);}),1);
+   for(String m:new String[]{"○","△","×","—"})button(r,m,data.grade(review,q,review.day()).equals(m)?lav:0,()->{if(review.done())return;score(q,m);for(int j=1;j<5;j++){TextView t=(TextView)r.getChildAt(j);boolean on=m.contentEquals(t.getText());t.setBackground(shape(on?lav:0,12));t.setTextColor(on?bg:white);}});
+  }dialog.show();
+ }
+ void gotoPage(){EditText e=new EditText(this);e.setInputType(InputType.TYPE_CLASS_NUMBER);e.setHint("PDF 쪽 번호");new AlertDialog.Builder(this).setTitle("쪽 이동").setView(e).setPositiveButton("이동",(d,i)->{try{load(Integer.parseInt(e.getText().toString()));}catch(Exception ex){toast("번호를 확인하세요.");}}).show();}
+ void turn(int delta){load(Math.max(1,requested+delta));}
+ volatile int generation;volatile int pages;
+ void bindPage(String k,int pg,int count,Bitmap result){
+       page=pg;pages=count;
+       if(!objective()&&review==null)for(int j=1;j<=(sub.equals(FIN)?70:35);j++)if(data.pattern(sub,j).optJSONArray("pages").optInt(0)<=pg)pat=j;
+       paper.bind(result,file("ink-"+k+"-"+pg));if(review!=null){paper.permanent=!targetFor(pg);penLabel.setText(paper.permanent?"보관 펜":"풀이 펜");}loadLabel.setVisibility(8);pageLabel.setText(pg+" / "+count);
+       prefs.edit().putString("last",k).putInt(k+"page",pg).putInt(sub+"pat",pat).apply();
+       if(autoStart&&review!=null&&!review.done()&&end==0&&target())startFocus(review.key());autoStart=false;patternLabel.setText(sub+" "+(review==null?(kind.equals("review")?"자습":"강의"):"복습 Day "+review.day())+" · "+Data.pad(pat)+" ▾");
+ }
+ void load(int pg){
+  if(pg<1)return;loadLabel.setClickable(true);
+  int ticket=++generation,screenId=epoch;String k=key;requested=pg;loadLabel.setVisibility(0);loadLabel.setText(bookLabel(k)+" · "+pg+"쪽 준비 중…");pageLabel.setText(pg+"쪽");
+  Bitmap ready=cache.get(k+":"+pg);int known=prefs.getInt(k+"count",0);
+  boolean cached=ready!=null&&pg<=known;
+  if(cached){bindPage(k,pg,known,ready);if(pg==known||cache.get(k+":"+(pg+1))!=null)return;}
+  File path=pdf(k);
+  io.execute(()->{
+   try{
+    if(generation!=ticket)return;
+    if(!path.exists()){
+     String asset=k.endsWith("P")?"cost17.pdf":"ob18.pdf";File tmp=file(k+".tmp");
+     try(InputStream in=getAssets().open(asset);FileOutputStream out=new FileOutputStream(tmp)){byte[] buf=new byte[262144];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);}
+     if(!tmp.renameTo(path))throw new IOException("저장 공간을 확인하세요.");
+    }
+    try(PdfRenderer renderer=renderer(path)){
+     int count=renderer.getPageCount();if(pg>count)throw new IOException("마지막 쪽은 "+count+"쪽입니다.");
+     prefs.edit().putInt(k+"count",count).apply();
+     for(int n:new int[]{pg,pg+1}){
+      if(cached&&n==pg)continue;
+      if(n>count||generation!=ticket||screenId!=epoch||dead)return;
+      String id=k+":"+n;Bitmap bm=cache.get(id);
+      if(bm==null)try(PdfRenderer.Page p=renderer.openPage(n-1)){bm=render(p,1650);cache.put(id,bm);}
+      if(n!=pg)continue;final Bitmap result=bm;
+      runOnUiThread(()->{if(ticket!=generation||screenId!=epoch||dead)return;
+       bindPage(k,pg,count,result);
+      });
+     }
+    }
+   }catch(Exception|OutOfMemoryError ex){if(cached)return;runOnUiThread(()->{if(page==pg&&paper.image!=null)return;if(ticket!=generation||screenId!=epoch||dead)return;requested=page;loadLabel.setVisibility(paper.image==null?0:8);loadLabel.setText("이 쪽을 열지 못했어요. 위에서 쪽을 선택하세요.");pageLabel.setText(page+"쪽");toast("PDF 열기 실패 · "+ex.getMessage());});}
+  });
+ }
+ JSONObject cfg(){try{return new JSONObject(prefs.getString("recovery37","{}"));}catch(Exception e){return obj();}}
+ void evaluate(String trigger){
+  Continuity engine=new Continuity(data);LocalDateTime now=LocalDateTime.now();
+  JSONObject event=engine.detect(now,trigger,cfg());
+  if(event!=null)toast("회복지원에 기록했어요 · "+Continuity.name(event.optJSONArray("items").optJSONObject(0).optString("rule")));
+  if(trigger.equals("study"))engine.timeline(now.toLocalDate());
+ }
+ void rules(){
+  JSONObject cfg=cfg();String[] keys={"enabled","wake","sleep","meal","study"};
+  LinearLayout box=panel();for(String key:keys){
+   CheckBox c=add(box,new CheckBox(this),F,44);c.setText(key.equals("enabled")?"회복지원 자동 감지":Continuity.name(key));c.setChecked(cfg.optBoolean(key,true));c.setOnCheckedChangeListener((v,on)->set(cfg,key,on));
+  }
+  EditText wake=entry(box,"기상 기준",cfg.optString("wakeLimit","09:00")),sleep=entry(box,"최소 수면 (분)",cfg.optString("sleepMin","420")),limit=entry(box,"연속 복습 (분)",cfg.optString("studyMin","180")),gap=entry(box,"연속 기록을 끊는 간격 (분)",cfg.optString("gapMin","120"));
+  ScrollView scroll=new ScrollView(this);scroll.addView(box);
+  AlertDialog dlg=new AlertDialog.Builder(this).setTitle("회복지원 설정").setView(scroll).setPositiveButton("저장",null).setNegativeButton("취소",null).create();dlg.show();
+  dlg.getButton(-1).setOnClickListener(v->{try{LocalTime t=LocalTime.parse(val(wake));set(cfg,"wakeLimit",t.toString().substring(0,5));
+    int i=0;for(EditText e:new EditText[]{sleep,limit,gap}){int min=Integer.parseInt(val(e));if(min<1||min>1440)throw new Exception();set(cfg,new String[]{"sleepMin","studyMin","gapMin"}[i++],min);}
+    prefs.edit().putString("recovery37",cfg.toString()).apply();dlg.dismiss();recovery();
+   }catch(Exception er){toast("시각은 09:00 형식, 시간은 1~1440분으로 입력하세요.");}});
+ }
+ String val(EditText e){return e.getText().toString().trim();}
+ EditText entry(LinearLayout l,String name,String value){label(l,name,14,mut);EditText e=add(l,new EditText(this),F,W);e.setSingleLine();e.setTextColor(white);e.setText(value);return e;}
+ void manualGuide(String title,String hint,int i){
+  new Continuity(data).event(LocalDateTime.now(),new JSONArray(),new String[]{"unknown","delay","unexpected"}[i]);save();
+  ask(title,hint,"한 줄 남기기",this::jot);
+ }
+ void events(LinearLayout l){
+  button(l,"자동 감지 기준",soft,this::rules);
+  JSONObject support=data.root.optJSONObject("recoverySupport");if(support==null)return;
+  List<JSONObject> events=list(support.optJSONArray("events"));Collections.reverse(events);gap(l,16);label(l,"최근 회복 기록",20,white);
+  for(JSONObject event:events){
+   List<JSONObject> items=list(event.optJSONArray("items"));
+   StringBuilder titles=new StringBuilder();for(JSONObject item:items)titles.append("   "+Continuity.name(item.optString("rule")));
+   String rule=items.isEmpty()?"manual":items.get(0).optString("rule");
+   String tip=rule.equals("study")?"같은 과목을 오래 복습했어요. 지금 문항을 표시하고 다음 과목을 확인해요.":rule.equals("wake")?"지금 할 한 가지를 정하고 남은 시간부터 시작해요.":rule.equals("sleep")?"이번에는 짧은 복습 한 건부터 골라요.":rule.equals("meal")?"다음 식사는 평소 식단으로 돌아가고, 지금은 교재를 펼쳐요.":"마지막으로 풀던 문항부터 다시 시작해요.";
+   button(l,event.optString("date")+"   "+event.optString("localTime")+(items.isEmpty()?"   직접 시작":titles.toString())+(event.optBoolean("opened")?"  ✓":""),0,()->{set(event,"opened",true);new Continuity(data).timeline(today());save();ask("회복지원",tip,"공부 이어가기",()->{if(end>0)resume();else home();});});
+  }
+ }
+ void holidays(){
+  if(end>0){toast("집중 종료 후 일정을 변경할 수 있어요.");return;}
+  Continuity engine=new Continuity(data);YearMonth month=YearMonth.from(today());
+  LinearLayout box=panel();String[] actions={"사전 예약","오늘 긴급휴가","오늘 병가 · 한도 제외"};
+  for(int j=0;j<3;j++){int kind=j;button(box,actions[j],soft,()->{
+   if(kind>0){planDay(today(),today(),kind);return;}
+   pickDate(today().plusDays(1),"시작일",a->pickDate(a,"마지막 날",b->planDay(a,b,0)));
+  });gap(box,7);}
+  for(JSONObject v:list(data.vacations)){
+   String a=v.optString("startDate",v.optString("date")),b=v.optString("endDate",a);
+   boolean can=v.has("reviewMoves")&&a.compareTo(today().toString())>=0;
+   button(box,a+(b.equals(a)?"":" ~ "+b)+"  "+v.optString("reason","휴가")+(can?"   취소 ›":""),0,()->{
+    if(can)ask("예약 취소","수동으로 옮겼거나 끝낸 회차는 유지해요.","취소 확정",()->{if(end==0&&find(data.vacations,v.optString("id"))==v){int n=engine.apply(v,true);save();recreate();toast(n+"건을 복원했어요.");}});
+    else toast("지난 휴가 또는 이동 내역이 없는 이전 기록이에요.");
+   });
+  }
+  ScrollView sc=new ScrollView(this);sc.addView(box);new AlertDialog.Builder(this).setTitle("이번 달 휴가 "+engine.used(month,false)+" / 4일  ·  긴급 "+engine.used(month,true)+" / 2회").setView(sc).setNegativeButton("닫기",null).show();
+ }
+ void pickDate(LocalDate first,String title,java.util.function.Consumer<LocalDate> fn){
+  DatePickerDialog dialog=new DatePickerDialog(this,(v,y,m,d)->fn.accept(LocalDate.of(y,m+1,d)),first.getYear(),first.getMonthValue()-1,first.getDayOfMonth());dialog.setTitle(title);dialog.show();
+ }
+ void planDay(LocalDate a,LocalDate b,int kind){
+  try{Continuity engine=new Continuity(data);JSONObject plan=engine.plan(a,b,kind,LocalDateTime.now());int count=plan.optJSONArray("reviewMoves").length();
+   ask(ds(a)+(a.equals(b)?"":" ~ "+ds(b)), "시작일 이후 미완료 복습 "+count+"건을 "+plan.optInt("days")+"일씩 미뤄요. 다른 휴가와 겹치면 다음 가능한 날짜로 옮겨요.","등록",()->{
+    try{JSONObject check=engine.plan(a,b,kind,LocalDateTime.now());engine.apply(check,false);save();recreate();}catch(Exception e){toast(e.getMessage());}
+   });
+  }catch(Exception e){toast(e.getMessage());}
+ }
+ JSONArray array(String field){try{return new JSONArray(data.root.isNull(field)?"[]":data.root.getString(field));}catch(Exception e){throw new IllegalArgumentException("목록을 읽을 수 없어요.");}}
+ void recordsMenu(){menu("기록 관리",new String[]{"오늘의 퀘스트","시험 D-day","과목 관리","이전 일기","날짜별 학습 기록","휴가 관리"},i->{if(i<4)manage(i);else if(i==4)pickDate(today(),"학습 기록",this::showDay);else holidays();});}
+ int tint(String name,int fallback){
+  try{return Color.parseColor(data.root.getJSONObject("subjectColors").getString(name));}catch(Exception e){return fallback;}
+ }
+ void adjustSubject(JSONArray a,int pos,Runnable commit){
+  String name=a.optString(pos);
+  menu(name,new String[]{"앞으로","뒤로","색상 선택","과목 빼기"},i->{
+   if(i<2){int other=pos+(i==0?-1:1);if(other<0||other>=a.length())return;try{a.put(pos,a.get(other));a.put(other,name);commit.run();}catch(Exception ignored){}}
+   else if(i==2)menu("과목 색상",new String[]{"민트","하늘","보라","주황","분홍","기본"},n->{JSONObject c=child(data.root,"subjectColors");if(n==5)c.remove(name);else set(c,name,new String[]{"#80dbc9","#87c6fc","#c4aff9","#f7b464","#ff9fc9"}[n]);commit.run();});
+   else if(FIN.equals(name)||COST.equals(name))toast("교재 연결 과목이에요.");
+   else ask("과목을 뺄까요?","등록한 수강과 학습 기록은 남아요.","빼기",()->{a.remove(pos);commit.run();});
+  });
+ }
+ void redistribute(){
+  menu("복습 일정 재배치",new String[]{"밀린 회차만 분산","미완료 전체 · 간격 재계산"},i->menu("하루 배치 기준",new String[]{"2건","3건","4건","6건"},j->{
+   try{
+    Map<Round,LocalDate> plan=new Records(data).plan(today(),i==1,new int[]{2,3,4,6}[j]);
+    if(plan.isEmpty()){toast("바뀌는 일정이 없어요.");return;}
+    StringBuilder s=new StringBuilder(i==1?"직접 이동한 미래 일정도 바뀔 수 있어요.\n":"기존 미래 일정은 유지해요.\n");
+    for(Map.Entry<Round,LocalDate> e:plan.entrySet()){Round a=e.getKey();s.append("\n"+a.title()+" Day "+a.day()+"   "+ds(a.date())+" → "+ds(e.getValue()));}
+    ask(plan.size()+"건 이동 미리보기",s.toString(),"확정",()->{
+     if(end>0){toast("집중을 끝낸 후 적용하세요.");return;}
+     try{write(file("study.previous"),data.pack());}catch(Exception ex){toast("이전 기록 보관 실패");return;}
+     for(Map.Entry<Round,LocalDate> e:plan.entrySet()){Round a=e.getKey();if(!a.r.has("scheduledDate"))set(a.r,"scheduledDate",a.date().toString());set(a.r,"targetDate",e.getValue().toString());}
+     save();thisWeek();pickKey="";board();
+    });
+   }catch(Exception ex){toast("날짜를 확인할 수 없어 변경하지 않았어요.");}
+  }));
+ }
+ void resetCycle(Round a){
+  if(end>0||a.done()){toast("진행 중이거나 완료된 회차예요.");return;}
+  menu("복습 시간 초기화",new String[]{"복습 타이머만","이번 타이머와 연결된 집중 기록도 삭제"},i->ask("초기화할까요?",a.title()+" Day "+a.day()+(i==1?" · 집중 기록 포함":" · 공부 시간 유지"),"확인",()->{
+   try{write(file("study.previous"),data.pack());new Records(data).reset(a,i==1);save();focusBoard(a);}catch(Exception e){toast("기록을 확인하세요.");}
+  }));
+ }
+ void manage(int mode){
+  String field=new String[]{"customQuests","ddays","subjects","diary"}[mode];String[] names={"퀘스트","D-day","과목","일기"};
+  try{
+   JSONArray entries=array(field);JSONObject quests=new JSONObject(data.root.isNull("quests")?"{}":data.root.getString("quests"));String day=today().toString();
+   JSONArray tasks=quests.has(day)?quests.getJSONArray(day):new JSONArray(entries.toString());if(mode==0)set(quests,day,tasks);
+   LinearLayout box=panel();ScrollView sc=new ScrollView(this);sc.addView(box);AlertDialog dlg=new AlertDialog.Builder(this).setView(sc).setTitle(names[mode]).setNegativeButton("닫기",null).create();
+   EditText title=entry(box,names[mode]+" 입력","");Runnable commit=()->{set(data.root,field,entries.toString());if(mode==0)set(data.root,"quests",quests.toString());if(mode==2)set(data.root,"subjectOrder",entries);save();dlg.dismiss();manage(mode);};
+   button(box,"＋ 추가",lav,()->{String value=val(title);if(value.isEmpty())return;
+    if(mode==0){JSONObject q=obj("id",uid(),"title",value,"description","","type","custom","isCompleted",false,"skippedReason","");entries.put(q);tasks.put(obj("id",q.optString("id"),"title",value,"description","","type","custom","isCompleted",false,"skippedReason",""));}
+    if(mode==1){pickDate(today(),"목표 날짜",d->{entries.put(obj("id",uid(),"label",value,"targetDate",d.toString()));commit.run();});return;}
+    if(mode==2){for(int i=0;i<entries.length();i++)if(entries.optString(i).equals(value)){toast("등록된 과목이에요.");return;}entries.put(value);new Records(data).addSubject(value);}
+    if(mode==3)entries.put(obj("id",uid(),"dateStr",day,"timestamp",System.currentTimeMillis(),"content",value,"feedback",""));commit.run();
+   });
+   JSONArray visible=mode==0?tasks:entries;
+   for(int j=0;j<visible.length();j++){
+    int index=mode==3?visible.length()-1-j:j;JSONObject item=visible.optJSONObject(index);
+    if(mode==0){if(item==null)continue;CheckBox check=add(box,new CheckBox(this),F,W);check.setTextColor(white);check.setText(item.optString("title"));check.setChecked(item.optBoolean("isCompleted"));check.setOnCheckedChangeListener((b,on)->{set(item,"isCompleted",on);set(data.root,"quests",quests.toString());save();});continue;}
+    String s=visible.optString(index);
+    if(mode==1&&item!=null){long n=LocalDate.parse(item.optString("targetDate")).toEpochDay()-today().toEpochDay();s=item.optString("label")+"   "+(n==0?"D-DAY":n>0?"D-"+n:"D+"+(-n))+"   "+item.optString("targetDate");}
+    if(mode==3&&item!=null){label(box,item.optString("dateStr")+"   "+item.optString("content"),16,white);gap(box,14);continue;}
+    if(mode==2){String subject=s;button(box,subject+"    ›",0,()->adjustSubject(entries,index,commit)).setTextColor(tint(subject,white));continue;}String name=s;button(box,name+"    −",0,()->ask("목록에서 뺄까요?",name+"의 과거 학습 기록은 남아요.","빼기",()->{entries.remove(index);commit.run();}));
+   }dlg.show();
+  }catch(Exception e){toast("목록 형식을 확인하세요. 원본을 유지합니다.");}
+ }
+ JSONObject localWidths(JSONObject payload)throws Exception{
+  String[] tag=payload.getString("key").split(":",3);
+  if(tag.length!=3||!(FIN.equals(tag[1])||COST.equals(tag[1])))throw new IOException("필기 과목을 확인하세요.");
+  JSONObject dims=new JSONObject(),sheets=payload.getJSONObject("db").getJSONObject("sheets");
+  String[] ids=tag[2].split("/");
+  for(int slot=0;slot<Math.min(ids.length,2);slot++){
+   String key=(FIN.equals(tag[1])?"finance":"cost")+(slot==0?"P":"Q");
+   File f=pdf(key);
+   if(!f.isFile()||!String.valueOf(f.length()).equals(ids[slot].substring(ids[slot].lastIndexOf('-')+1)))continue;
+   try(PdfRenderer doc=renderer(f)){
+    JSONArray widths=new JSONArray();
+    for(int i=0;i<doc.getPageCount();i++){
+     if(!sheets.has(slot+"-"+(i+1))){widths.put(0);continue;}
+     try(PdfRenderer.Page page=doc.openPage(i)){widths.put(Math.max(1,page.getWidth()));}
+    }
+    dims.put(key+":"+f.length(),widths);
+   }
+  }
+  return dims;
+ }
+ void ink22(Uri u){
+  Work w=busy("이전 필기 확인");io.execute(()->{try{
+   w.stream=getContentResolver().openInputStream(u);
+   JSONObject payload=new JSONObject(read(w.stream)); Legacy legacy=new Legacy(payload,localWidths(payload),data,getFilesDir());
+   finishWork(w,()->ask(legacy.subject+" 필기 가져오기","새 필기 "+legacy.files.size()+"쪽 · 객관식 "+legacy.marks+"건\n건너뛴 쪽 "+legacy.skipped+"개 (이미 필기한 쪽, 복습표 또는 판본 불일치)\n기존 PDF를 먼저 연결하세요. 쪽 너비 반올림으로 필기 위치에 미세한 차이가 날 수 있어요. 선 굵기와 테이프 모양은 달라질 수 있어요.","추가",()->{
+     Work apply=busy("필기 추가 중");apply.dlg.getButton(-2).setVisibility(8);
+     io.execute(()->{try{legacy.install(getFilesDir(),data);write(file("study"),data.pack());finishWork(apply,()->toast("필기를 추가했어요."));}catch(Exception e){fail(apply,e);}});
+   }));
+  }catch(Exception e){fail(w,new IOException("InkLab JSON과 해당 교재를 확인하세요."));}});
+ }
+ void receiveNote(Uri uri){
+  Work w=busy("분석 결과 확인");io.execute(()->{try{
+   w.stream=getContentResolver().openInputStream(uri);JSONObject note=new JSONObject(read(w.stream));
+   String type=note.getString("kind"),text=note.getString("text");if(text.length()>12000||text.trim().isEmpty())throw new IOException();
+   String title;
+   if(type.equals("analysis")){
+    LocalDate first=LocalDate.parse(note.getString("start")),last=LocalDate.parse(note.getString("end"));if(first.isAfter(last))throw new IOException();title=first+" ~ "+last;
+   }else if(type.equals("release")&&note.getString("releaseVersion").length()<=80)title="업데이트 · "+note.getString("releaseVersion");
+   else throw new IOException();
+   finishWork(w,()->{prefs.edit().putString("pc-"+type,text).putString("pc-title-"+type,title).apply();lastNote(type);});
+  }catch(Exception e){finishWork(w,()->toast("PC에서 저장한 결과 JSON을 선택하세요."));}});
+ }
+ void lastNote(String type){
+  String text=prefs.getString("pc-"+type,"");if(text.isEmpty()){toast("아직 받은 결과가 없어요.");return;}
+  new AlertDialog.Builder(this).setTitle(prefs.getString("pc-title-"+type,"PC")).setMessage(text).setPositiveButton("닫기",null).setNeutralButton("삭제",(d,i)->ask("저장한 결과를 지울까요?","학습 기록은 그대로 유지해요.","삭제",()->prefs.edit().remove("pc-"+type).remove("pc-title-"+type).apply())).show();
+ }
+ void transferDir(){
+  String tree=prefs.getString("outbox","");
+  if(tree.isEmpty()){chooseDir();return;}
+  try{
+   Uri folder=Uri.parse(tree);String key=android.provider.DocumentsContract.getTreeDocumentId(folder);
+   Uri dir=android.provider.DocumentsContract.buildDocumentUriUsingTree(folder,key);
+   String js=data.pack();Work w=busy("PC용 사본 저장 중");io.execute(()->{
+    Uri target=null;
+    try{
+     target=android.provider.DocumentsContract.createDocument(getContentResolver(),dir,"application/json","human-os-backup-"+today()+"-"+System.currentTimeMillis()+".json");
+     if(target==null)throw new IOException();
+     try(OutputStream out=getContentResolver().openOutputStream(target,"wt")){out.write(js.getBytes(StandardCharsets.UTF_8));}
+     if(!js.equals(read(getContentResolver().openInputStream(target))))throw new IOException();
+     finishWork(w,()->toast("새 JSON 사본을 저장하고 내용을 확인했어요."));
+    }catch(Exception e){finishWork(w,()->ask("사본을 확인하지 못했어요.","기기 원본은 유지돼요. 지정 폴더의 접근 권한과 공간을 확인하세요.","폴더 변경",this::chooseDir));}
+   });
+  }catch(Exception e){chooseDir();}
+ }
+ void chooseDir(){try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(67),9);}catch(Exception e){toast("폴더 선택을 지원하지 않아요. JSON 내보내기를 사용하세요.");}}
+ void editLife(LocalDate date){
+  String key=date.toString();JSONObject log=data.logs.optJSONObject(key);if(log==null)log=obj();
+  LinearLayout form=panel();ScrollView sv=new ScrollView(this);sv.addView(form);
+  EditText note=entry(form,"일기",log.optString("diary",log.optString("note","")));
+  note.setSingleLine(false);note.setMinLines(3);
+  String[] levels={"high","mid","low",""};String[] names={"상","중","하","기록 안 함"};int[] which={Arrays.asList(levels).indexOf(log.optString("satisfaction",""))};if(which[0]<0)which[0]=3;
+  TextView sat=button(form,"만족도 · "+names[which[0]],soft,()->{});sat.setOnClickListener(v->menu("만족도",names,i->{which[0]=i;sat.setText("만족도 · "+names[i]);}));
+  AlertDialog dlg=new AlertDialog.Builder(this).setTitle(ds(date)).setView(sv).setNegativeButton("닫기",null).setPositiveButton("일기 저장",(d,i)->{
+   JSONObject o=child(data.logs,key);set(o,"note",val(note));set(o,"diary",val(note));set(o,"satisfaction",which[0]==3?null:levels[which[0]]);set(o,"updatedAt",System.currentTimeMillis());save();
+  }).create();
+  try{JSONObject meals=new JSONObject(data.root.getString("meals"));JSONArray m=meals.optJSONArray(key);
+   for(int i=0;m!=null&&i<m.length();i++){int n=i;JSONObject o=m.getJSONObject(i);
+    button(form,o.optString("startTime")+" – "+o.optString("endTime")+"   "+o.optString("menu")+"   수정",0,()->{
+     LinearLayout box=panel();EditText start=entry(box,"시작",o.optString("startTime")),stop=entry(box,"종료",o.optString("endTime")),food=entry(box,"메뉴",o.optString("menu"));
+     Runnable apply=()->{set(data.root,"meals",meals.toString());save();dlg.dismiss();showDay(date);};
+     new AlertDialog.Builder(this).setView(box).setNegativeButton("닫기",null).setNeutralButton("삭제",(d,j)->ask("식사 삭제",ds(date)+" "+o.optString("startTime"),"삭제",()->{m.remove(n);apply.run();})).setPositiveButton("저장",(d,j)->{try{
+      long mins=Duration.between(LocalTime.parse(val(start)),LocalTime.parse(val(stop))).toMinutes();if(mins<=0)throw new Exception();
+      set(o,"startTime",val(start));set(o,"endTime",val(stop));set(o,"minutes",mins);set(o,"menu",val(food));apply.run();
+     }catch(Exception e){toast("시작과 종료를 확인하세요.");}}).show();
+    });
+   }
+  }catch(Exception ignore){}dlg.show();
+ }
+ void multiMove(List<Round> late){
+  String[] names=new String[late.size()];boolean[] flags=new boolean[names.length];
+  for(int i=0;i<names.length;i++){Round a=late.get(i);names[i]=ds(a.date())+"  "+a.title()+" · Day "+a.day();}
+  AlertDialog dlg=new AlertDialog.Builder(this).setTitle("이동할 밀린 복습").setMultiChoiceItems(names,flags,(d,i,on)->flags[i]=on).setNegativeButton("취소",null).setNeutralButton("전체 선택",null).setPositiveButton("날짜 선택",null).show();
+  dlg.getButton(-3).setOnClickListener(v->{Arrays.fill(flags,true);for(int i=0;i<flags.length;i++)dlg.getListView().setItemChecked(i,true);});
+  dlg.getButton(-1).setOnClickListener(v->{ArrayList<Round> chosen=new ArrayList<>();for(int i=0;i<flags.length;i++)if(flags[i])chosen.add(late.get(i));if(chosen.isEmpty()){toast("옮길 복습을 선택하세요.");return;}
+   pickDate(today(),"새 복습일",date->{if(data.holiday(date)){toast("휴가일이에요.");return;}
+    ask(ds(date)+"로 "+chosen.size()+"건 이동","선택한 회차만 옮겨요.","이동",()->{
+     for(Round a:chosen){if(!a.r.has("scheduledDate"))set(a.r,"scheduledDate",a.date().toString());set(a.r,"targetDate",date.toString());}save();dlg.dismiss();focusBoard(chosen.get(0));});
+   });
+  });
+ }
+ void courseActions(Round a){
+  menu(a.title(),new String[]{"수강 정보 수정","재복습 등록","수강 삭제"},i->{
+   if(i==0){editRound(a);return;}if(end>0){toast("집중 종료 후 변경하세요.");return;}
+   if(i==1){
+    if(a.f!=null){toast("패턴 복습은 해당 회차의 완료 취소 후 다시 풀 수 있어요.");return;}
+    ask("재복습을 등록할까요?",a.title()+"의 새 회차를 오늘부터 만들어요.","등록",()->{
+     String title=a.l.optString("title");int count=a.l.optInt("orbitRepeat",0)+1;
+     new Records(data).register(a.sub(),(count==1?"[재복습] ":"[재복습 "+count+"회차] ")+title.replaceFirst("^\\[재복습[^\\]]*\\] *",""),today());
+     set(data.lectures.optJSONObject(data.lectures.length()-1),"orbitRepeat",count);set(a.l,"hasReReviewRegistered",true);set(a.l,"reReviewRegisteredAt",now());save();thisWeek();pickKey="";board();
+    });return;
+   }
+   ask("전체 회차를 삭제할까요?",a.title()+"의 복습 일정과 채점이 목록에서 사라져요. 직전 기록은 설정에서 복구할 수 있어요.","수강 삭제",()->{
+    try{write(file("study.previous"),data.pack());Data next=new Data(new JSONObject(data.pack()),map,guide,obj());
+     for(JSONArray ar:new JSONArray[]{next.lectures,next.records})for(int j=ar.length()-1;j>=0;j--)if(a.l.optString("id").equals(ar.getJSONObject(j).optString("id")))ar.remove(j);
+     write(file("study"),next.pack());data=next;review=null;pickKey="";board();
+    }catch(Exception e){toast("삭제하지 못했어요.");}
+   });
+  });
+ }
+ void pc(){
+  menu("PC 연결",new String[]{"계정 연결 · 웹 배포 후 사용","PC 소식 · 웹 배포 후 사용","학습 JSON 공유","지정 폴더에 새 사본 저장","PC 결과 파일 열기","최근 분석","최근 업데이트","저장 폴더 변경"},i->{
+   if(i==3){transferDir();return;}if(i==4){openFile(8,"*/*");return;}if(i==5||i==6){lastNote(i==5?"analysis":"release");return;}if(i==7){chooseDir();return;}
+   if(i==1){relay();return;}
+   if(i==0){export(7);return;}
+   try{
+    String name=uid().replace("-","")+".json";File f=new File(getCacheDir(),name);write(f,data.pack());
+    Uri uri=Uri.parse("content://"+getPackageName()+".image/"+name);
+    Intent intent=new Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);intent.setClipData(ClipData.newRawUri("학습 JSON",uri));startActivity(Intent.createChooser(intent,"개인 기록을 받을 기기 선택"));
+   }catch(Exception e){toast("파일을 공유할 수 없어요.");}
+  });
+ }
+ void relay(){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://jgwdwon.github.io/human-os/?native-relay=1")));}catch(Exception e){toast("연결 페이지를 열 수 없어요.");}}
+ void settings(){
+  base("setup");LinearLayout l=scroll(body);button(l,light()?"다크 모드로 전환":"라이트 모드로 전환",soft,()->{set(data.root,"theme",light()?"dark":"light");save();settings();});gap(l,12);
+  label(l,"Human OS    ·    1.0.0",26,white);gap(l,14);label(l,"학습 기록은 기존 JSON 형식을 사용해요. 객관식 채점도 JSON에 저장해요. 손글씨는 ZIP으로 따로 보관하세요.",17,mut);gap(l,25);
+  LinearLayout ops=rail(l);button(ops,"기록 관리",soft,this::recordsMenu);gap(ops,8);button(ops,"휴가 관리",soft,this::holidays);gap(ops,8);button(ops,"회복지원 기준",soft,this::rules);gap(l,15);
+  button(l,"학습 기록 JSON 내보내기",lav,()->export(3));gap(l,10);button(l,"학습 기록 JSON 가져오기",soft,()->openFile(2,"*/*"));if(file("study.previous").exists()){gap(l,10);button(l,"가져오기 전 기록 복구",soft,()->{if(end>0){toast("먼저 집중을 종료하세요.");return;}ask("이전 기록으로 돌아갈까요?","현재 기록과 직전 기록을 교환해요. 필기는 그대로 남아요.","교환",()->{try{Data back=new Data(local("study.previous"),map,guide,obj());write(file("study.previous"),data.pack());write(file("study"),back.pack());data=back;review=null;pickKey="";thisWeek();home();}catch(Exception e){toast("이전 기록을 불러오지 못했어요.");}});});}gap(l,24);
+  button(l,"Orbit 필기와 객관식 백업",soft,()->export(5));gap(l,10);button(l,"Orbit 필기와 객관식 복원",soft,()->openFile(4,"*/*"));gap(l,25);
+  button(l,"22판 InkLab 필기 가져오기",soft,()->openFile(6,"*/*"));gap(l,10);button(l,"PC 파일 연결",soft,this::pc);gap(l,16);
+  button(l,prefs.getBoolean("guideReminder",false)?"생각 정리 알림 끄기":"생각 정리 알림 켜기 · 오전과 오후 각 1회",soft,this::reminder);gap(l,10);
+  button(l,"집중 종료 알림 설정",soft,()->{if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},36);else startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName()));});gap(l,20);label(l,"이전 앱은 학습 JSON을 먼저 복원하고 같은 판본의 필기 백업을 추가하세요. PC 연결 페이지는 웹 배포 후 사용할 수 있어요.",16,mut);
+ }
+ void export(int code){startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType((code==3||code==7)?"application/json":"application/zip").putExtra(Intent.EXTRA_TITLE,((code==3||code==7)?"human-os-backup-":"Orbit-ink-")+today()+((code==3||code==7)?".json":".zip")),code);}
+ protected void onActivityResult(int req,int result,Intent intent){
+  super.onActivityResult(req,result,intent);if(result!=RESULT_OK||intent==null||intent.getData()==null)return;Uri u=intent.getData();
+  if(req==8){receiveNote(u);return;}
+  if(req==9){try{
+   getContentResolver().takePersistableUriPermission(u,intent.getFlags()&3);
+   String old=prefs.getString("outbox","");prefs.edit().putString("outbox",u.toString()).apply();
+   if(!old.isEmpty()&&!old.equals(u.toString()))try{getContentResolver().releasePersistableUriPermission(Uri.parse(old),3);}catch(Exception ignored){}
+   ask("폴더 연결 완료","학습 기록과 일기가 포함된 JSON을 이 폴더에 저장할까요?","새 사본 저장",this::transferDir);
+  }catch(Exception e){toast("폴더 권한을 확인하세요.");}return;}
+  if(req==1){loadPdf(prefs.getString("pending","financeP"),u);return;}
+  if(req==3||req==5||req==7){
+   String js=data.pack(),m=data.marks.toString();io.execute(()->{try{
+    try(OutputStream out=getContentResolver().openOutputStream(u,"wt")){
+     if(req==3||req==7)out.write(js.getBytes(StandardCharsets.UTF_8));
+     else try(java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(out)){
+      zip.putNextEntry(new java.util.zip.ZipEntry("marks.json"));zip.write(m.getBytes(StandardCharsets.UTF_8));zip.closeEntry();
+      for(File f:getFilesDir().listFiles())if(f.getName().matches("ink-(cost|finance)[PQ]-[0-9]+")){
+       zip.putNextEntry(new java.util.zip.ZipEntry(f.getName()));java.nio.file.Files.copy(f.toPath(),zip);zip.closeEntry();
+      }
+     }
+    }runOnUiThread(()->{toast("백업을 저장했어요.");if(req==7&&!dead)relay();});
+   }catch(Exception e){runOnUiThread(()->toast("저장하지 못했어요. 다른 위치를 선택하세요."));}});return;
+  }
+  if(end>0){toast("진행 중인 집중을 종료한 후 복원하세요.");return;}
+  if(req==6){ink22(u);return;}
+  if(req==2){Work readWork=busy("학습 기록 확인 중");io.execute(()->{try{
+    readWork.stream=getContentResolver().openInputStream(u);String input=read(readWork.stream);JSONObject o=new JSONObject(input);if(!o.has("lectures")||!o.has("pomodoro"))throw new IOException();
+    Data next=new Data(o,map,guide,obj());
+    finishWork(readWork,()->ask("기록을 바꿀까요?","강의 "+next.lectures.length()+"개가 포함된 백업입니다. 현재 앱의 학습 기록을 교체합니다.","복원",()->{try{write(file("study.previous"),data.pack());write(file("study"),next.pack());data=next;review=null;pickKey="";home();toast("복원했어요.");}catch(Exception e){toast("복원 실패");}}));
+   }catch(Exception e){finishWork(readWork,()->toast("학습 JSON 형식을 확인하세요."));}});
+  }else if(req==4)ask("필기 복원","같은 쪽의 필기와 객관식 기록이 대체됩니다. 같은 교재와 회차인지 확인하세요.","복원",()->restoreInk(u));
+ }
+ void restoreInk(Uri u){
+  Work w=busy("Orbit 필기 확인");io.execute(()->{
+   File tmp=new File(getCacheDir(),uid());tmp.mkdirs();
+   try(java.util.zip.ZipInputStream z=new java.util.zip.ZipInputStream(getContentResolver().openInputStream(u))){
+    java.util.zip.ZipEntry e;long total=0;byte[] buf=new byte[65536];while((e=z.getNextEntry())!=null){
+     if(!e.getName().matches("marks[.]json|ink-(cost|finance)[PQ]-[0-9]{1,5}"))throw new IOException("다른 백업 형식입니다.");
+     if(new File(tmp,e.getName()).exists())throw new IOException("중복된 필기 항목입니다.");
+     try(FileOutputStream f=new FileOutputStream(new File(tmp,e.getName()))){int n;while((n=z.read(buf))!=-1){total+=n;if(w.cancelled||total>200000000)throw new IOException("복원 용량을 확인하세요.");f.write(buf,0,n);}}
+    }
+    for(File f:tmp.listFiles())if(f.getName().startsWith("ink-"))InkCheck.validate(f);
+    JSONObject m=new JSONObject(read(new FileInputStream(new File(tmp,"marks.json"))));
+    finishWork(w,()->{
+     JSONObject previous=data.marks;
+     ArrayList<File> moved=new ArrayList<>();
+     try{
+      File[] files=tmp.listFiles();
+      for(File f:files)if(f.getName().startsWith("ink-")){
+       File target=file(f.getName()),old=new File(tmp,"old-"+f.getName());
+       if(target.exists()&&!target.renameTo(old))throw new IOException();
+       moved.add(target);
+       if(!f.renameTo(target))throw new IOException();
+      }
+      data.marks=m;write(file("study"),data.pack());toast("필기 복원 완료");clearRestore(tmp);
+     }catch(Exception err){
+      data.marks=previous;boolean ok=true;
+      for(File target:moved){
+       File old=new File(tmp,"old-"+target.getName());
+       if(old.exists()){if(!old.renameTo(target))ok=false;}
+       else if(target.exists()&&!target.delete())ok=false;
+      }
+      if(ok)clearRestore(tmp);
+      toast(ok?"복원 실패 · 기존 필기를 유지했어요.":"이전 필기 복구를 확인해야 해요.");
+     }
+    });
+   }catch(Exception ex){clearRestore(tmp);fail(w,ex);}
+  });
+ }
+ void clearRestore(File dir){File[] files=dir.listFiles();if(files!=null)for(File f:files)f.delete();dir.delete();}
+ protected void onResume(){super.onResume();resumed=visible=true;}
+ protected void onPause(){resumed=visible=false;super.onPause();}
+ public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);if(work!=null||data==null)return;
+  if(screen.equals("reader")){if(paper!=null)paper.invalidate();return;}
+  switch(screen){case "week":board();break;case "books":shelf();break;case "setup":settings();break;case "report":report();break;case "rest":recovery();break;default:home();}
+ }
+ public void onBackPressed(){if(screen.equals("home"))moveTaskToBack(true);else if(screen.equals("reader")&&review!=null){pickKey=review.key();week=review.date().with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));board();}else home();}
+ protected void onDestroy(){dead=true;if(work!=null)work.cancelled=true;handler.removeCallbacksAndMessages(null);io.shutdownNow();super.onDestroy();}
+ void question(){
+  if(paper.image==null||page!=requested){toast("교재를 연 뒤 다시 눌러주세요.");return;}
+  Bitmap original=paper.image;int pg=page;String k=key;
+  float ratio=original.getWidth()/(float)Math.max(1,paper.getWidth()*paper.zoom);
+  int x=Math.max(0,Math.round(-paper.left*ratio)),y0=Math.max(0,Math.round(-paper.top*ratio));
+  int w=Math.min(original.getWidth()-x,Math.round(paper.getWidth()*ratio)),height=Math.min(original.getHeight()-y0,Math.round(paper.getHeight()*ratio));
+  LinearLayout form=panel();EditText message=add(form,new EditText(this),F,W);message.setText("이 문제에서 어떤 조건을 보고 풀이 방법을 결정하는지, 해설의 생략된 계산까지 쉽게 설명해 줘.");
+  EditText answer=add(form,new EditText(this),F,W);answer.setHint("같은 PDF의 해설 쪽 번호 (선택)");answer.setInputType(InputType.TYPE_CLASS_NUMBER);
+  CheckBox clip=add(form,new CheckBox(this),F,W);clip.setText("현재 "+pg+"쪽은 화면에 보이는 부분만");clip.setChecked(true);
+  label(form,"해설 쪽은 전체를 넣고 필기는 제외해요. 전송은 ChatGPT에서 직접 눌러주세요.",15,mut);
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("GPT 질문").setView(form).setNegativeButton("취소",null).setPositiveButton("ChatGPT로 열기",null).create();dialog.show();
+  dialog.getButton(-1).setOnClickListener(v->{
+   String str=answer.getText().toString();int num;
+   try{num=str.isEmpty()?0:Integer.parseInt(str);if(num<0||num>pages)throw new NumberFormatException();}catch(Exception e){answer.setError("쪽 번호를 확인하세요.");return;}
+   boolean crop=clip.isChecked()&&w>0&&height>0;String msg=bookLabel(k)+" "+pg+"쪽  "+message.getText().toString().trim();dialog.dismiss();toast("질문 이미지 준비 중…");
+   io.execute(()->{try{
+    File[] old=getCacheDir().listFiles();if(old!=null)for(File f:old)if(f.getName().matches("[0-9a-f]{32}\\.png")&&System.currentTimeMillis()-f.lastModified()>3600000L)f.delete();
+    Bitmap image=crop?Bitmap.createBitmap(original,x,y0,w,height):original; Bitmap sol=null;if(num>0&&num!=pg)try(PdfRenderer pdf=renderer(pdf(k));PdfRenderer.Page q=pdf.openPage(num-1)){sol=render(q,1320);}
+    TextPaint p=new TextPaint(3);p.setTextSize(32);p.setColor(0xff111820);
+    StaticLayout desc=StaticLayout.Builder.obtain(msg,0,msg.length(),p,1260).build();
+    int y=desc.getHeight()+48,h=image.getHeight()*1320/image.getWidth();
+    Bitmap out=Bitmap.createBitmap(1320,y+h+(sol==null?0:sol.getHeight()),Bitmap.Config.ARGB_8888);
+    Canvas c=new Canvas(out);c.drawColor(Color.WHITE);c.save();c.translate(30,24);desc.draw(c);c.restore();c.drawBitmap(image,null,new Rect(0,y,1320,y+h),p);if(sol!=null)c.drawBitmap(sol,0,y+h,p);
+    String name=uid().replace("-","")+".png";try(OutputStream stream=new FileOutputStream(new File(getCacheDir(),name))){if(!out.compress(Bitmap.CompressFormat.PNG,100,stream))throw new IOException();}
+    Uri uri=Uri.parse("content://"+getPackageName()+".image/"+name);
+    runOnUiThread(()->{if(dead||!resumed)return;Intent i=new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_TEXT,msg).putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClipData(ClipData.newRawUri("교재 질문",uri));
+    try{startActivity(new Intent(i).setPackage("com.openai.chatgpt"));}catch(Exception missing){ask("ChatGPT를 열지 못했어요","다른 앱을 선택할까요?","공유 목록",()->startActivity(Intent.createChooser(i,"질문 공유")));}});
+   }catch(Exception|OutOfMemoryError e){runOnUiThread(()->toast("질문 준비 실패 · 쪽 번호와 저장 공간을 확인하세요."));}});
+  });
+ }
+}
