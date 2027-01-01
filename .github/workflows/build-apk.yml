@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  VERSION: 1.8.0
-  VERSION_CODE: "10800"
+  VERSION: 1.8.1
+  VERSION_CODE: "10801"
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -49,7 +49,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install over 1.7.0 and check the six main screens
+      - name: Install over 1.8.0 and check the six main screens
         run: |
           set -euo pipefail
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
@@ -114,5 +114,5 @@ jobs:
           sha=$(sha256sum "dist/HumanOS-$VERSION.apk" | cut -d ' ' -f1)
           jq -n --arg version "$VERSION" --argjson code "$VERSION_CODE" --arg sha256 "$sha" '{version:$version, code:$code, sha256:$sha256}' > human-os-update.json
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" "dist/HumanOS-$VERSION.apk" "dist/HumanOS-$VERSION.apk.sha256" human-os-update.json --target "$GITHUB_SHA" --title "Human OS $VERSION" --notes "타이머 위에서 지금과 다음 일정을 확인하고 누르면 하루 시간표를 볼 수 있어요. 한 줄 일기와 수면 기록, 강의 등록과 쪽 이동 화면을 다듬었어요. 복습이 많이 쌓인 경우의 목록 처리와 백그라운드 복귀를 개선했어요. 기존 앱을 삭제하지 않고 설치하세요." --latest
+            gh release create "$tag" "dist/HumanOS-$VERSION.apk" "dist/HumanOS-$VERSION.apk.sha256" human-os-update.json --target "$GITHUB_SHA" --title "Human OS $VERSION" --notes "패턴별 진도와 복습표에서는 문제만 열려요. 필요할 때 교재 상단에서 타이머를 시작하세요. 달력에 휴가를 표시하고 다음 복습일과 일정 변경 내역을 볼 수 있게 했어요. 기존 앱을 삭제하지 않고 설치하세요." --latest
           fi

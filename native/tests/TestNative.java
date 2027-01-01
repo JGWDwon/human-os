@@ -209,8 +209,8 @@ public class TestNative {
  }
  @Test public void releaseManifest()throws Exception{
   String sha=String.join("",java.util.Collections.nCopies(64,"b"));
-  org.json.JSONObject j=Data.obj("code",10800,"version","1.8.0","sha256",sha);
-  Assert.assertTrue(new Updates.Release(j).url().endsWith("/android-v1.8.0/HumanOS-1.8.0.apk"));
+  org.json.JSONObject j=Data.obj("code",10801,"version","1.8.1","sha256",sha);
+  Assert.assertTrue(new Updates.Release(j).url().endsWith("/android-v1.8.1/HumanOS-1.8.1.apk"));
   Assert.assertFalse(Updates.allowed(new java.net.URL("http://github.com")));
   Assert.assertFalse(Updates.allowed(new java.net.URL("https://github.com.example.org")));
   Assert.assertTrue(Updates.allowed(new java.net.URL("https://release-assets.githubusercontent.com")));
@@ -544,5 +544,77 @@ public class TestNative {
   s.editLife(old);Assert.assertEquals("미완성 기록",edit48(dialogBody48()).getText().toString());named(dialogBody48(),"일기 저장").performClick();
   Assert.assertFalse(s.prefs.contains("draft-"+old));Assert.assertEquals("미완성 기록",s.data.logs.getJSONObject(old.toString()).getString("diary"));
   c.pause().stop().destroy();
+ }
+ void pair49(Study s)throws Exception{
+  s.prefs.edit().putBoolean("autoEnabled",false).apply();
+  LocalDate t=s.today();Data d=s.data;
+  d.register(Data.FIN,"13–16",18,24,t.minusDays(6));
+  d.register(Data.FIN,"21–24",32,34,t.minusDays(3));
+  for(var a:d.range(null,t.minusDays(1)))Data.set(a.r,"isCompleted",true);
+  for(int i=1;i<=4;i++){
+   long time=t.minusDays(i).atTime(12,0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+   d.focus(time-60000L*(78+i*26),time,"재무","lecture","lx"+i,true);
+   d.focus(time,time+60000L*(40+i*10),"재무","review","rx"+i,true);
+  }
+  s.thisWeek();s.pickKey="";s.board();layout47(s);
+ }
+ void fixture49(Study s,Data.Q q)throws Exception{
+  String k=s.bookKey(s.chosen.sub(),q.obj());
+  java.nio.file.Files.copy(java.nio.file.Path.of("../native/tests/fixture.pdf"),s.pdf(k).toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+  s.prefs.edit().putInt(k+"count",q.obj()?591:486).apply();s.cache.put(k+":"+q.page,examplePage(s));
+ }
+ @Test public void opening49()throws Exception{
+  var c=Robolectric.buildActivity(Study.class);Study s=c.get();
+  s.getAssets().addAssetPath(new File("../native/build/HumanOS.apk").getCanonicalPath());
+  c.create().start().resume().visible();pair49(s);
+  Data.Round a=s.chosen;var qs=s.data.queue(a);var q=qs.get(0);
+  Assert.assertEquals(18,q.n);Assert.assertEquals(134,q.page);fixture49(s,q);
+  ((View)named(s.frame,"예제 1부터 풀기").getParent()).performClick();layout47(s);
+  System.out.println("Tap pattern 18, Day "+a.day()+" page "+s.page+" timer active="+(s.end>0));
+  Assert.assertEquals(q.page,s.page);Assert.assertEquals(0L,s.end);Assert.assertFalse(s.autoStart);
+  Assert.assertTrue(s.target());Assert.assertEquals(0L,s.prefs.getLong("end",0L));
+  s.gradeButtons.getChildAt(1).performClick();Assert.assertEquals("△",s.data.grade(a,q,7));
+  fixture49(s,qs.get(1));s.nextQuestion.performClick();layout47(s);Assert.assertEquals(1,s.idx);Assert.assertEquals(0L,s.end);
+  s.onBackPressed();layout47(s);Assert.assertEquals("week",s.screen);
+  named(s.frame,"복습표").performClick();var list=dialogBody48();named(list,"예제 1 열기").performClick();layout47(s);
+  Assert.assertEquals(0,s.idx);Assert.assertEquals(0L,s.end);
+  s.clock.performClick();long end=s.end;String session=s.timerId;Assert.assertTrue(end>0);Assert.assertEquals(a.key(),s.timerKey);
+  s.onBackPressed();layout47(s);Data.Q later=qs.stream().filter(x->x.n==19).findFirst().get();
+  fixture49(s,later);s.openAt(a,qs,qs.indexOf(later));layout47(s);
+  Assert.assertEquals(later.page,s.page);Assert.assertEquals(session,s.timerId);Assert.assertEquals(end,s.end);
+  s.onBackPressed();layout47(s);Data.Round other=s.data.range(s.today(),s.today()).get(1);
+  s.openAt(other,s.data.queue(other),0);named(dialogBody48(),"취소").performClick();
+  Assert.assertEquals(session,s.timerId);Assert.assertEquals(end,s.end);Assert.assertEquals("week",s.screen);
+  s.stop(false);s.pickKey=other.key();s.board();layout47(s);
+  Data.Q otherQ=s.data.queue(other).get(0);fixture49(s,otherQ);named(s.frame,"복습 시작").performClick();
+  Assert.assertEquals(otherQ.page,s.page);Assert.assertTrue(s.end>0);Assert.assertEquals(other.key(),s.timerKey);
+  s.stop(false);c.pause().stop().destroy();
+ }
+ @Test public void leave49()throws Exception{
+  var c=Robolectric.buildActivity(Study.class);Study s=c.get();
+  s.getAssets().addAssetPath(new File("../native/build/HumanOS.apk").getCanonicalPath());
+  c.create().start().resume().visible();pair49(s);LocalDate t=s.today();Data d=s.data;
+  shot(s,"beforeWeek49");s.home();shot(s,"beforeHome49");s.holidays();popup48(s,630,"options49");
+  named(dialogBody48(),"오늘 긴급휴가").performClick();popup48(s,492,"confirm49");named(dialogBody48(),"취소").performClick();
+  Assert.assertFalse(d.holiday(t));Assert.assertEquals(2,d.range(t,t).size());
+  Continuity engine=new Continuity(d);var leave=engine.plan(t,t,1,t.atTime(12,0));int count=engine.apply(leave,false);
+  Assert.assertTrue(d.holiday(t));Assert.assertEquals(0,d.range(t,t).size());Assert.assertEquals(2,d.range(t.plusDays(1),t.plusDays(1)).size());
+  Assert.assertEquals(1,engine.used(YearMonth.from(t),true));Assert.assertEquals(1,engine.used(YearMonth.from(t),false));
+  System.out.println("Moved "+count+" including future rounds");s.home();shot(s,"afterHome49");s.holidays();popup48(s,630,"used49");named(dialogBody48(),"닫기").performClick();
+  s.thisWeek();s.board();shot(s,"afterWeek49");
+  LocalDate next=t.plusDays(1);
+  named(s.frame,"다음 복습    "+s.ds(next)+"("+("일월화수목금토".charAt(next.getDayOfWeek().getValue()%7))+")    2건 보기").performClick();
+  Assert.assertEquals(next,s.selected);Assert.assertEquals(0,s.end);shot(s,"next49");
+  s.thisWeek();s.pickKey="";s.board();layout47(s);Assert.assertEquals(t,s.selected);
+  ((View)named(s.frame,"재무 13–16강").getParent().getParent()).performClick();layout47(s);
+  Assert.assertEquals(next,s.selected);Assert.assertEquals(7,s.chosen.day());Assert.assertEquals(0L,s.end);
+  Assert.assertEquals(count,engine.apply(leave,true));Assert.assertEquals(2,d.range(t,t).size());
+  Assert.assertEquals(0,engine.used(YearMonth.from(t),false));
+  var sick=engine.plan(t,t,2,t.atTime(14,0));engine.apply(sick,false);
+  Assert.assertEquals(0,engine.used(YearMonth.from(t),false));Assert.assertTrue(d.holiday(t));engine.apply(sick,true);
+  var future=engine.plan(t.plusDays(2),t.plusDays(3),0,t.atTime(9,0));engine.apply(future,false);
+  Assert.assertEquals(2,d.range(t,t).size());Assert.assertTrue(d.holiday(t.plusDays(2)));
+  Assert.assertTrue(d.range(t.plusDays(2),t.plusDays(3)).isEmpty());s.home();shot(s,"reservation49");
+  engine.apply(future,true);c.pause().stop().destroy();
  }
 }
