@@ -8,7 +8,7 @@ import org.json.*;
 import android.net.Uri;
 
 final class Backup {
- static final String INK="ink-(finance|cost)[PQ]-[0-9]{1,5}";
+ static final String INK="ink-(pad-)?(finance|cost)[PQ]-[0-9]{1,5}";
  static final long LIMIT=512L*1024*1024;
  static final int RECORDS=1, PAGES=2, BOTH=3;
  final Study s;
@@ -82,30 +82,60 @@ final class Backup {
   records=new Data(j,s.map,s.guide,Data.obj());
  }
  void clear(){s.clearRestore(dir);}
+ // Rollback data must live outside the evictable cache. A directory rename
+ // commits all replacements together, even if Android kills the process here.
+ static final String PENDING=".restore-pending",COMMITTED=".restore-committed";
+ static volatile long generation;
+ static void recover(Study s)throws IOException{
+  File committed=s.file(COMMITTED),pending=s.file(PENDING);
+  if(committed.exists())s.clearRestore(committed);
+  if(!pending.exists())return;
+  File[] files=pending.listFiles();if(files==null)throw new IOException();
+  for(File old:files){
+   String name=old.getName();boolean absent=name.startsWith("absent-");
+   if(absent)name=name.substring(7);
+   if(!name.equals("study")&&!name.matches("(removed-)?"+INK))throw new IOException();
+   File dest=s.file(name);
+   if(absent){if(dest.exists()&&!dest.delete())throw new IOException();}
+   else if(!old.renameTo(dest))throw new IOException();
+  }
+  s.clearRestore(pending);if(pending.exists())throw new IOException();
+ }
+ static void stage(File pending,File target)throws IOException{
+  if(target.exists()){
+   if(!target.renameTo(new File(pending,target.getName())))throw new IOException();
+  }else if(!new File(pending,"absent-"+target.getName()).createNewFile())throw new IOException();
+ }
  void apply(int mode)throws Exception{
   boolean ink=(mode&PAGES)!=0,study=(mode&RECORDS)!=0;
-  if(mode<1||mode>3||ink&&pages.isEmpty()&&records!=null||study&&records==null&&marks==null||s.end>0)throw new IOException();
+  if(mode<1||mode>3||ink&&pages.isEmpty()||study&&records==null&&marks==null||s.end>0)throw new IOException();
   Data next=study&&records!=null?records:s.data;
   if(study&&records==null){next=new Data(new JSONObject(s.data.pack()),s.map,s.guide,Data.obj());next.marks=marks;}
-  if(study)Study.write(s.file("study.previous"),s.data.pack());
-  ArrayList<File> touched=new ArrayList<>();
+  File staged=new File(dir,"next"),pending=s.file(PENDING),committed=s.file(COMMITTED);
+  recover(s);
+  if(study){
+   Study.write(s.file("study.previous"),s.data.pack());
+   String json=next.pack();
+   if(json.getBytes(StandardCharsets.UTF_8).length>64000000)throw new IOException();
+   Study.write(staged,json);
+  }
+  if(committed.exists()||!pending.mkdir())throw new IOException();
+  generation++;
   try{
    if(ink)for(File f:pages){
-    File target=s.file(f.getName()),old=new File(dir,"old-"+f.getName());
-    if(target.exists()&&!target.renameTo(old))throw new IOException();
-    touched.add(target);if(!f.renameTo(target))throw new IOException();
+    File target=s.file(f.getName()),trash=s.file("removed-"+f.getName());
+    if(trash.exists())stage(pending,trash);
+    stage(pending,target);if(!f.renameTo(target))throw new IOException();
    }
-   if(study)Study.write(s.file("study"),next.pack());
+   if(study){
+    File target=s.file("study");stage(pending,target);
+    if(!staged.renameTo(target))throw new IOException();
+   }
+   if(!pending.renameTo(committed))throw new IOException();
    s.data=next;
   }catch(Exception err){
-   boolean ok=true;
-   for(File target:touched){
-    File old=new File(dir,"old-"+target.getName());
-    if(old.exists()){if(!old.renameTo(target))ok=false;}
-    else if(target.exists()&&!target.delete())ok=false;
-   }
-   if(ok)clear();throw err;
-  }
-  clear();
+   recover(s);throw err;
+  }finally{clear();}
+  s.clearRestore(committed);
  }
 }

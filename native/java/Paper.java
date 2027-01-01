@@ -15,21 +15,36 @@ final class Paper extends View{
  final Paint brush=new Paint(3);
  File file;
  static class Stroke{
-  final ArrayList<PointF> points=new ArrayList<>();int mode,color;boolean keep,hidden;
+  final ArrayList<PointF> points=new ArrayList<>();int mode,color;boolean keep,hidden;Path cached;
   Stroke(int m,int c,boolean k){mode=m;color=c;keep=k;}
  }
  ArrayList<Stroke> lines=new ArrayList<>();ArrayDeque<ArrayList<Stroke>> undo=new ArrayDeque<>(),redo=new ArrayDeque<>();
  private Stroke pen;
+ // Eraser previews stay reversible until the S Pen lifts. Older queued saves
+ // must never serialize a half-erased page, including during ACTION_CANCEL.
+ private ArrayList<Stroke> beforeErase;
+ private void cancelStroke(){
+  if(beforeErase!=null)lines=beforeErase;
+  beforeErase=null;pen=null;ex=-1;stylus=false;touches=0;invalidate();
+ }
  Paper(Context c,Turn t){super(c);turn=t;density=getResources().getDisplayMetrics().density;setBackgroundColor(0xff242529);}
  void bind(Bitmap b,File f){
-  if(!flush()){dirty=false;pending=null;}relativeX=Float.NaN;image=b;file=f;cx=cy=0;pen=null;touches=0;if(!locked)zoom=1;
+  if(!flush())return;cancelStroke();relativeX=Float.NaN;image=b;file=f;cx=cy=0;if(!locked)zoom=1;
   undo.clear();redo.clear();lines=new ArrayList<>();
   AtomicFile af=new AtomicFile(f);
-  if(af.getBaseFile().exists())try(DataInputStream in=new DataInputStream(new BufferedInputStream(af.openRead()))){
-    int n=in.readInt();for(int i=0;i<n;i++){
-     Stroke s=new Stroke(in.readInt(),in.readInt(),in.readBoolean());int size=in.readInt();
-     for(int j=0;j<size;j++)s.points.add(new PointF(in.readFloat(),in.readFloat()));lines.add(s);
+  if(af.getBaseFile().exists()||new File(f.getPath()+".bak").exists())try(DataInputStream in=new DataInputStream(new BufferedInputStream(af.openRead()))){
+    int n=in.readInt(),remaining=1500000;if(n<0||n>100000)throw new IOException();for(int i=0;i<n;i++){
+     int mode=in.readInt(),color=in.readInt(),keep=in.readUnsignedByte(),size=in.readInt();
+     if(mode<0||mode>2||keep>1||size<1||size>remaining)throw new IOException();
+     remaining-=size;Stroke s=new Stroke(mode,color,keep==1);
+     for(int j=0;j<size;j++){
+      float x=in.readFloat(),y=in.readFloat();
+      if(!Float.isFinite(x)||!Float.isFinite(y))throw new IOException();
+      s.points.add(new PointF(x,y));
+     }
+     lines.add(s);
     }
+    if(in.read()!=-1)throw new IOException();
   }catch(Exception e){error("필기를 읽지 못했어요. 이 쪽은 저장하지 않습니다.");file=null;}
   invalidate();
  }
@@ -47,7 +62,7 @@ final class Paper extends View{
  }
  void submit(){
   main.removeCallbacks(later);if(!dirty)return;
-  dirty=false;File dest=file;ArrayList<Stroke> snapshot=new ArrayList<>(lines);writes++;
+  dirty=false;File dest=file;ArrayList<Stroke> snapshot=new ArrayList<>(beforeErase==null?lines:beforeErase);writes++;
   pending=writer.submit(()->{
    try{write(dest,snapshot);return true;}
    catch(Exception e){main.post(()->error("필기 저장 실패 · 저장 공간을 확인하세요."));return false;}
@@ -65,7 +80,8 @@ final class Paper extends View{
    o.flush();af.finishWrite(os);
   }catch(IOException e){if(os!=null)af.failWrite(os);throw e;}
  }
- void checkpoint(){undo.add(new ArrayList<>(lines));if(undo.size()>30)undo.removeFirst();redo.clear();}
+ void checkpoint(){checkpoint(lines);}
+ void checkpoint(ArrayList<Stroke> original){undo.add(new ArrayList<>(original));if(undo.size()>30)undo.removeFirst();redo.clear();}
  void undo(boolean forward){ArrayDeque<ArrayList<Stroke>> a=forward?redo:undo,b=forward?undo:redo;if(!a.isEmpty()){b.add(lines);lines=a.removeLast();save();}}
  File trash(){return new File(file.getParentFile(),"removed-"+file.getName());}
  void wipe(){
@@ -99,24 +115,46 @@ final class Paper extends View{
   if(s.points.isEmpty()||s.hidden)return;PointF p=s.points.get(0),q=s.points.get(s.points.size()-1);
   brush.setStyle(Paint.Style.STROKE);brush.setStrokeCap(Paint.Cap.ROUND);brush.setStrokeJoin(Paint.Join.ROUND);
   brush.setStrokeWidth(s.mode==2?18:s.mode==1?12:1.9f);brush.setColor(s.mode==2?0xffb5afe8:s.mode==1?(s.color&0xffffff)|0x69000000:s.color);
-  Path path=new Path();path.moveTo(p.x,p.y);
-  for(PointF a:s.points)path.lineTo(a.x,a.y);path.lineTo(q.x+.04f,q.y);c.drawPath(path,brush);
+  Path path=s.cached;
+  if(path==null){
+   path=new Path();path.moveTo(p.x,p.y);
+   for(PointF a:s.points)path.lineTo(a.x,a.y);path.lineTo(q.x+.04f,q.y);
+   if(s!=pen)s.cached=path;
+  }
+  c.drawPath(path,brush);
  }
  float ex=-1,ey;
  float relativeX=Float.NaN,relativeY;
  float widthBase(){return Math.min(getWidth(),865*density);}
+ void restoreOffset(){
+  if(Float.isNaN(relativeX)||getWidth()<1)return;
+  cx=relativeX*widthBase();cy=relativeY*widthBase();relativeX=Float.NaN;
+ }
+ protected void onSizeChanged(int w,int h,int oldW,int oldH){
+  super.onSizeChanged(w,h,oldW,oldH);
+  if(!Float.isNaN(relativeX))restoreOffset();
+  else if(oldW>0&&w>0){
+   float ratio=Math.min(w,865*density)/Math.min(oldW,865*density);
+   cx*=ratio;cy*=ratio;
+  }
+ }
  protected void onDraw(Canvas c){
-  if(!Float.isNaN(relativeX)&&getWidth()>0){cx=relativeX*getWidth();cy=relativeY*getWidth();relativeX=Float.NaN;}
+  restoreOffset();
   if(image==null)return;
   float w=widthBase()*zoom,h=w*image.getHeight()/image.getWidth();float bound=Math.max(0,(w-getWidth())/2);
   cx=Math.max(-bound,Math.min(bound,cx));cy=Math.max(Math.min(0,getHeight()-h),Math.min(0,cy));
   left=(getWidth()-w)/2+cx;top=cy;scale=w/800f;
   brush.setAlpha(255);c.drawBitmap(image,null,new RectF(left,top,left+w,top+h),brush);
-  c.save();c.translate(left,top);c.scale(scale,scale);
+  c.save();c.clipRect(left,top,left+w,top+h);c.translate(left,top);c.scale(scale,scale);
   for(Stroke s:lines)drawStroke(c,s);if(pen!=null)drawStroke(c,pen);c.restore();
   if(ex>=0){brush.setStyle(Paint.Style.FILL);brush.setColor(0x66ffffff);c.drawCircle(ex,ey,18*density,brush);brush.setStyle(Paint.Style.STROKE);brush.setColor(0xff514e82);brush.setStrokeWidth(1.5f*density);c.drawCircle(ex,ey,18*density,brush);}
  }
  PointF point(float x,float y){return new PointF((x-left)/scale,(y-top)/scale);}
+ PointF nib(float x,float y){
+  PointF p=point(x,y);
+  p.x=Math.max(0,Math.min(800,p.x));p.y=Math.max(0,Math.min(800f*image.getHeight()/image.getWidth(),p.y));
+  return p;
+ }
  boolean near(Stroke s,PointF p,float rad){
   PointF a=s.points.get(0);for(PointF b:s.points){
    float dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/Math.max(.001f,dx*dx+dy*dy)));
@@ -125,13 +163,13 @@ final class Paper extends View{
  }
  void erase(float x,float y){
   ex=x;ey=y;PointF p=point(x,y);float radius=18*density/scale;
-  ArrayList<Stroke> out=new ArrayList<>();
+  ArrayList<Stroke> out=new ArrayList<>();boolean changed=false;
   for(Stroke s:lines){
    if(!near(s,p,radius)){out.add(s);continue;}
-   if(tool==4||s.mode==2)continue;
+   changed=true;if(tool==4||s.mode==2)continue;
    Stroke part=null;PointF a=s.points.get(0);
    for(PointF b:s.points){
-    int steps=1+(int)(Math.hypot(b.x-a.x,b.y-a.y)/Math.max(1,radius/3));
+    int steps=1+(int)Math.min(4095,Math.hypot(b.x-a.x,b.y-a.y)/Math.max(1,radius/3));
     for(int i=1;i<=steps;i++){
      float px=a.x+(b.x-a.x)*i/steps,py=a.y+(b.y-a.y)*i/steps;
      if(Math.hypot(px-p.x,py-p.y)<radius){part=null;continue;}
@@ -139,7 +177,7 @@ final class Paper extends View{
      part.points.add(new PointF(px,py));
     }a=b;
    }
-  }lines=out;invalidate();
+  }if(changed)lines=out;invalidate();
  }
  boolean stylus,eraser,started;int touches;float sx,sy,lastX,lastY,span,span0,base;boolean pinch;
  long down;
@@ -147,28 +185,35 @@ final class Paper extends View{
   if(image==null||scale==0)return true;
   getParent().requestDisallowInterceptTouchEvent(true);
   int act=e.getActionMasked(),count=e.getPointerCount();
-  if(act==MotionEvent.ACTION_CANCEL){pen=null;ex=-1;stylus=false;touches=0;invalidate();return true;}
+  if(act==MotionEvent.ACTION_CANCEL){cancelStroke();return true;}
   int ip=-1;
   for(int i=0;i<count;i++)if(e.getToolType(i)==MotionEvent.TOOL_TYPE_STYLUS||e.getToolType(i)==MotionEvent.TOOL_TYPE_ERASER){ip=i;break;}
   if(ip>=0||e.getToolType(0)==MotionEvent.TOOL_TYPE_MOUSE){
    if(ip<0)ip=0;float x=e.getX(ip),y=e.getY(ip);PointF p=point(x,y);
    if((act==0||act==5)&&ip==e.getActionIndex()){
-    stylus=true;touches=0;checkpoint();eraser=tool>=3||e.getToolType(ip)==4||(e.getButtonState()&32)!=0;
-    if(eraser)erase(x,y);else{pen=new Stroke(tool,tool==1?highlight:ink,permanent||tool==2);pen.points.add(p);}
+    cancelStroke();
+    if(file==null||p.x<0||p.x>800||p.y<0||p.y>800f*image.getHeight()/image.getWidth())return true;
+    stylus=true;eraser=tool>=3||e.getToolType(ip)==MotionEvent.TOOL_TYPE_ERASER||(e.getButtonState()&MotionEvent.BUTTON_STYLUS_PRIMARY)!=0;
+    if(eraser){beforeErase=lines;erase(x,y);}else{pen=new Stroke(tool,tool==1?highlight:ink,permanent||tool==2);pen.points.add(p);}
    }else if(stylus&&act==2){
     if(eraser)erase(x,y);else if(pen!=null){
-     if((tool==1&&straight)||tool==2){if(pen.points.size()>1)pen.points.remove(1);}else for(int j=0;j<e.getHistorySize();j++)pen.points.add(point(e.getHistoricalX(ip,j),e.getHistoricalY(ip,j)));
-     pen.points.add(p);
+     if((pen.mode==1&&straight)||pen.mode==2){if(pen.points.size()>1)pen.points.remove(1);}else for(int j=0;j<e.getHistorySize();j++)pen.points.add(nib(e.getHistoricalX(ip,j),e.getHistoricalY(ip,j)));
+     pen.points.add(nib(x,y));
     }
-   }else if((act==1||act==6)&&ip==e.getActionIndex()){
+   }else if(stylus&&(act==1||act==6)&&ip==e.getActionIndex()){
+    if((e.getFlags()&MotionEvent.FLAG_CANCELED)!=0){cancelStroke();return true;}
     if(pen!=null){
+     checkpoint();p=nib(x,y);
      PointF a=pen.points.get(0);float dx=p.x-a.x,dy=p.y-a.y;double len=Math.hypot(dx,dy);
-     boolean line=tool==2||tool==1&&straight;
-     if(tool==0&&len>56){line=true;for(PointF q:pen.points)if(Math.abs((q.x-a.x)*dy-(q.y-a.y)*dx)/len>3.5){line=false;break;}}
+     boolean line=pen.mode==2||pen.mode==1&&straight;
+     if(pen.mode==0&&len>56){line=true;for(PointF q:pen.points)if(Math.abs((q.x-a.x)*dy-(q.y-a.y)*dx)/len>3.5){line=false;break;}}
      if(line){pen.points.clear();pen.points.add(a);if(Math.abs(dy)<Math.abs(dx)*.09)p.y=a.y;}
-     pen.points.add(p);lines.add(pen);pen=null;
+     pen.points.add(p);lines.add(pen);pen=null;save();
+    }else if(beforeErase!=null){
+     ArrayList<Stroke> original=beforeErase;beforeErase=null;
+     if(lines!=original){checkpoint(original);save();}
     }
-    stylus=false;ex=-1;save();
+    stylus=false;ex=-1;
    }invalidate();return true;
   }
   if(stylus)return true;
@@ -189,7 +234,7 @@ final class Paper extends View{
    if(count==1&&Math.hypot(dx,dy)<8*density){
     PointF p=point(x,y);for(Stroke s:lines)if(s.mode==2&&near(s,p,15)){s.hidden=!s.hidden;invalidate();return true;}
     if(!locked&&zoom==1&&(x<left+getWidth()*.09||x>getWidth()-left-getWidth()*.09))turn.go(x<getWidth()/2?-1:1);
-   }else if((!locked||count==2)&&!pinch&&Math.abs(dx)>65*density&&Math.abs(dx)>Math.abs(dy)*2&&e.getEventTime()-down<800&&(count==2||zoom==1)){cx=base;turn.go(dx<0?1:-1);}
+   }else if((!locked||count==2)&&!pinch&&Math.abs(dx)>65*density&&Math.abs(dx)>Math.abs(dy)*2&&e.getEventTime()-down<800&&zoom==1){cx=base;turn.go(dx<0?1:-1);}
   }return true;
  }
 }

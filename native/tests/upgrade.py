@@ -1,0 +1,70 @@
+"""Exercise a signed update on an empty, disposable GitHub Android emulator."""
+import os
+from pathlib import Path
+import re
+from subprocess import check_output
+import time
+import xml.etree.ElementTree as ET
+
+package = 'kr.humanos.study.orbit36'
+version = os.environ['VERSION']
+if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('ANDROID_SERIAL') != 'emulator-5554':
+    raise SystemExit("Run only in the Android CI job.")
+
+def adb(*args):
+    return check_output(['adb', *args], timeout=40, text=True).strip()
+
+def shell(*args):
+    return adb('shell', *args)
+
+assert "1" in (shell("getprop", "ro.boot.qemu"), shell("getprop", "ro.kernel.qemu"))
+assert package not in shell("pm", "list", "packages", package)
+out = Path('tablet-evidence')
+out.mkdir()
+
+def element(label):
+    for attempt in range(5):
+        time.sleep(1)
+        shell('uiautomator', 'dump', '/data/local/tmp/study.xml')
+        try:
+            nodes = ET.fromstring(shell('cat', '/data/local/tmp/study.xml')).iter('node')
+            for node in nodes:
+                if node.get('package') == package and label in (node.get('text'), node.get('content-desc'),node.get('class')):
+                    return node.attrib
+        except ET.ParseError:
+            continue
+    raise ValueError("Missing control " + label)
+
+def tap(label):
+    a,b,c,d = map(int,re.findall(r'\d+',element(label)['bounds']))
+    assert c > a and d > b
+    shell('input', 'tap', str((a+c)//2), str((b+d)//2))
+
+def install(number):
+    print('Installing', number, flush=True)
+    assert 'Success' in adb('install', '-r', 'dist/HumanOS-'+number+'.apk')
+    assert 'versionName='+number in shell('dumpsys','package',package)
+    text = shell('am','start','-W','-n',package+'/.Study')
+    assert 'Status: ok' in text, text
+    element('공부방')
+
+install('1.5.0')
+tap('android.widget.EditText')
+time.sleep(1)
+shell('input','text','humanos160')
+element('humanos160')
+shell('am','force-stop',package)
+install(version)
+element('humanos160')
+print('Draft preserved through 1.5.0 -> '+version, flush=True)
+for tab,heading,filename in (
+    ('복습','에빙하우스 복습','review'), ('교재','내 교재','books'),
+    ('리포트','성장 리포트','report'), ('회복지원','자동 감지 기준','recovery'),
+    ('설정','전체 백업','backup'), ('공부방','humanos160','home')):
+    tap(tab)
+    element(heading)
+    png=check_output(['adb','exec-out','screencap','-p'],timeout=20)
+    assert png.startswith(b'\x89PNG') and len(png)>8000
+    (out/(filename+'.png')).write_bytes(png)
+    print('Verified',filename,flush=True)
+assert package not in shell('logcat','-d','-b','crash')

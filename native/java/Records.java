@@ -50,10 +50,14 @@ final class Records{
  void manual(LocalDate date,LocalTime from,LocalTime to,String sub,String act){
   ZoneId zone=ZoneId.systemDefault();long start=date.atTime(from).atZone(zone).toInstant().toEpochMilli(),end=date.atTime(to).atZone(zone).toInstant().toEpochMilli();
   if(end<=start||end>System.currentTimeMillis())throw new IllegalArgumentException("지난 시간 범위로 입력하세요.");
-  JSONObject day=d.pomo.optJSONObject(date.toString());
-  if(day!=null)for(JSONObject x:list(day.optJSONArray("timestamps"))){
-   try{LocalTime a=LocalTime.parse(x.getString("startTime")),b=LocalTime.parse(x.getString("endTime"));if(a.isBefore(to)&&(b.isAfter(from)||b.isBefore(a)))throw new IllegalArgumentException("겹치는 공부 기록이 있어요.");}
-   catch(JSONException|java.time.format.DateTimeParseException ignore){}
+  // Timed sessions crossing midnight are stored under their starting date.
+  for(LocalDate source:new LocalDate[]{date.minusDays(1),date}){
+   JSONObject day=d.pomo.optJSONObject(source.toString());if(day==null)continue;
+   for(JSONObject x:list(day.optJSONArray("timestamps")))try{
+    LocalDateTime a=source.atTime(LocalTime.parse(x.getString("startTime"))),b=source.atTime(LocalTime.parse(x.getString("endTime")));
+    if(b.isBefore(a))b=b.plusDays(1);
+    if(a.isBefore(date.atTime(to))&&b.isAfter(date.atTime(from)))throw new IllegalArgumentException("겹치는 공부 기록이 있어요.");
+   }catch(JSONException|java.time.format.DateTimeParseException ignore){}
   }
   String id="manual_"+uid();d.focus(start,end,sub,act,id,true);
   for(JSONObject x:list(d.pomo.optJSONObject(date.toString()).optJSONArray("timestamps")))if(id.equals(x.optString("focusSegmentId")))set(x,"manual",true);
@@ -76,12 +80,20 @@ final class Records{
  Map<Round,LocalDate> plan(LocalDate today,boolean smart,int limit){
   Map<Round,LocalDate> target=new LinkedHashMap<>();Map<String,LocalDate> anchor=new HashMap<>(),last=new HashMap<>();
   Map<String,Integer> offsets=new HashMap<>(),counts=new HashMap<>();
-  List<Round> rows=d.range(null,LocalDate.of(9998,1,1));rows.removeIf(a->a.done()||!smart&&!a.date().isBefore(today));
+  if(limit<1)throw new IllegalArgumentException();
+  List<Round> rows=d.range(null,LocalDate.of(9998,1,1));
+  if(!smart)for(Round a:rows)if(!a.done()&&!a.date().isBefore(today))counts.merge(a.date().toString(),1,Integer::sum);
+  rows.removeIf(a->a.done()||!smart&&!a.date().isBefore(today));
   if(smart)rows.sort(Comparator.comparingInt(Round::day));
-  int index=0;
   for(Round a:rows){
-   if(!smart){target.put(a,after(d.adjust(today),index++/limit));continue;}
-   String id=a.l.optString("id");int offset=a.day()==1?0:a.day();
+   String id=a.l.optString("id");
+   if(!smart){
+    LocalDate next=last.containsKey(id)?after(last.get(id),1):d.adjust(today);
+    while(counts.getOrDefault(next.toString(),0)>=limit)next=after(next,1);
+    counts.merge(next.toString(),1,Integer::sum);last.put(id,next);target.put(a,next);continue;
+   }
+   // Pattern Day 4 is three days after Day 1. General subjects use +4.
+   int offset=a.f!=null?a.day()-1:a.day()==1?0:a.day();
    if(!anchor.containsKey(id)){
     LocalDate source=LocalDate.parse(a.l.optString("dateAdded"));
     LocalDate ideal=a.f!=null?d.adjust(source.plusDays(a.day()-1)):offset==0?d.adjust(source):after(source,offset);

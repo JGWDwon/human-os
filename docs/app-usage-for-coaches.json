@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "revision": "human-os-android-1.5.0",
+  "revision": "human-os-android-1.6.0",
   "backupVersion": "1.5",
   "interpretation": "Human OS 앱 사용 안내",
   "features": [
     {"id":"home","title":"공부방","usage":"집중 시간을 선택하고 타이머를 시작합니다. 오늘의 한 줄은 입력 후 저장을 누릅니다."},
     {"id":"review","title":"복습","usage":"날짜를 선택하면 회차별 목록과 남은 문항이 표시됩니다. 복습 기록에서 패턴별 채점을 확인합니다."},
-    {"id":"books","title":"교재","usage":"PDF를 연결하고 표지를 눌러 엽니다. 필기 도구에서 보관 펜과 풀이 펜을 선택합니다."},
+    {"id":"books","title":"교재","usage":"PDF를 연결하고 표지를 눌러 엽니다. 복습 화면에서 연습장을 열어 쪽별로 풀이합니다. 연습장도 전체 백업에 포함됩니다."},
     {"id":"report","title":"성장 리포트","usage":"주간 그래프에서 강의와 복습 시간을 비교합니다."},
-    {"id":"backup","title":"설정","usage":"전체 백업을 개인 저장소에 보관합니다. 교재 PDF는 별도 보관합니다."}
+    {"id":"backup","title":"설정","usage":"전체 백업을 개인 저장소에 보관합니다. 교재 PDF는 별도 보관합니다. 연습장 포함 백업은 1.6.0 이상에서 복원합니다."}
   ]
 }

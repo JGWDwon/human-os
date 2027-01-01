@@ -6,6 +6,27 @@ import java.nio.file.*;
 import static kr.humanos.study.orbit36.Data.*;
 public class Check{
  static JSONObject read(String path)throws Exception{return new JSONObject(Files.readString(Path.of(path)));}
+ static void reviewHistory(JSONObject map,JSONObject guide,String sub)throws Exception{
+   Data d=new Data(obj(),map,guide,obj());LocalDate date=LocalDate.of(2027,1,1);
+   d.register(sub,"1",1,1,date);
+   List<Round> rounds=d.range(date,date.plusDays(31));
+   Round day1=rounds.get(0),day4=rounds.get(1),day7=rounds.get(2),day14=rounds.get(3),day30=rounds.get(4);
+   Q a=d.queue(day1).get(0),b=d.queue(day1).get(1);
+   d.mark(day1,a,"△");d.mark(day4,a,"×");d.mark(day7,a,"—");
+   assert pending(d.grade(day7,a,7))&&d.queue(day14).size()==1;
+   d.mark(day7,a,"○");assert d.queue(day14).isEmpty();
+   d.mark(day7,a,"×");d.mark(day14,a,"△");d.mark(day7,a,"○");
+   assert d.queue(day14).size()==1&&d.queue(day30).get(0).text().equals(a.text());
+   d.mark(day30,a,"○");d.mark(day14,a,"○");d.mark(day7,b,"×");d.mark(day14,b,"×");
+   List<Q> obj=new ArrayList<>();for(Q q:d.queue(day4))if(q.obj())obj.add(q);
+   assert !obj.isEmpty();for(Q q:obj)d.mark(day4,q,"○");
+   Q first=obj.get(0);assert day4.at(4,false).getJSONObject("objectiveChecks").getBoolean(first.pid);
+   d.mark(day4,first,"—");assert !day4.at(4,false).getJSONObject("objectiveChecks").getBoolean(first.pid);
+   Data restored=new Data(new JSONObject(d.pack()),map,guide,obj());
+   Round test=restored.range(day30.date(),day30.date()).get(0);List<Q> sample=restored.queue(test);
+   assert sample.size()==1&&sample.get(0).text().equals(a.text())&&restored.grade(test,sample.get(0),30).equals("○");
+   System.out.println(sub+" Day 14 fallback, Day 30 stability and pending objective checks passed");
+ }
  public static void main(String[] argv)throws Exception{
   JSONObject guide=read("assets/guide.json"),map=read("assets/map.json");
   if(argv.length>0){
@@ -19,6 +40,7 @@ public class Check{
    System.out.println("roundtrip passed");for(Round a:copy.range(null,LocalDate.of(2200,1,1)))copy.queue(a);
   }
   for(String sub:new String[]{FIN,COST}){
+   reviewHistory(map,guide,sub);
    Data d=new Data(obj(),map,guide,obj());LocalDate date=LocalDate.of(2027,1,1);int count=(sub.equals(FIN)?70:35);
    d.register(sub,"1–2",1,count,date);
    List<Round> all=d.range(date,date.plusDays(31));assert all.size()==5;

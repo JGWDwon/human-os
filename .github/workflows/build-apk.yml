@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  VERSION: 1.5.0
-  VERSION_CODE: "10500"
+  VERSION: 1.6.0
+  VERSION_CODE: "10600"
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -42,8 +42,46 @@ jobs:
         with:
           name: human-os-debug-apk
           path: app-debug.apk
+  tablet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install over 1.5.0 and check the six main screens
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          image="system-images;android-34;google_apis;x86_64"
+          if ! test -r /dev/kvm || ! test -w /dev/kvm; then
+            sudo chown "$(id -u)" /dev/kvm
+          fi
+          sdkmanager "$image" "emulator" "platform-tools" > "$RUNNER_TEMP/sdk-install.log"
+          echo no | avdmanager create avd -n study -k "$image" --force
+          adb start-server
+          emulator -avd study -port 5554 -no-snapshot -no-window -no-boot-anim -no-audio -gpu swiftshader_indirect -camera-back none -camera-front none -skin 1400x876 -memory 2048 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          export ANDROID_SERIAL=emulator-5554
+          trap 'kill "$pid" || true' EXIT
+          trap 'tail -40 "$RUNNER_TEMP/emulator.log"; adb logcat -d -b crash | tail -40' ERR
+          timeout 125 adb wait-for-device
+          timeout 210 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == "1" ]]; do sleep 3; done'
+          adb shell wm size 1400x876
+          adb shell wm density 160
+          adb shell input keyevent 82
+          adb shell wm dismiss-keyguard
+          adb shell settings put global animator_duration_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global window_animation_scale 0
+          python3 native/tests/upgrade.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tablet-upgrade-screens
+          path: tablet-evidence/*.png
+          retention-days: 7
   publish:
-    needs: verify
+    needs: [verify, tablet]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -61,5 +99,5 @@ jobs:
           sha=$(sha256sum "dist/HumanOS-$VERSION.apk" | cut -d ' ' -f1)
           jq -n --arg version "$VERSION" --argjson code "$VERSION_CODE" --arg sha256 "$sha" '{version:$version, code:$code, sha256:$sha256}' > human-os-update.json
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" "dist/HumanOS-$VERSION.apk" "dist/HumanOS-$VERSION.apk.sha256" human-os-update.json --target "$GITHUB_SHA" --title "Human OS $VERSION" --notes "교재 필기 도구와 복습 기록을 개편했습니다. 공부방에서 수면과 한 줄 일기를 기록하고 교재 표지와 주간 리포트를 확인할 수 있습니다." --latest
+            gh release create "$tag" "dist/HumanOS-$VERSION.apk" "dist/HumanOS-$VERSION.apk.sha256" human-os-update.json --target "$GITHUB_SHA" --title "Human OS $VERSION" --notes "모눈 연습장과 GPT 질문 바로가기, 복습 이어풀기와 회복지원 화면을 개선했습니다. 이전 백업을 읽을 수 있으며 연습장이 담긴 백업은 1.6.0 이상에서 복원하세요." --latest
           fi

@@ -66,7 +66,7 @@ final class Data{
  }
  boolean holiday(LocalDate date){String s=date.toString();for(JSONObject v:list(vacations)){String a=v.optString("startDate",v.optString("date","")),b=v.optString("endDate",a);if(a.length()==10&&s.compareTo(a)>=0&&s.compareTo(b)<=0)return true;}return false;}
  LocalDate adjust(LocalDate d){for(int i=0;i<730&&holiday(d);i++)d=d.plusDays(1);return d;}
- JSONObject pattern(String s,int n){return cat.optJSONObject(s).optJSONObject(""+n);}
+ JSONObject pattern(String s,int n){JSONObject catalog=cat.optJSONObject(s);return catalog==null?null:catalog.optJSONObject(""+n);}
  Set<Integer> used(String s){Set<Integer> set=new HashSet<>();for(JSONObject r:list(records))if(s.equals(r.optString("subject"))&&find(lectures,r.optString("id"))!=null)for(JSONObject p:list(r.optJSONArray("patterns")))if(!p.optBoolean("archived"))set.add(num(p));return set;}
  void register(String sub,String name,int lo,int hi,LocalDate date){
    if(name.trim().isEmpty()||lo<1||hi<lo)throw new IllegalArgumentException("강의명과 범위를 확인해 주세요.");
@@ -108,16 +108,15 @@ final class Data{
    }out.sort(Comparator.comparing(Round::date));return out;
  }
  static class Q{
-   int n,page,i,first;String code,pid;
-   Q(JSONObject p,int e,int pg,String c,int d){n=num(p);pid=p.optString("id");page=pg;i=e;code=c;first=d;}
+   int n,page,i,first;String code,pid;final int questionCount;
+   Q(JSONObject p,int e,int pg,String c,int d){n=num(p);pid=p.optString("id");questionCount=p.optInt("questionCount",2);page=pg;i=e;code=c;first=d;}
    boolean obj(){return i<0;}
    String text(){return obj()?code:"예제 "+(i+1);}
    String key(Round a,int d){return a.l.optString("id")+"."+n+"."+d+"."+code;}
  }
- int count(Round a,Q q){JSONObject p=find(a.f.optJSONArray("patterns"),q.pid);return p==null?2:p.optInt("questionCount",2);}
  String extra(Round a,Q q,int d){return a.key().split(":")[0]+".extra."+q.pid+"."+q.i+"."+d;}
  String grade(Round a,Q q,int d){
-   if(!q.obj()&&q.i>=count(a,q))return marks.optString(extra(a,q,d),"");
+   if(!q.obj()&&q.i>=q.questionCount)return marks.optString(extra(a,q,d),"");
    if(q.obj())return marks.optString(q.key(a,d),"");
    JSONObject r=a.at(d,false);if(r==null||r.optJSONObject("marks")==null)return "";
    JSONArray m=r.optJSONObject("marks").optJSONArray(q.pid);
@@ -130,7 +129,7 @@ final class Data{
     if(a.day()==4||a.day()==7){
       boolean done=true;
       for(Q z:queue(a))if(z.obj()&&z.pid.equals(q.pid)){
-        String g=grade(a,z,a.day());if(g.isEmpty()||g.equals("—")){done=false;break;}
+        String g=grade(a,z,a.day());if(pending(g)){done=false;break;}
       }
       JSONObject round=a.at(a.day(),true);
       if(done||round.optBoolean("orbitChecked_"+q.pid)){
@@ -140,10 +139,21 @@ final class Data{
     }
     return;
    }
-   if(q.i>=count(a,q)){set(marks,extra(a,q,a.day()),m);return;}
-   JSONArray ar=arr(child(a.at(a.day(),true),"marks"),q.pid);while(ar.length()<count(a,q))ar.put(JSONObject.NULL);ar.put(q.i,m.isEmpty()?JSONObject.NULL:m);
+   if(q.i>=q.questionCount){set(marks,extra(a,q,a.day()),m);return;}
+   JSONArray ar=arr(child(a.at(a.day(),true),"marks"),q.pid);while(ar.length()<q.questionCount)ar.put(JSONObject.NULL);ar.put(q.i,m.isEmpty()?JSONObject.NULL:m);
  }
+ static boolean pending(String m){return m.isEmpty()||m.equals("—");}
  boolean retry(String m){return "△".equals(m)||"×".equals(m);}
+ String lastExample(Round a,Q q){
+   for(int i=2;i>=0;i--){String m=grade(a,q,DAYS[i]);if(!pending(m))return m;}
+   return "";
+ }
+ int priority(Round a,Q q){
+   // A correction to an earlier round must not replace an already answered Day 30 question.
+   if(!pending(grade(a,q,30)))return -1;
+   if(retry(grade(a,q,14)))return 0;
+   return retry(q.obj()?grade(a,q,q.first):lastExample(a,q))?1:2;
+ }
  List<Q> queue(Round a){
    List<Q> qs=new ArrayList<>();int d=a.day();if(a.f==null||cat.optJSONObject(a.sub())==null)return qs;
    for(JSONObject p:list(a.f.optJSONArray("patterns"))){
@@ -151,12 +161,12 @@ final class Data{
     JSONObject c=pattern(a.sub(),num(p));if(c==null)continue;
     JSONArray pages=c.optJSONArray("pages");
     for(int i=0;i<pages.length()-1;i++){
-     Q q=new Q(p,i,pages.optInt(i+1),"",0);String last=grade(a,q,7);if(last.isEmpty())last=grade(a,q,4);if(last.isEmpty())last=grade(a,q,1);
-     if(d!=14||retry(last))qs.add(q);
+     Q q=new Q(p,i,pages.optInt(i+1),"",0);
+     if(d!=14||retry(lastExample(a,q))||!pending(grade(a,q,14)))qs.add(q);
     }
     for(JSONObject o:list(c.optJSONArray("obj"))){
      Q q=new Q(p,-1,o.optInt("page"),o.optString("code"),o.optInt("day"));
-     if(d==30||d==q.first||d==14&&retry(grade(a,q,q.first)))qs.add(q);
+     if(d==30||d==q.first||d==14&&(retry(grade(a,q,q.first))||!pending(grade(a,q,14))))qs.add(q);
     }
    }
    if(d==30){
@@ -164,8 +174,9 @@ final class Data{
     Map<String,List<Q>> pools=new LinkedHashMap<>();for(Q q:qs)pools.computeIfAbsent(q.pid,k->new ArrayList<>()).add(q);
     for(List<Q> pool:pools.values()){
      Collections.shuffle(pool,new Random((a.key()+pool.get(0).pid).hashCode()));
-     pool.sort(Comparator.comparingInt(q->retry(grade(a,q,14))?0:retry(grade(a,q,q.obj()?q.first:7))?1:2));
-     test.add(pool.get(0));
+     Q best=null;int rank=Integer.MAX_VALUE;
+     for(Q q:pool){int value=priority(a,q);if(value<rank){best=q;rank=value;}}
+     test.add(best);
     }return test;
    }
    return qs;

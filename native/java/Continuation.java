@@ -12,16 +12,19 @@ final class Continuation {
  static void remember(Study s){
   Paper p=s.paper;
   if(p==null||s.page<1||!s.screen.equals("reader")||p.image==null)return;
-  s.prefs.edit().putString("openBook",s.key).putInt("openPage",s.page)
+  s.prefs.edit().putString("readerSession",s.end>0?s.timerId:"").putString("returnBook",s.key).putString("openBook",s.key).putInt("openPage",s.page)
    .putString("openRound",s.review==null?"":s.review.key())
    .putString("openQ",s.review==null?"":point(s.queue.get(s.idx),s.review))
    .putString("openMode",s.kind).putInt("openPattern",s.pat)
-   .putFloat("openZoom",p.zoom).putFloat("openX",!Float.isNaN(p.relativeX)?p.relativeX:p.cx/Math.max(1,p.getWidth()))
-   .putFloat("openY",!Float.isNaN(p.relativeX)?p.relativeY:p.cy/Math.max(1,p.getWidth())).putBoolean("openFull",s.fullscreen).apply();
+   .putFloat("openZoom",p.zoom).putBoolean("pageUnits",true).putFloat("openX",!Float.isNaN(p.relativeX)?p.relativeX:p.cx/Math.max(1f,p.widthBase()))
+   .putFloat("openY",!Float.isNaN(p.relativeX)?p.relativeY:p.cy/Math.max(1f,p.widthBase())).putBoolean("openFull",s.fullscreen).apply();
  }
- static boolean resume(Study s){
+ static boolean resume(Study s){return restoreView(s,false);}
+ static boolean backToTask(Study s){return restoreView(s,true);}
+ static boolean restoreView(Study s,boolean byButton){
+  if(byButton&&(s.end<=0||!s.timerId.equals(s.prefs.getString("readerSession",""))))return false;
   SharedPreferences p=s.prefs;
-  String k=p.getString("openBook",""),id=p.getString("openRound",""),subject=k.startsWith("cost")?COST:FIN;
+  String k=p.getString(byButton?"returnBook":"openBook",""),id=p.getString("openRound",""),subject=k.startsWith("cost")?COST:FIN;
   int pg=p.getInt("openPage",0);
   if(!k.matches("(cost|finance)[PQ]")||!s.has(k)||pg<1||pg>p.getInt(k+"count",0))return false;
   if(s.end>0&&(!id.equals(s.timerKey)||!subject.equals(s.timerSub)))return false;
@@ -44,18 +47,20 @@ final class Continuation {
   if(list==null)return new File[0];
   Arrays.sort(list,Comparator.comparing(File::getName).reversed());return list;
  }
- static void create(File root,String json,LocalDate day)throws Exception{
+ static void create(File root,String json,LocalDate day)throws Exception{create(root,json,day,Backup.generation);}
+ static void create(File root,String json,LocalDate day,long generation)throws Exception{
   File out=new File(root,"auto-"+day+".zip"),tmp=new File(root,".auto.tmp");
   try{
    if(root.getUsableSpace()<32L*1024*1024)throw new IOException();
    try(FileOutputStream dest=new FileOutputStream(tmp)){Backup.save(root,json,dest,null);}
+   if(generation!=Backup.generation)return;
    if(!tmp.renameTo(out))throw new IOException();
    File[] list=history(root);for(int i=3;i<list.length;i++)list[i].delete();
   }finally{tmp.delete();}
  }
  static void schedule(Study s){
   if(s.data==null||!s.prefs.getBoolean("autoEnabled",true))return;
-  if(s.screen.equals("reader")&&s.paper!=null&&!s.paper.flush())return;
+  if(!s.flushPages())return;
   if(!s.file("study").exists()){
    File[] ink=s.getFilesDir().listFiles(f->f.getName().matches(Backup.INK));
    if(ink==null||ink.length==0)return;
@@ -63,11 +68,12 @@ final class Continuation {
   File root=s.getFilesDir();SharedPreferences prefs=s.prefs;
   LocalDate day=LocalDate.now();File out=new File(root,"auto-"+day+".zip");
   if(out.exists()&&Math.abs(System.currentTimeMillis()-out.lastModified())<1800000L)return;
-  String json=s.data.pack();
+  long generation=Backup.generation;String json=s.data.pack();
   worker.execute(()->{
    if(!prefs.getBoolean("autoEnabled",true)||out.exists()&&Math.abs(System.currentTimeMillis()-out.lastModified())<1800000L)return;
-   try{create(root,json,day);prefs.edit().remove("autoFailed").apply();}
-   catch(Exception e){prefs.edit().putBoolean("autoFailed",true).apply();}
+   if(generation!=Backup.generation)return;
+   try{create(root,json,day,generation);prefs.edit().remove("autoFailed").apply();}
+   catch(Exception e){if(generation==Backup.generation)prefs.edit().putBoolean("autoFailed",true).apply();}
   });
  }
 }

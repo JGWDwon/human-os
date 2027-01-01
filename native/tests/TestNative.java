@@ -33,19 +33,30 @@ public class TestNative {
   input(p,261,1,400,350,2);input(p,2,1,400,200,2);input(p,262,1,400,200,2);Assert.assertEquals(-150f,p.cy,.01f);
   input(p,261,1,400,350,2);input(p,2,1,200,350,2);input(p,262,1,200,350,2);Assert.assertEquals(1,turned[0]);
  }
+ Bitmap examplePage(Study s){
+  Bitmap img=Bitmap.createBitmap(800,1100,Bitmap.Config.ARGB_8888);Canvas cv=new Canvas(img);cv.drawColor(Color.WHITE);
+  Paint p=new Paint(3);p.setTypeface(s.faceFont);p.setColor(0xffedf5f9);cv.drawRect(36,40,764,128,p);
+  p.setColor(0xff13607b);p.setTextSize(25);cv.drawText("예제  02      제조원가의 흐름",64,92,p);
+  p.setTextSize(21);p.setColor(0xff203044);cv.drawText("다음 자료를 이용해 당기제품제조원가를 구하시오.",64,195,p);
+  String[] rows={"기초 재공품","직접재료원가","직접노무원가","제조간접원가","기말 재공품"};
+  String[] amounts={"120,000","350,000","280,000","180,000","90,000"};
+  for(int i=0;i<5;i++){p.setColor(0xffd3dce0);cv.drawLine(65,247+52*i,720,247+52*i,p);p.setColor(0xff283845);
+   cv.drawText(rows[i],86,281+52*i,p);cv.drawText(amounts[i]+" 원",538,281+52*i,p);}
+  p.setColor(0xffb1bac0);cv.drawLine(65,507,720,507,p);return img;
+ }
  void shot(Study s,String id)throws Exception{
   s.body.animate().cancel();s.body.setAlpha(1f);s.body.setTranslationY(0);View v=s.frame;int w=2800,h=1752;
   v.measure(View.MeasureSpec.makeMeasureSpec(w,1073741824),View.MeasureSpec.makeMeasureSpec(h,1073741824));
   v.layout(0,0,w,h);
   Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
-  v.draw(new Canvas(b));try(FileOutputStream f=new FileOutputStream("/tmp/"+id+".png")){b.compress(Bitmap.CompressFormat.PNG,100,f);}
+  v.draw(new Canvas(b));try(FileOutputStream f=new FileOutputStream("/tmp/"+id+".png")){b.compress(Bitmap.CompressFormat.PNG,100,f);}b.recycle();
  }
  void dialogShot(View v,String id)throws Exception{
   int w=1660,h=1470;
   v.measure(View.MeasureSpec.makeMeasureSpec(w,1073741824),View.MeasureSpec.makeMeasureSpec(h,1073741824));
   v.layout(0,0,w,h);
   Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
-  v.draw(new Canvas(b));try(FileOutputStream f=new FileOutputStream("/tmp/"+id+".png")){b.compress(Bitmap.CompressFormat.PNG,100,f);}
+  v.draw(new Canvas(b));try(FileOutputStream f=new FileOutputStream("/tmp/"+id+".png")){b.compress(Bitmap.CompressFormat.PNG,100,f);}b.recycle();
  }
  void waitIO(Study s)throws Exception{
   s.io.submit(()->{}).get(10,java.util.concurrent.TimeUnit.SECONDS);
@@ -82,10 +93,46 @@ public class TestNative {
   Assert.assertEquals("△",s.data.marks.getString("sample"));
   s.data.marks=old;s.save();page.delete();archive.delete();
  }
+ @Test public void timeoutAndNotifications45()throws Exception{
+  var c=Robolectric.buildActivity(Study.class);
+  Study s=c.get();s.getAssets().addAssetPath(new File("../native/build/HumanOS.apk").getCanonicalPath());c.create().start().resume().visible();
+  s.prefs.edit().putBoolean("autoEnabled",false).apply();s.kind="lecture";s.sub=Data.FIN;
+  s.startFocus("");s.end=System.currentTimeMillis()-500;s.start=s.end-1800000;
+  s.prefs.edit().putLong("start",s.start).putLong("end",s.end).apply();
+  String id=s.timerId;
+  var alarm=new FocusAlarm();var manager=s.getSystemService(android.app.NotificationManager.class);
+  Assert.assertEquals(android.app.NotificationManager.IMPORTANCE_HIGH,manager.getNotificationChannel(FocusAlarm.CHANNEL).getImportance());
+  Study.visible=true;alarm.onReceive(s,null);Assert.assertEquals(0,manager.getActiveNotifications().length);
+  Study.visible=false;alarm.onReceive(s,null);Assert.assertEquals(1,manager.getActiveNotifications().length);
+  Study.visible=true;s.timeUp();Assert.assertEquals(0L,s.end);Assert.assertEquals(0,manager.getActiveNotifications().length);
+  var finished=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+  Assert.assertTrue(finished.isShowing());java.util.ArrayList<View> options=new java.util.ArrayList<>();
+  finished.getWindow().getDecorView().findViewsWithText(options,"강의 완료",View.FIND_VIEWS_WITH_TEXT);Assert.assertEquals(1,options.size());finished.dismiss();
+  Assert.assertFalse(s.prefs.contains("unwrittenEnd"));
+  int total=0;for(int i=0;i<2;i++)total+=s.data.total(s.today().minusDays(i));Assert.assertEquals(30,total);
+  s.prefs.edit().putLong("start",System.currentTimeMillis()-1800000).putLong("end",System.currentTimeMillis()+5000).putString("id",id).putLong("unwrittenEnd",System.currentTimeMillis()).apply();
+  c.pause().stop().destroy();var again=Robolectric.buildActivity(Study.class);Study next=again.get();
+  next.getAssets().addAssetPath(new File("../native/build/HumanOS.apk").getCanonicalPath());again.create().start().resume().visible();
+  Assert.assertEquals(0L,next.end);Assert.assertEquals(30,next.data.total(next.today())+next.data.total(next.today().minusDays(1)));
+  again.pause().stop().destroy();
+ }
+ @Test @Config(qualifiers="w700dp-h876dp-land-xhdpi") public void splitWindow45()throws Exception{
+  var c=Robolectric.buildActivity(Study.class);Study s=c.get();
+  s.getAssets().addAssetPath(new File("../native/build/HumanOS.apk").getCanonicalPath());
+  c.create().start().resume().visible();s.prefs.edit().putBoolean("autoEnabled",false).apply();
+  Data d=s.data;LocalDate t=LocalDate.now();for(int i=1;i<13;i++)d.register(Data.FIN,"범위 "+i,i,i,t);
+  for(Runnable tab:new Runnable[]{s::home,s::board,s::shelf,s::report,s::recovery,s::settings}){
+   tab.run();s.frame.measure(View.MeasureSpec.makeMeasureSpec(1400,1073741824),View.MeasureSpec.makeMeasureSpec(1752,1073741824));
+   s.frame.layout(0,0,1400,1752);Assert.assertTrue(s.compact);Assert.assertTrue(s.body.getHeight()>0);
+  }
+  s.board();Assert.assertNotNull(s.chosen);s.reviewLog(s.chosen);
+  var box=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();Assert.assertTrue(box.isShowing());box.dismiss();
+  c.pause().stop().destroy();
+ }
  @Test public void releaseManifest()throws Exception{
   String sha=String.join("",java.util.Collections.nCopies(64,"b"));
-  org.json.JSONObject j=Data.obj("code",10500,"version","1.5.0","sha256",sha);
-  Assert.assertTrue(new Updates.Release(j).url().endsWith("/android-v1.5.0/HumanOS-1.5.0.apk"));
+  org.json.JSONObject j=Data.obj("code",10600,"version","1.6.0","sha256",sha);
+  Assert.assertTrue(new Updates.Release(j).url().endsWith("/android-v1.6.0/HumanOS-1.6.0.apk"));
   Assert.assertFalse(Updates.allowed(new java.net.URL("http://github.com")));
   Assert.assertFalse(Updates.allowed(new java.net.URL("https://github.com.example.org")));
   Assert.assertTrue(Updates.allowed(new java.net.URL("https://release-assets.githubusercontent.com")));
@@ -119,7 +166,7 @@ public class TestNative {
   var root=popup.getWindow().getDecorView();
   root.measure(View.MeasureSpec.makeMeasureSpec(1340,1073741824),View.MeasureSpec.makeMeasureSpec(1680,1073741824));root.layout(0,0,1340,1680);
   Bitmap view=Bitmap.createBitmap(1340,1680,Bitmap.Config.ARGB_8888);root.draw(new Canvas(view));
-  try(FileOutputStream f=new FileOutputStream("/tmp/batch41.png")){view.compress(Bitmap.CompressFormat.PNG,100,f);}
+  try(FileOutputStream f=new FileOutputStream("/tmp/batch41.png")){view.compress(Bitmap.CompressFormat.PNG,100,f);}view.recycle();
   popup.dismiss();
   s.changeTheme();Assert.assertTrue(s.light());Assert.assertEquals("week",s.screen);shot(s,"light41");s.changeTheme();
   s.shelf();shot(s,"orbit-shelf");Study.Work work=s.busy("재무 패턴 연결");s.update(work,"1 / 3   PDF 저장 중","64 MB / 100 MB",64);Assert.assertEquals(64,work.progress.getProgress());s.finishWork(work,()->{});Assert.assertNull(s.work);
@@ -129,7 +176,7 @@ public class TestNative {
   // Robolectric API 34 has no working platform pdfium. Exercise the cache path using a pre-rendered page.
   Bitmap bmp=BitmapFactory.decodeFile("../native/tests/fixture.png");Assert.assertEquals(800,bmp.getWidth());s.cache.put("financeP:1",bmp);
   s.prefs.edit().putInt("financePcount",2).apply();s.readBook("financeP");Assert.assertEquals(1,s.page);Assert.assertTrue(s.paper.permanent);s.startFocus("");Assert.assertEquals("종료",s.exitReader.getText().toString());shot(s,"reader36");s.high.performClick();Assert.assertEquals(1,s.paper.tool);s.penLabel.performClick();Assert.assertEquals(0,s.paper.tool);s.stop(false);s.question();Assert.assertTrue(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().isShowing());org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().dismiss();s.home();
-  s.startFocus("");long first=s.end;s.startFocus("");Assert.assertEquals(first,s.end);s.stop(false);Assert.assertEquals(0L,s.end);testInk(s);s.home();
+  s.startFocus("");long first=s.end;s.startFocus("");Assert.assertEquals(first,s.end);s.stop(false);Assert.assertEquals(0L,s.end);testInk(s);inkSafety45(s);s.home();
   s.reviewLog(active);var dialog44=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();dialogShot(dialog44.getWindow().getDecorView(),"record44");dialog44.dismiss();
   for(Runnable op:new Runnable[]{s::rules,s::holidays,()->s.manage(0),()->s.manage(2),()->s.reviewLog(active),()->s.editLife(t),()->s.normalForm("세법"),()->s.manualDay(t),s::pc,s::jot,()->s.lifeForm(1),s::redistribute,()->s.courseActions(active)}){
     op.run();var dlg=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
@@ -147,8 +194,22 @@ public class TestNative {
   s.review=active;s.queue=d.queue(active);s.idx=1;s.sub=active.sub();s.kind="review";
   Data.Q q=s.queue.get(1);s.pat=q.n;String k=s.bookKey(s.sub,q.obj());
   java.nio.file.Files.copy(book.toPath(),s.pdf(k).toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-  s.cache.put(k+":"+q.page,bmp);s.prefs.edit().putInt(k+"count",q.page).apply();
-  s.reader(k,q.page);s.paper.layout(0,0,1000,700);s.paper.zoom=2;s.paper.cx=80;s.paper.cy=-255;
+  s.cache.put(k+":"+q.page,examplePage(s));s.prefs.edit().putInt(k+"count",q.page).apply();
+  s.reader(k,q.page);s.startFocus(active.key());
+  shot(s,"reviewReader45");Assert.assertTrue(s.score(q,"△"));s.refreshGrade();Assert.assertTrue(s.gradeButtons.getChildAt(1).isSelected());
+  s.batch();var markTable=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();markTable.dismiss();
+  s.togglePad();Assert.assertNotNull(s.practice);shot(s,"pad45");
+  Paper pad=s.practice.pad;input(pad,0,2,100,100,1);input(pad,2,2,120,150,1);input(pad,1,2,150,200,1);
+  Assert.assertEquals(1,pad.lines.size());Assert.assertEquals(0,s.paper.lines.size());s.togglePad();Assert.assertNull(s.practice);
+  s.togglePad();Assert.assertEquals(1,s.practice.pad.lines.size());Assert.assertTrue(s.practice.pad.file.getName().equals("ink-pad-"+k+"-"+q.page));s.togglePad();
+  s.paper.zoom=1.4f;s.home();shot(s,"activeHome45");
+  java.util.ArrayList<View> currentViews=new java.util.ArrayList<>();
+  s.frame.findViewsWithText(currentViews,"4 / "+s.queue.size()+" 문항",View.FIND_VIEWS_WITH_TEXT);Assert.assertFalse(currentViews.isEmpty());
+  s.selected=t;s.pickKey=active.key();s.board();
+  Assert.assertEquals(q.text(),s.readingTask(s.chosen,d.queue(s.chosen)).text());
+  currentViews.clear();s.frame.findViewsWithText(currentViews,q.text()+" 계속",View.FIND_VIEWS_WITH_TEXT);
+  Assert.assertFalse(currentViews.isEmpty());s.home();s.resume();
+  Assert.assertEquals("reader",s.screen);Assert.assertEquals(q.page,s.page);Assert.assertEquals(1,s.idx);Assert.assertEquals(1.4f,s.paper.zoom,.01f);s.paper.layout(0,0,1000,700);s.paper.zoom=2;s.paper.cx=80;s.paper.cy=-255;
   s.startFocus(active.key());long ends=s.end;
   c.pause().stop().destroy();
   var again=Robolectric.buildActivity(Study.class);
@@ -169,5 +230,54 @@ public class TestNative {
   reopened.home();reopened.prefs.edit().putString("openBook","financeP").putString("openRound","gone").apply();
   Assert.assertFalse(Continuation.resume(reopened));
   again.pause().stop().destroy();
+ }
+ @Test public void backupAndScheduling45()throws Exception{
+  var c=Robolectric.buildActivity(Study.class);
+  Study s=c.get();s.getAssets().addAssetPath(new File("../native/build/HumanOS.apk").getCanonicalPath());c.create().start().resume().visible();
+  Data d=s.data;LocalDate today=LocalDate.of(2026,11,2);
+  d.register(Data.FIN,"1",1,1,today);Records records=new Records(d);
+  Assert.assertTrue(records.plan(today,true,2).isEmpty());
+  d.register(Data.COST,"2",2,2,today.minusDays(1));
+  var plan=records.plan(today,false,1);
+  Assert.assertEquals(1,plan.size());Assert.assertEquals(today.plusDays(1),plan.values().iterator().next());
+  long from=today.minusDays(1).atTime(23,50).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+  d.focus(from,from+1200000L,Data.FIN,"lecture","late",true);
+  try{records.manual(today,LocalTime.of(0,1),LocalTime.of(0,20),Data.FIN,"lecture");Assert.fail();}catch(IllegalArgumentException expected){}
+  records.manual(today,LocalTime.of(0,10),LocalTime.of(0,20),Data.FIN,"lecture");
+  Assert.assertEquals(10,d.total(today));
+  File pad=s.file("ink-pad-financeP-1"),page=s.file("ink-financeP-1");
+  java.nio.file.Files.write(pad.toPath(),new byte[4]);s.save();
+  ByteArrayOutputStream out=new ByteArrayOutputStream();Backup.save(s.getFilesDir(),d.pack(),out,null);
+  Backup b=new Backup(s);b.load(new ByteArrayInputStream(out.toByteArray()),null);
+  Assert.assertTrue(pad.delete());b.apply(Backup.PAGES);Assert.assertEquals(4,pad.length());Assert.assertSame(d,s.data);
+  String original=s.data.pack();File pending=s.file(Backup.PENDING);Assert.assertTrue(pending.mkdir());
+  Backup.stage(pending,pad);Backup.stage(pending,page);Backup.stage(pending,s.file("study"));
+  java.nio.file.Files.write(pad.toPath(),new byte[12]);java.nio.file.Files.write(page.toPath(),new byte[4]);Study.write(s.file("study"),"{}");
+  Backup.recover(s);Backup.recover(s);
+  Assert.assertEquals(4,pad.length());Assert.assertFalse(page.exists());Assert.assertEquals(original,Study.read(new FileInputStream(s.file("study"))));
+  Assert.assertFalse(pending.exists());s.prefs.edit().putBoolean("autoEnabled",false).apply();c.pause().stop().destroy();
+ }
+ void inkSafety45(Study s)throws Exception{
+  int[] turned={0};Paper p=new Paper(s,v->turned[0]+=v);
+  s.frame.removeAllViews();s.frame.addView(p);
+  Bitmap page=Bitmap.createBitmap(800,1100,Bitmap.Config.ARGB_8888);
+  File f=new File(s.getCacheDir(),"ink-cancel45");
+  p.bind(page,f);p.layout(0,0,700,600);p.draw(new Canvas(page));
+  input(p,0,2,100,100,1);input(p,1,2,210,100,1);
+  Assert.assertEquals(1,p.lines.size());p.tool=4;
+  input(p,0,2,150,100,1);Assert.assertEquals(0,p.lines.size());
+  Assert.assertTrue(p.flush());input(p,3,2,150,100,1);
+  Assert.assertEquals(1,p.lines.size());Assert.assertEquals(1,p.undo.size());
+  p.bind(page,f);Assert.assertEquals(1,p.lines.size());
+  input(p,0,2,150,100,1);input(p,1,2,150,100,1);Assert.assertTrue(p.lines.isEmpty());
+  p.undo(false);Assert.assertEquals(1,p.lines.size());Assert.assertTrue(p.flush());
+  p.zoom=2;p.locked=true;p.draw(new Canvas(page));
+  input(p,261,1,400,350,2);input(p,2,1,200,350,2);input(p,262,1,200,350,2);
+  Assert.assertEquals(0,turned[0]);Assert.assertEquals(-200f,p.cx,.01f);
+  File invalid=new File(s.getCacheDir(),"ink-malformed45");
+  try(DataOutputStream bad=new DataOutputStream(new FileOutputStream(invalid))){bad.writeInt(-1);}
+  p.bind(page,invalid);Assert.assertNull(p.file);
+  p.tool=0;input(p,0,2,100,100,1);input(p,1,2,200,100,1);
+  Assert.assertTrue(p.lines.isEmpty());Assert.assertEquals(4L,invalid.length());
  }
 }
