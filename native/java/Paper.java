@@ -22,7 +22,7 @@ final class Paper extends View{
  private Stroke pen;
  Paper(Context c,Turn t){super(c);turn=t;density=getResources().getDisplayMetrics().density;setBackgroundColor(0xff262939);}
  void bind(Bitmap b,File f){
-  image=b;file=f;cx=cy=0;pen=null;touches=0;if(!locked)zoom=1;
+  if(!flush()){dirty=false;pending=null;}relativeX=Float.NaN;image=b;file=f;cx=cy=0;pen=null;touches=0;if(!locked)zoom=1;
   undo.clear();redo.clear();lines=new ArrayList<>();
   AtomicFile af=new AtomicFile(f);
   if(af.getBaseFile().exists())try(DataInputStream in=new DataInputStream(new BufferedInputStream(af.openRead()))){
@@ -34,18 +34,67 @@ final class Paper extends View{
   invalidate();
  }
  void error(String m){android.widget.Toast.makeText(getContext(),m,1).show();}
+ static final java.util.concurrent.ExecutorService writer=java.util.concurrent.Executors.newSingleThreadExecutor();
+ final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
+ final Runnable later=this::submit;
+ boolean dirty;
+ java.util.concurrent.Future<Boolean> pending;
+ int writes;
+ Runnable position=()->{};
  void save(){
-  invalidate();if(file==null)return;
-  AtomicFile af=new AtomicFile(file);FileOutputStream os=null;
+  invalidate();if(file==null||dirty)return;
+  dirty=true;main.postDelayed(later,400);
+ }
+ void submit(){
+  main.removeCallbacks(later);if(!dirty)return;
+  dirty=false;File dest=file;ArrayList<Stroke> snapshot=new ArrayList<>(lines);writes++;
+  pending=writer.submit(()->{
+   try{write(dest,snapshot);return true;}
+   catch(Exception e){main.post(()->error("필기 저장 실패 · 저장 공간을 확인하세요."));return false;}
+  });
+ }
+ boolean flush(){
+  submit();if(pending==null)return true;
+  try{if(!pending.get()){dirty=true;return false;}pending=null;return true;}catch(Exception e){dirty=true;return false;}
+ }
+ static void write(File dest,ArrayList<Stroke> snapshot)throws IOException{
+  AtomicFile af=new AtomicFile(dest);FileOutputStream os=null;
   try{os=af.startWrite();DataOutputStream o=new DataOutputStream(new BufferedOutputStream(os));
-   o.writeInt(lines.size());
-   for(Stroke s:lines){o.writeInt(s.mode);o.writeInt(s.color);o.writeBoolean(s.keep);o.writeInt(s.points.size());for(PointF p:s.points){o.writeFloat(p.x);o.writeFloat(p.y);}}
+   o.writeInt(snapshot.size());
+   for(Stroke s:snapshot){o.writeInt(s.mode);o.writeInt(s.color);o.writeBoolean(s.keep);o.writeInt(s.points.size());for(PointF p:s.points){o.writeFloat(p.x);o.writeFloat(p.y);}}
    o.flush();af.finishWrite(os);
-  }catch(Exception e){if(os!=null)af.failWrite(os);error("필기 저장 실패 · 저장 공간을 확인하세요.");}
+  }catch(IOException e){if(os!=null)af.failWrite(os);throw e;}
  }
  void checkpoint(){undo.add(new ArrayList<>(lines));if(undo.size()>30)undo.removeFirst();redo.clear();}
  void undo(boolean forward){ArrayDeque<ArrayList<Stroke>> a=forward?redo:undo,b=forward?undo:redo;if(!a.isEmpty()){b.add(lines);lines=a.removeLast();save();}}
- void wipe(){checkpoint();lines.removeIf(s->!s.keep);save();}
+ File trash(){return new File(file.getParentFile(),"removed-"+file.getName());}
+ void wipe(){
+  if(file==null)return;
+  ArrayList<Stroke> removed=new ArrayList<>();for(Stroke s:lines)if(!s.keep)removed.add(s);
+  if(removed.isEmpty()){error("이 쪽에 지울 풀이가 없어요.");return;}
+  try{
+   write(trash(),removed);
+   File[] recent=file.getParentFile().listFiles(f->f.getName().matches("removed-"+Backup.INK));
+   if(recent!=null){Arrays.sort(recent,Comparator.comparingLong(File::lastModified).reversed());for(int i=10;i<recent.length;i++)if(!recent[i].equals(trash()))recent[i].delete();}
+  }catch(IOException e){error("복구용 사본을 만들지 못해 풀이를 유지했어요.");return;}
+  checkpoint();lines.removeIf(s->!s.keep);save();error("이 쪽의 풀이를 지웠어요 · 풀이 복구로 되살릴 수 있어요.");
+ }
+ boolean recover(){
+  if(file==null||!trash().isFile()){error("이 쪽에 복구할 풀이가 없어요.");return false;}
+  try{
+   InkCheck.validate(trash());
+   Paper old=new Paper(getContext(),turn);old.bind(image,trash());if(old.file==null)return false;
+   HashSet<String> known=new HashSet<>();for(Stroke s:lines)if(!s.keep)known.add(signature(s));
+   checkpoint();for(Stroke s:old.lines)if(!known.contains(signature(s)))lines.add(s);
+   save();if(!flush())return false;
+   trash().delete();error("기존 필기와 새 풀이를 유지하고 복구했어요.");return true;
+  }catch(Exception e){error("복구용 사본을 읽지 못했어요.");return false;}
+ }
+ String signature(Stroke s){
+  StringBuilder b=new StringBuilder().append(s.mode).append('/').append(s.color);
+  for(PointF p:s.points)b.append('/').append(p.x).append(',').append(p.y);
+  return b.toString();
+ }
  void drawStroke(Canvas c,Stroke s){
   if(s.points.isEmpty()||s.hidden)return;PointF p=s.points.get(0),q=s.points.get(s.points.size()-1);
   brush.setStyle(Paint.Style.STROKE);brush.setStrokeCap(Paint.Cap.ROUND);brush.setStrokeJoin(Paint.Join.ROUND);
@@ -54,7 +103,9 @@ final class Paper extends View{
   for(PointF a:s.points)path.lineTo(a.x,a.y);path.lineTo(q.x+.04f,q.y);c.drawPath(path,brush);
  }
  float ex=-1,ey;
+ float relativeX=Float.NaN,relativeY;
  protected void onDraw(Canvas c){
+  if(!Float.isNaN(relativeX)&&getWidth()>0){cx=relativeX*getWidth();cy=relativeY*getWidth();relativeX=Float.NaN;}
   if(image==null)return;
   float w=getWidth()*zoom,h=w*image.getHeight()/image.getWidth();float bound=Math.max(0,(w-getWidth())/2);
   cx=Math.max(-bound,Math.min(bound,cx));cy=Math.max(Math.min(0,getHeight()-h),Math.min(0,cy));
@@ -133,7 +184,7 @@ final class Paper extends View{
    }
    cx+=x-lastX;cy+=y-lastY;lastX=x;lastY=y;invalidate();
   }else if((act==1||act==6)&&count==touches){
-   touches=0;float dx=x-sx,dy=y-sy;
+   position.run();touches=0;float dx=x-sx,dy=y-sy;
    if(count==1&&Math.hypot(dx,dy)<8*density){
     PointF p=point(x,y);for(Stroke s:lines)if(s.mode==2&&near(s,p,15)){s.hidden=!s.hidden;invalidate();return true;}
     if(!locked&&zoom==1&&(x<getWidth()*.11||x>getWidth()*.89))turn.go(x<getWidth()/2?-1:1);

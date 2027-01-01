@@ -22,12 +22,19 @@ public class TestNative {
   File f=new File(s.getCacheDir(),"ink-test");p.bind(b,f);p.layout(0,0,700,600);p.draw(new Canvas(b));
   for(boolean keep:new boolean[]{true,false}){p.permanent=keep;input(p,0,2,100,100,1);input(p,2,2,155,100,1);input(p,1,2,210,100,1);}
   Assert.assertEquals(2,p.lines.size());p.wipe();Assert.assertEquals(1,p.lines.size());Assert.assertTrue(p.lines.get(0).keep);p.undo(false);Assert.assertEquals(2,p.lines.size());p.bind(b,f);Assert.assertEquals(2,p.lines.size());
+  Assert.assertEquals(1,p.writes);
+  p.wipe();p.bind(b,new File(s.getCacheDir(),"page2"));p.bind(b,f);
+  Assert.assertEquals(1,p.lines.size());input(p,0,2,150,200,1);input(p,1,2,255,200,1);
+  Assert.assertTrue(p.recover());Assert.assertEquals(3,p.lines.size());Assert.assertFalse(p.recover());
+  int before=p.writes;
+  for(int j=0;j<150;j++){input(p,0,2,110,j+80,1);input(p,1,2,200,j+80,1);}
+  p.bind(b,f);Assert.assertEquals(before+1,p.writes);Assert.assertEquals(153,p.lines.size());
   p.locked=true;input(p,0,1,400,350,1);input(p,2,1,100,100,1);input(p,1,1,100,100,1);Assert.assertEquals(0,turned[0]);Assert.assertEquals(0f,p.cy,.01f);
   input(p,261,1,400,350,2);input(p,2,1,400,200,2);input(p,262,1,400,200,2);Assert.assertEquals(-150f,p.cy,.01f);
   input(p,261,1,400,350,2);input(p,2,1,200,350,2);input(p,262,1,200,350,2);Assert.assertEquals(1,turned[0]);
  }
  void shot(Study s,String id)throws Exception{
-  View v=s.frame;int w=2800,h=1752;
+  s.body.animate().cancel();s.body.setAlpha(1f);s.body.setTranslationY(0);View v=s.frame;int w=2800,h=1752;
   v.measure(View.MeasureSpec.makeMeasureSpec(w,1073741824),View.MeasureSpec.makeMeasureSpec(h,1073741824));
   v.layout(0,0,w,h);
   Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
@@ -70,8 +77,8 @@ public class TestNative {
  }
  @Test public void releaseManifest()throws Exception{
   String sha=String.join("",java.util.Collections.nCopies(64,"b"));
-  org.json.JSONObject j=Data.obj("code",10300,"version","1.3.0","sha256",sha);
-  Assert.assertTrue(new Updates.Release(j).url().endsWith("/android-v1.3.0/HumanOS-1.3.0.apk"));
+  org.json.JSONObject j=Data.obj("code",10400,"version","1.4.0","sha256",sha);
+  Assert.assertTrue(new Updates.Release(j).url().endsWith("/android-v1.4.0/HumanOS-1.4.0.apk"));
   Assert.assertFalse(Updates.allowed(new java.net.URL("http://github.com")));
   Assert.assertFalse(Updates.allowed(new java.net.URL("https://github.com.example.org")));
   Assert.assertTrue(Updates.allowed(new java.net.URL("https://release-assets.githubusercontent.com")));
@@ -117,11 +124,39 @@ public class TestNative {
     op.run();var dlg=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
     Assert.assertTrue(dlg.isShowing());dlg.dismiss();
   }
-  inkRestore(s);s.save();int count=d.range(t,t).size();c.pause().stop().destroy();
+  inkRestore(s);s.save();int count=d.range(t,t).size();
+  Continuation.worker.submit(()->{}).get();
+  Assert.assertTrue(Continuation.history(s.getFilesDir()).length>0);
+  for(int i=4;i>=0;i--)Continuation.create(s.getFilesDir(),s.data.pack(),t.minusDays(i));
+  File[] history=Continuation.history(s.getFilesDir());Assert.assertEquals(3,history.length);
+  Assert.assertTrue(history[2].getName().contains(t.minusDays(2).toString()));
+  Backup restored=new Backup(s);restored.load(new FileInputStream(history[0]),null);
+  Assert.assertEquals(count,restored.records.range(t,t).size());restored.clear();
+  s.settings();shot(s,"backup43");
+  s.review=active;s.queue=d.queue(active);s.idx=1;s.sub=active.sub();s.kind="review";
+  Data.Q q=s.queue.get(1);s.pat=q.n;String k=s.bookKey(s.sub,q.obj());
+  java.nio.file.Files.copy(book.toPath(),s.pdf(k).toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+  s.cache.put(k+":"+q.page,bmp);s.prefs.edit().putInt(k+"count",q.page).apply();
+  s.reader(k,q.page);s.paper.layout(0,0,1000,700);s.paper.zoom=2;s.paper.cx=80;s.paper.cy=-255;
+  s.startFocus(active.key());long ends=s.end;
+  c.pause().stop().destroy();
   var again=Robolectric.buildActivity(Study.class);
   Study reopened=again.get();reopened.getAssets().addAssetPath(new File("../native/build/HumanOS.apk").getCanonicalPath());
+  reopened.cache.put(k+":"+q.page,bmp);
   again.create().start().resume().visible();
   Assert.assertEquals(count,reopened.data.range(t,t).size());
+  Assert.assertEquals("reader",reopened.screen);Assert.assertEquals(q.page,reopened.page);
+  Assert.assertEquals(1,reopened.idx);Assert.assertEquals(active.key(),reopened.review.key());
+  Assert.assertEquals(ends,reopened.end);
+  reopened.paper.layout(0,0,1000,700);reopened.paper.draw(new Canvas(Bitmap.createBitmap(1000,700,Bitmap.Config.ARGB_8888)));
+  Assert.assertEquals(-255,reopened.paper.cy,.1f);Assert.assertEquals(80,reopened.paper.cx,.1f);
+  Assert.assertEquals(2,reopened.paper.zoom,.01f);
+  reopened.home();Assert.assertFalse(Continuation.resume(reopened));reopened.stop(false);
+  reopened.cache.put("financeP:1",bmp);reopened.prefs.edit().putInt("financePcount",1).apply();
+  reopened.readBook("financeP");Continuation.remember(reopened);Assert.assertTrue(Continuation.resume(reopened));
+  Assert.assertNull(reopened.review);Assert.assertEquals(0L,reopened.end);
+  reopened.home();reopened.prefs.edit().putString("openBook","financeP").putString("openRound","gone").apply();
+  Assert.assertFalse(Continuation.resume(reopened));
   again.pause().stop().destroy();
  }
 }
