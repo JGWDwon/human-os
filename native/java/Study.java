@@ -37,10 +37,16 @@ public class Study extends Activity {
  int dp(float d){return Math.round(d*getResources().getDisplayMetrics().density);}
  LinearLayout.LayoutParams lp(int w,int h,float weight){return new LinearLayout.LayoutParams(w<0?w:dp(w),h<0?h:dp(h),weight);}
  <T extends View>T add(LinearLayout l,T v,int w,int h){l.addView(v,lp(w,h,0));return v;}
- <T extends View>T fill(LinearLayout l,T v,float n){l.addView(v,l.getOrientation()==H?lp(0,F,n):lp(F,0,n));return v;}
+ // A horizontal group sized to content must measure its children's natural
+ // heights. MATCH_PARENT here can make a spacer the only source of row height.
+ <T extends View>T fill(LinearLayout l,T v,float n){
+  ViewGroup.LayoutParams row=l.getLayoutParams();
+  boolean natural=row==null||row.height==W;
+  l.addView(v,l.getOrientation()==H?lp(0,natural?W:F,n):lp(F,0,n));return v;
+ }
  void gap(LinearLayout l,int n){add(l,new Space(this),n,n);}
  void pad(View v,int h,int dy){v.setPadding(dp(h),dp(dy),dp(h),dp(dy));}
- LinearLayout line(int d){LinearLayout l=new LinearLayout(this);l.setOrientation(d);l.setGravity(d==H?Gravity.CENTER_VERTICAL:Gravity.START);return l;}
+ LinearLayout line(int d){LinearLayout l=new LinearLayout(this);l.setOrientation(d);if(d==H)l.setBaselineAligned(false);l.setGravity(d==H?Gravity.CENTER_VERTICAL:Gravity.START);return l;}
  GradientDrawable shape(int color,int radius){GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;}
  LinearLayout panel(){LinearLayout l=line(V);pad(l,compact?13:24,compact?13:20);l.setBackground(shape(card,16));return l;}
  Typeface faceFont;
@@ -56,23 +62,32 @@ public class Study extends Activity {
  LinearLayout rail(LinearLayout l){HorizontalScrollView sv=add(l,new HorizontalScrollView(this),F,W);sv.setHorizontalScrollBarEnabled(false);LinearLayout r=line(H);sv.addView(r);return r;}
  LinearLayout scroll(LinearLayout l){ScrollView sv=fill(l,new ScrollView(this),1);LinearLayout col=line(V);sv.addView(col);sv.setFillViewport(true);return col;}
  void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
- AlertDialog popup(LinearLayout box,int width){
+ AlertDialog popup(LinearLayout box,int width){return popup(box,width,dlg->{});}
+ AlertDialog popup(LinearLayout box,int width,java.util.function.Consumer<AlertDialog> prepare){
   ScrollView sc=new ScrollView(this);sc.addView(box);sc.setVerticalScrollBarEnabled(true);
   AlertDialog dlg=new AlertDialog.Builder(this).setView(sc).create();
-  dlg.show();Window win=dlg.getWindow();win.setBackgroundDrawable(shape(card,20));win.setDimAmount(.62f);
+  prepare.accept(dlg);dlg.show();Window win=dlg.getWindow();win.setBackgroundDrawable(shape(card,20));win.setDimAmount(.62f);
   win.setLayout(Math.min(dp(width),getResources().getDisplayMetrics().widthPixels-dp(30)),W);return dlg;
+ }
+ void confirmButtons(LinearLayout box,String cancel,String ok,Runnable back,Runnable accept){
+  boolean narrow=getResources().getConfiguration().screenWidthDp<415&&ok.length()>8;
+  LinearLayout line=add(box,line(narrow?V:H),F,W);
+  TextView no=btn(cancel,soft,back),yes=btn(ok,lav,accept);
+  for(TextView b:new TextView[]{no,yes}){
+   b.setMinHeight(dp(52));b.setMaxLines(Integer.MAX_VALUE);b.setEllipsize(null);
+  }
+  if(narrow){add(line,yes,F,W);gap(line,8);add(line,no,F,W);}
+  else{fill(line,no,1);gap(line,10);fill(line,yes,1.55f);}
  }
  void ask(String title,String msg,String ok,Runnable r){
   LinearLayout box=panel();label(box,title,22,white);gap(box,14);
-  label(box,msg,17,mut).setLineSpacing(dp(4),1);gap(box,24);LinearLayout foot=row(box);
-  AlertDialog dlg=popup(box,492);
-  fill(foot,btn("취소",soft,dlg::dismiss),1);gap(foot,10);
-  fill(foot,btn(ok,lav,()->{dlg.dismiss();r.run();}),1.55f);
+  label(box,msg,17,mut).setLineSpacing(dp(4),1);gap(box,24);
+  popup(box,492,d->confirmButtons(box,"취소",ok,d::dismiss,()->{d.dismiss();r.run();}));
  }
  void menu(String title,String[] options,java.util.function.IntConsumer fn){
   LinearLayout box=panel(),head=row(box);fill(head,text(title,22,white,true),1);
   AlertDialog dlg=popup(box,510);
-  button(head,"×",0,dlg::dismiss).setContentDescription("닫기");gap(box,12);
+  button(head,"닫기",0,dlg::dismiss).setTextColor(lav);gap(box,12);
   for(int i=0;i<options.length;i++){int pos=i;setting(box,options[i],"",()->{dlg.dismiss();fn.accept(pos);});}
  }
  void setting(LinearLayout group,String name,String detail,Runnable action){
@@ -80,7 +95,7 @@ public class Study extends Activity {
   LinearLayout words=line(V);l.addView(words,lp(0,W,1));
   TextView title=label(words,name,17,white);title.setTypeface(faceFont,Typeface.BOLD);
   if(!detail.isEmpty()){gap(words,5);label(words,detail,15,mut).setLineSpacing(dp(2),1);}
-  add(l,text("›",25,lav,false),26,W).setGravity(Gravity.CENTER);
+  l.setContentDescription(detail.isEmpty()?name:name+" · "+detail);
   l.setOnClickListener(v->action.run());l.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x407cbdc8),shape(0,10),shape(white,10)));
   add(group,new View(this),F,1).setBackgroundColor(soft);
  }
@@ -195,7 +210,7 @@ public class Study extends Activity {
   base("home");LinearLayout wrap=scroll(body),l=add(wrap,line(compact?V:H),F,W);
   int height=Math.max(695,getResources().getConfiguration().screenHeightDp-105);
   LinearLayout left=panel(),right=line(V);int minutes=data.total(today());left.setBackground(beacon=new Scene(this,"home"+(minutes>=420?3:minutes>=240?2:minutes>=120?1:0)));
-  if(compact){add(l,left,F,555);gap(l,14);add(l,right,F,W);}else{l.addView(left,lp(0,height,1));gap(l,26);l.addView(right,lp(0,height,.76f));}
+  if(compact){add(l,left,F,555);gap(l,14);add(l,right,F,W);}else{l.addView(left,lp(0,height,1));gap(l,26);l.addView(right,lp(0,W,.76f));right.setMinimumHeight(dp(height));}
   palette(false);LinearLayout tabs=row(left);if(!compact)pad(tabs,8,5);
   LinearLayout segment=add(tabs,line(H),W,W);segment.setBackground(shape(0xc013171c,32));pad(segment,5,5);
   for(String ty:new String[]{"lecture","review"}){
@@ -219,7 +234,7 @@ public class Study extends Activity {
   }
   gap(left,8);
   LinearLayout actions=row(left);if(!compact)actions.setPadding(dp(12),0,dp(getResources().getConfiguration().screenWidthDp*(end>0?.195f:.238f)),0);else actions.setPadding(0,0,dp(Math.max(0,getResources().getConfiguration().screenWidthDp*(end>0?.12f:.39f))),0);
-  TextView go=fill(actions,btn(end>0?bookSubject()?"교재로 돌아가기    →":"복습 이어가기":kind.equals("lecture")?"▶   강의 시작":"▶   복습 시작",lav,()->{
+  TextView go=fill(actions,btn(end>0?bookSubject()?"교재로 돌아가기    →":"복습 이어가기":kind.equals("lecture")?"강의 시작":"복습 시작",lav,()->{
    if(end>0){resume();return;}if(kind.equals("review")){todayPick();return;}startFocus("");if(bookSubject()&&has(bookKey(sub,false)))openLast();else{home();if(bookSubject())missing(bookKey(sub,false));}
   }),1);
   go.setTextSize(19);go.setMinHeight(dp(58));go.setBackground(shape(lav,12));
@@ -233,33 +248,62 @@ public class Study extends Activity {
    label(group,compact?shortTime(m):hm(m),compact?17:20,total?lav:white);
   }
   palette(light());calendar(right);
-  LinearLayout plan=compact?add(right,line(V),F,W):fill(right,line(V),1);LinearLayout h=row(plan);
-  TextView heading=fill(h,text("오늘의 복습",21,white,true),1);button(h,"전체 보기  →",0,()->{thisWeek();pickKey="";board();}).setTextColor(lav);
+  LinearLayout plan=right;LinearLayout h=row(plan);
+  TextView heading=fill(h,text("오늘의 복습",21,white,true),1);button(h,"전체 보기",0,()->{thisWeek();pickKey="";board();}).setTextColor(lav);
   List<Round> due=data.range(today(),today());due.sort(Comparator.comparingInt(a->a.key().equals(timerKey)?0:a.done()?2:1));
   int completed=0;for(Round a:due)if(a.done()&&!a.r.optBoolean("isSkipped"))completed++;
   heading.setText("오늘의 복습     "+completed+" / "+due.size());
   if(!due.isEmpty()){LinearLayout meter=add(plan,line(H),F,5);for(int i=0;i<due.size();i++){if(i>0)gap(meter,3);fill(meter,new View(this),1).setBackground(shape(i<completed?lav:soft,3));}}
 
-  LinearLayout roster=compact?plan:scroll(plan);if(!compact){ScrollView nested=(ScrollView)roster.getParent();nested.setOnTouchListener((v,e)->{if(e.getActionMasked()==0)v.getParent().requestDisallowInterceptTouchEvent(true);return false;});}int n=0;for(Round a:due){n++;{gap(roster,3);LinearLayout item=add(roster,line(H),F,54);
-    boolean running=a.key().equals(timerKey);add(item,text(running?"▷":a.done()?"✓":"○",19,running?lav:mut,true),32,W);
-    LinearLayout info=fill(item,line(V),1);info.setGravity(Gravity.CENTER_VERTICAL);TextView headline=label(info,a.title()+(a.f!=null?"강":"")+"     ·     Day "+a.day(),17,running?lav:white);headline.setTypeface(faceFont,Typeface.BOLD);headline.setSingleLine();headline.setEllipsize(TextUtils.TruncateAt.END);
-    gap(info,4);label(info,a.f==null?"일반 복습":a.day()==1?"패턴 예제":a.day()==4?"예제와 짝수 객관식":a.day()==7?"예제와 홀수 객관식":a.day()==14?"오답 다시 풀기":"누적 복습",14,mut);
-    String next=a.day()==14?"재풀이 확인":"회차 확인";
-    if(running&&!activeTasks.isEmpty()){
-     int graded=0;for(Q q:activeTasks)if(!pending(a,q))graded++;
-     next=graded+" / "+activeTasks.size()+" 문항";
-    }else if(!a.done())for(Q q:data.queue(a))if(pending(a,q)){next="P"+Data.pad(q.n)+"  "+q.text();break;}
-    add(item,text(a.r.optBoolean("isSkipped")?"건너뜀":a.done()?"✓   완료":next+"   ›",15,a.done()?mint:mut,true),W,W);
-    item.setOnClickListener(v->openRound(a));add(roster,new View(this),F,1).setBackgroundColor(soft);}
-}
-  if(n==0){gap(plan,13);label(plan,"오늘 남은 복습이 없어요.",16,mut);}gap(plan,8);LinearLayout quick=row(plan);EditText journal=fill(quick,new EditText(this),1);
-  journal.setSingleLine();journal.setTextSize(16);journal.setTextColor(white);journal.setHintTextColor(mut);journal.setHint("오늘의 한 줄");journal.setTypeface(faceFont);
-  journal.setBackground(shape(soft,10));pad(journal,14,10);journal.setMinHeight(dp(48));
+  LinearLayout roster=plan;
+  if(!compact&&due.size()>2){
+   int rows=(month.lengthOfMonth()+month.getDayOfWeek().getValue()%7+6)/7;
+   int available=height-(rows==6?427:122+55*rows)-153;
+   ScrollView sc=add(plan,new ScrollView(this),F,Math.max(123,available));
+   roster=line(V);sc.addView(roster);
+   sc.setOnTouchListener((v,e)->{
+    if(e.getActionMasked()==MotionEvent.ACTION_DOWN&&v.canScrollVertically(1))v.getParent().requestDisallowInterceptTouchEvent(true);
+    return false;
+   });
+  }
+  for(Round a:due){
+   boolean running=a.key().equals(timerKey),skipped=a.r.optBoolean("isSkipped");
+   List<Q> tasks=running?activeTasks:data.queue(a);
+   int marked=0;Q first=null;
+   for(Q q:tasks){if(!pending(a,q))marked++;else if(first==null)first=q;}
+   String status=skipped?"건너뜀":a.done()?"완료":running?"집중 중":marked>0?"이어서 풀기":tasks.isEmpty()&&a.f!=null?"기록 확인":"시작";
+   String target=first==null?"":(first.n>100?"별도":"패턴 "+Data.pad(first.n))+"   "+first.text();
+   if(!tasks.isEmpty()&&(running||marked>0))target=marked+" / "+tasks.size()+" 문항";
+   if(a.done())target="";
+   LinearLayout item=row(roster);item.setMinimumHeight(dp(60));pad(item,4,6);
+   LinearLayout info=fill(item,line(V),1);
+   String name=a.title()+(a.f!=null?"강":"")+"     ·     Day "+a.day();
+   TextView headline=label(info,name,17,running?lav:white);headline.setTypeface(faceFont,Typeface.BOLD);
+   headline.setMaxLines(2);headline.setEllipsize(TextUtils.TruncateAt.END);
+   gap(info,3);label(info,a.f==null?"일반 복습":a.day()==1?"패턴 예제":a.day()==4?"예제와 짝수 객관식":a.day()==7?"예제와 홀수 객관식":a.day()==14?"오답 다시 풀기":"누적 복습",14,mut);
+   if(!target.isEmpty()&&getResources().getConfiguration().screenWidthDp>1100){add(item,text(target,15,mut,false),W,W);gap(item,14);}
+   TextView tag=add(item,text(status,15,a.done()?mut:lav,true),W,W);
+   tag.setGravity(Gravity.CENTER);tag.setMinWidth(dp(66));pad(tag,11,8);
+   if(!a.done())tag.setBackground(shape(soft,9));
+   item.setContentDescription(name+" · "+target+" · "+status);
+   boolean showRecord=tasks.isEmpty()&&a.f!=null&&!a.done();
+   item.setOnClickListener(v->{if(showRecord)focusBoard(a);else openRound(a);});
+   add(roster,new View(this),F,1).setBackgroundColor(soft);
+  }
+  if(due.isEmpty()){gap(plan,13);label(plan,"오늘 남은 복습이 없어요.",16,mut);}
+  if(!compact)grow(plan);gap(plan,10);
+  LinearLayout quick=row(plan);
+  EditText journal=fill(quick,new EditText(this),1);
+  journal.setSingleLine(false);journal.setHorizontallyScrolling(false);journal.setRawInputType(android.text.InputType.TYPE_CLASS_TEXT);
+  journal.setHorizontalScrollBarEnabled(false);journal.setVerticalScrollBarEnabled(false);
+  journal.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);journal.setIncludeFontPadding(true);
+  journal.setTextSize(16);journal.setTextColor(white);journal.setHintTextColor(mut);journal.setHint("오늘의 한 줄");journal.setTypeface(faceFont);
+  journal.setBackground(shape(soft,10));pad(journal,14,10);journal.setMinHeight(dp(52));
   String draft="draft-"+today();journal.setText(prefs.getString(draft,""));journal.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
   journal.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence c,int a,int b,int d){} public void onTextChanged(CharSequence c,int a,int b,int d){}public void afterTextChanged(Editable e){prefs.edit().putString(draft,e.toString()).apply();}});
   Runnable commit=()->{if(val(journal).isEmpty()){editLife(today());return;}if(addLine(val(journal))){journal.setText("");journal.clearFocus();getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(journal.getWindowToken(),0);}};
   journal.setOnEditorActionListener((v,i,e)->{if(i==6){commit.run();return true;}return false;});
-  TextView journalAction=button(quick,val(journal).isEmpty()?"일기 보기":"저장",0,commit);journalAction.setTextColor(lav);
+  TextView journalAction=button(quick,val(journal).isEmpty()?"일기 보기":"저장",0,commit);journalAction.setTextColor(lav);journalAction.setMinWidth(dp(compact?72:95));
   journal.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence c,int a,int b,int d){}public void onTextChanged(CharSequence c,int a,int b,int d){}public void afterTextChanged(Editable e){journalAction.setText(val(journal).isEmpty()?"일기 보기":"저장");}});gap(quick,5);button(quick,"수면 기록",soft,()->lifeForm(1));gap(plan,10);routineText=label(plan,"",14,mut);routineText.setOnClickListener(v->showDay(today()));sync();
  }
  String shortTime(int m){return m/60+":"+Data.pad(m%60);}
@@ -522,7 +566,7 @@ public class Study extends Activity {
    dayCell.setContentDescription(ds(date)+" "+dow+"요일 "+(now?"오늘 ":"")+n+"건 중 "+done+"건 완료");dayCell.setSelected(on);
    dayCell.setOnClickListener(v->{selected=date;pickKey="";board();});
   }
-  List<Round> day=data.range(selected,selected);day.sort(Comparator.comparing(Round::done));int n=day.size(),complete=0;
+  List<Round> day=data.range(selected,selected);day.sort(Comparator.comparingInt(a->a.key().equals(timerKey)?0:a.done()?2:1));int n=day.size(),complete=0;
   for(Round a:day)if(a.r.optBoolean("isCompleted"))complete++;
   if(chosen==null&&n>0)chosen=day.get(0);
   LinearLayout wrap=compact?scroll(body):fill(body,line(H),1);
@@ -538,16 +582,22 @@ public class Study extends Activity {
   if(!selected.equals(previousDay))boardY=0;previousDay=selected;
   if(!compact){ScrollView sc=(ScrollView)cards.getParent();int keep=boardY;sc.post(()->sc.scrollTo(0,keep));sc.setOnScrollChangeListener((v,x,y,ox,oy)->{if(v.isAttachedToWindow())boardY=y;});}
   for(Round a:day){
-   LinearLayout r=add(cards,line(H),F,78);pad(r,12,4);
-   r.setBackground(shape(a==chosen?(light()?0xffdceeee:0xff283339):card,9));
-   if(a==chosen){add(r,new View(this),3,55).setBackgroundColor(lav);gap(r,9);}
-   TextView status=add(r,text(a.r.optBoolean("isSkipped")?"–":a.done()?"✓":a==chosen?"▷":"○",20,a==chosen?lav:mut,true),30,44);
-   LinearLayout words=fill(r,line(V),1);words.setGravity(Gravity.CENTER_VERTICAL);
-   TextView title=label(words,a.title()+(a.f==null?"":"강"),18,a==chosen?lav:white);title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);
+   boolean on=chosen!=null&&a.key().equals(chosen.key()),active=a.key().equals(timerKey),skipped=a.r.optBoolean("isSkipped");
+   LinearLayout r=row(cards);r.setMinimumHeight(dp(78));pad(r,8,8);
+   r.setBackground(shape(on?(light()?0xffdceeee:0xff283339):card,9));
+   add(r,new View(this),3,49).setBackgroundColor(on?lav:0);gap(r,12);
+   LinearLayout words=fill(r,line(V),1);
+   String name=a.title()+(a.f==null?"":"강");
+   TextView title=label(words,name,18,on?lav:white);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);
    List<Q> set=data.queue(a);int marked=0;for(Q q:set)if(!pending(a,q))marked++;
    gap(words,4);label(words,"Day "+a.day()+"    ·    "+stageName(a),14,mut);
-   button(r,a.r.optBoolean("isSkipped")?"건너뜀":a.done()?"완료":marked==0?"대기   ›":marked+" / "+set.size(),0,()->{if(a.done()){pickKey=a.key();board();}else openRound(a);}).setTextColor(a==chosen?lav:mut);
-   r.setOnClickListener(v->{pickKey=a.key();board();});gap(cards,3);
+   String status=skipped?"건너뜀":a.done()?"완료":active?"집중 중":marked>0?"진행 중":"대기";
+   LinearLayout state=add(r,line(V),W,W);state.setGravity(Gravity.END);
+   add(state,text(status,15,active||on?lav:a.done()?mint:mut,true),W,W);
+   if(!a.done()&&!set.isEmpty()&&(active||marked>0)){gap(state,4);add(state,text(marked+" / "+set.size()+" 문항",13,mut,false),W,W);}
+   r.setSelected(on);r.setContentDescription(name+" · Day "+a.day()+" · "+status+" · 상세 보기");
+   r.setOnClickListener(v->{pickKey=a.key();board();});
+   gap(cards,3);add(cards,new View(this),F,1).setBackgroundColor(soft);
   }
   if(chosen==null){label(hero,ds(selected)+"   ·   복습 일정이 없어요",21,Color.WHITE);return;}
   Round a=chosen;List<Q> tasks=data.queue(a);int done=0,ex=0,exdone=0;Q first=null;
@@ -562,7 +612,7 @@ public class Study extends Activity {
   grow(hero);LinearLayout main=rail(hero);
   if(tasks.isEmpty()&&a.f!=null&&!a.done()){button(main,"복습 기록 확인",lav,()->reviewLog(a));gap(main,10);}
   if(!tasks.isEmpty()){
-   if(!a.done()){button(main,first==null?"다시 보기":done>0?"이어서 풀기   →":"복습 시작   →",lav,()->openRound(a));gap(main,12);}
+   if(!a.done()){button(main,first==null?"다시 보기":done>0||open!=null?"이어서 풀기":"복습 시작",lav,()->openRound(a));gap(main,12);}
    outline(main,"복습표",()->{review=a;queue=tasks;batch();});gap(main,12);
   }
   if(!a.done())outline(main,"일정 이동",()->move(a));
@@ -599,7 +649,9 @@ public class Study extends Activity {
     final int dest=continuing?tasks.indexOf(open):index<0?tasks.indexOf(q):index;
     LinearLayout row=row(more);boolean here=focus.n==q.n&&(first!=null||open!=null)&&!a.done();
     row.setBackground(shape(here?soft:0,6));pad(row,9,0);fill(row,text(Data.pad(q.n)+"      "+data.pattern(a.sub(),q.n).optString("title"),16,here?lav:marks==group.size()?mut:white,here),1);
-    button(row,continuing?open.text()+" 계속  ›":marks==group.size()?"✓":here?tasks.get(dest).text()+"부터  ›":marks+" / "+group.size()+"    ›",0,()->openAt(a,tasks,dest)).setTextColor(marks==group.size()?mint:mut);
+    String action=continuing?open.text()+" 계속":marks==group.size()?"완료":here?tasks.get(dest).text()+"부터 풀기":(group.size()-marks)+"문항 남음";
+    TextView destLabel=add(row,text(action,15,marks==group.size()?mint:here?lav:mut,here),W,W);
+    row.setMinimumHeight(dp(48));row.setContentDescription(patternTitle(a,q)+" · "+action+" · 문제 열기");
     row.setOnClickListener(v->openAt(a,tasks,dest));add(more,new View(this),F,1).setBackgroundColor(soft);
    }
   }
@@ -720,7 +772,7 @@ public class Study extends Activity {
   gap(choices,6);label(choices,"지금 어떤 상태인가요?",21,white);gap(choices,12);
   for(int i=0;i<items.length;i++){
    int j=i;boolean on=recoveryChoice==j;
-   TextView t=button(choices,items[i]+"     ›",on?soft:0,()->{recoveryChoice=j;recovery();});
+   TextView t=button(choices,items[i],on?soft:0,()->{recoveryChoice=j;recovery();});
    t.setTextSize(17);t.setGravity(Gravity.CENTER_VERTICAL);t.setSelected(on);t.setTextColor(on?lav:white);t.setMinHeight(dp(57));
    add(choices,new View(this),F,1).setBackgroundColor(soft);
   }
@@ -991,7 +1043,7 @@ public class Study extends Activity {
   fullIcon=full;
   if(review!=null){
    separator(tools);
-   padSwitch=button(tools,"연습장",0,this::togglePad);padSwitch.setContentDescription("연습장 분할 보기");
+   padSwitch=button(tools,"연습장 열기",0,this::togglePad);padSwitch.setContentDescription("연습장 분할 보기");
    button(tools,"GPT 질문  ↗",0,this::question).setTextColor(mint);
   }
   tool(tools,"",11,"GPT 질문 · 풀이 복구 · 복습 기록",()->menu("교재 도구",review==null?new String[]{"GPT 질문","이 쪽 풀이 복구","수강 등록"}:new String[]{"GPT 질문","이 쪽 풀이 복구","복습 기록"},i->{if(i==0)question();else if(i==1){if(page==requested&&page>0)paper.recover();}else if(review==null)register(sub);else reviewLog(review);}));
@@ -1009,12 +1061,12 @@ public class Study extends Activity {
    Q q=queue.get(idx);button(next,q.text()+" ▾",soft,this::batch);
    LinearLayout grades=gradeButtons=add(next,line(H),W,W);
    for(String m:new String[]{"○","△","×","—"})button(grades,m,data.grade(review,q,review.day()).equals(m)?lav:0,()->{if(review.done()){toast("완료한 회차입니다.");return;}if(!target()){toast("선택한 문항으로 돌아가세요.");return;}if(score(q,m))refreshGrade();}).setTextSize(20);
-   nextQuestion=button(next,idx+1<queue.size()?"다음 ›":"모아 채점",lav,()->{if(!target())jump(idx);else jump(idx+1);});
+   nextQuestion=button(next,nextLabel(),lav,()->{if(!target())jump(idx);else jump(idx+1);});
   }else if(objective()){
    button(next,"GPT 질문  ↗",lav,this::question);
-  }else{patternPicker=button(next,"패턴 "+Data.pad(pat)+"  ▾",0,this::patterns);button(next,"다음 패턴  ›",blue,()->theory(pat+1));}
+  }else{patternPicker=button(next,"패턴 "+Data.pad(pat)+"  ▾",0,this::patterns);button(next,"다음 패턴",blue,()->theory(pat+1));}
   bar.setVisibility(fullscreen?8:0);if(fullscreen)frame.setSystemUiVisibility(5894);
-  if(review!=null&&!compact&&prefs.getBoolean("usePad",false))togglePad();
+  if(review!=null&&getResources().getConfiguration().screenWidthDp>=680&&prefs.getBoolean("usePad",false))togglePad();
   sync();load(pg);
  }
  PracticePad practice;
@@ -1028,7 +1080,7 @@ public class Study extends Activity {
    practice=new PracticePad(this,workbench);
    if(page>0)practice.bind(key,page);
   }else{workbench.removeView(practice.pane);practice=null;}
-  padSwitch.setText(open?"연습장 닫기":"연습장");padSwitch.setTextColor(open?mint:white);padSwitch.setSelected(open);
+  padSwitch.setText(open?"연습장 닫기":"연습장 열기");padSwitch.setContentDescription(padSwitch.getText());padSwitch.setTextColor(open?mint:white);padSwitch.setSelected(open);
   prefs.edit().putBoolean("usePad",open).apply();
  }
  TextView nextQuestion,high,eraserView,tape,fullIcon,theoryTab,exampleTab,objectiveTab,patternPicker;
@@ -1074,6 +1126,13 @@ public class Study extends Activity {
   for(int i=0;i<queue.size();i++)if(queue.get(i).n==pat&&queue.get(i).obj()==o){if(fallback<0)fallback=i;if(pending(review,queue.get(i))){jump(i);return;}}
   if(fallback>=0){jump(fallback);return;}toast("이 회차의 대상 문항이 없어요.");
  }
+ String nextLabel(){
+  if(idx+1>=queue.size())return "모아 채점";
+  Q now=queue.get(idx),next=queue.get(idx+1);
+  if(now.n!=next.n)return "다음 패턴";
+  if(!now.obj()&&next.obj())return "객관식으로";
+  return "다음 문항";
+ }
  LinearLayout gradeButtons;
  void refreshGrade(){
   if(gradeButtons==null||review==null)return;
@@ -1104,7 +1163,7 @@ public class Study extends Activity {
   int last=-1;boolean[] leaving={false};
   for(Q q:tasks){
    if(last!=q.n){gap(c,10);TextView name=label(c,patternTitle(a,q),17,lav);pad(name,12,12);name.setBackground(shape(soft,8));last=q.n;}
-   int n=tasks.indexOf(q);LinearLayout r=add(c,line(H),F,56);TextView open=fill(r,btn(q.text()+"   ›",0,()->{leaving[0]=true;dialog.dismiss();if(fromBoard)openAt(a,tasks,n);else jump(n);}),1);open.setGravity(Gravity.CENTER_VERTICAL);
+   int n=tasks.indexOf(q);LinearLayout r=add(c,line(H),F,56);TextView open=fill(r,btn(q.text()+" 열기",0,()->{leaving[0]=true;dialog.dismiss();if(fromBoard)openAt(a,tasks,n);else jump(n);}),1);open.setGravity(Gravity.CENTER_VERTICAL);
    for(String m:new String[]{"○","△","×","—"}){
     TextView b=add(r,btn(m,data.grade(a,q,a.day()).equals(m)?lav:0,()->{
      if(a.done()||!score(q,m))return;count.run();if(!fromBoard)refreshGrade();
@@ -1140,7 +1199,7 @@ public class Study extends Activity {
        Continuation.remember(this);
        prefs.edit().putString("last",k).putLong(k+"seen",System.currentTimeMillis()).putString("lastReview",review==null?"":review.key()).putInt(k+"page",pg).putInt(sub+"pat",pat).apply();
        if(autoStart&&review!=null&&!review.done()&&end==0&&target())startFocus(review.key());autoStart=false;patternLabel.setText(currentTitle());patternLabel.setContentDescription("패턴 선택 · "+currentTitle());
-       if(review!=null){nextQuestion.setText(!target()?"문제로 복귀":idx+1<queue.size()?"다음 ›":"모아 채점");refreshGrade();}
+       if(review!=null){nextQuestion.setText(!target()?"문제로 복귀":nextLabel());refreshGrade();}
        showTabs();refreshTools();
  }
  void load(int pg){
@@ -1197,10 +1256,6 @@ public class Study extends Activity {
  }
  String val(EditText e){return e.getText().toString().trim();}
  EditText entry(LinearLayout l,String name,String value){label(l,name,14,mut);EditText e=add(l,new EditText(this),F,W);e.setSingleLine();e.setTextColor(white);e.setText(value);return e;}
- void manualGuide(String title,String hint,int i){
-  new Continuity(data).event(LocalDateTime.now(),new JSONArray(),new String[]{"unknown","delay","unexpected"}[i]);save();
-  ask(title,hint,"한 줄 남기기",this::jot);
- }
  void events(LinearLayout l){
   label(l,"최근 회복 기록",20,white);
   JSONObject support=data.root.optJSONObject("recoverySupport");if(support==null)return;
@@ -1244,7 +1299,6 @@ public class Study extends Activity {
   }catch(Exception e){toast(e.getMessage());}
  }
  JSONArray array(String field){try{return new JSONArray(data.root.isNull(field)?"[]":data.root.getString(field));}catch(Exception e){throw new IllegalArgumentException("목록을 읽을 수 없어요.");}}
- void recordsMenu(){menu("기록 관리",new String[]{"오늘의 퀘스트","시험 D-day","과목 관리","이전 일기","날짜별 학습 기록","휴가 관리"},i->{if(i<4)manage(i);else if(i==4)pickDate(today(),"학습 기록",this::showDay);else holidays();});}
  int tint(String name,int fallback){
   try{return Color.parseColor(data.root.getJSONObject("subjectColors").getString(name));}catch(Exception e){return fallback;}
  }
@@ -1280,26 +1334,25 @@ public class Study extends Activity {
   }));
  }
  void manage(int mode){
-  String field=new String[]{"customQuests","ddays","subjects","diary"}[mode];String[] names={"퀘스트","D-day","과목","일기"};
+  if(mode<1||mode>3)return;
+  String field=mode==1?"ddays":mode==2?"subjects":"diary";
+  String nameOfList=mode==1?"시험 D-day":mode==2?"과목":"이전 일기";
   try{
-   JSONArray entries=array(field);JSONObject quests=new JSONObject(data.root.isNull("quests")?"{}":data.root.getString("quests"));String day=today().toString();
-   JSONArray tasks=quests.has(day)?quests.getJSONArray(day):new JSONArray(entries.toString());if(mode==0)set(quests,day,tasks);
-   LinearLayout box=panel();ScrollView sc=new ScrollView(this);sc.addView(box);AlertDialog dlg=new AlertDialog.Builder(this).setView(sc).setTitle(names[mode]).setNegativeButton("닫기",null).create();
-   EditText title=entry(box,names[mode]+" 입력","");Runnable commit=()->{set(data.root,field,entries.toString());if(mode==0)set(data.root,"quests",quests.toString());if(mode==2)set(data.root,"subjectOrder",entries);save();dlg.dismiss();manage(mode);};
+   JSONArray entries=array(field);String day=today().toString();
+   LinearLayout box=panel();ScrollView sc=new ScrollView(this);sc.addView(box);AlertDialog dlg=new AlertDialog.Builder(this).setView(sc).setTitle(nameOfList).setNegativeButton("닫기",null).create();
+   EditText title=entry(box,nameOfList+" 입력","");Runnable commit=()->{set(data.root,field,entries.toString());if(mode==2)set(data.root,"subjectOrder",entries);save();dlg.dismiss();manage(mode);};
    button(box,"＋ 추가",lav,()->{String value=val(title);if(value.isEmpty())return;
-    if(mode==0){JSONObject q=obj("id",uid(),"title",value,"description","","type","custom","isCompleted",false,"skippedReason","");entries.put(q);tasks.put(obj("id",q.optString("id"),"title",value,"description","","type","custom","isCompleted",false,"skippedReason",""));}
     if(mode==1){pickDate(today(),"목표 날짜",d->{entries.put(obj("id",uid(),"label",value,"targetDate",d.toString()));commit.run();});return;}
     if(mode==2){for(int i=0;i<entries.length();i++)if(entries.optString(i).equals(value)){toast("등록된 과목이에요.");return;}entries.put(value);new Records(data).addSubject(value);}
     if(mode==3)entries.put(obj("id",uid(),"dateStr",day,"timestamp",System.currentTimeMillis(),"content",value,"feedback",""));commit.run();
    });
-   JSONArray visible=mode==0?tasks:entries;
+   JSONArray visible=entries;
    for(int j=0;j<visible.length();j++){
     int index=mode==3?visible.length()-1-j:j;JSONObject item=visible.optJSONObject(index);
-    if(mode==0){if(item==null)continue;CheckBox check=add(box,new CheckBox(this),F,W);check.setTextColor(white);check.setText(item.optString("title"));check.setChecked(item.optBoolean("isCompleted"));check.setOnCheckedChangeListener((b,on)->{set(item,"isCompleted",on);set(data.root,"quests",quests.toString());save();});continue;}
     String s=visible.optString(index);
     if(mode==1&&item!=null){long n=LocalDate.parse(item.optString("targetDate")).toEpochDay()-today().toEpochDay();s=item.optString("label")+"   "+(n==0?"D-DAY":n>0?"D-"+n:"D+"+(-n))+"   "+item.optString("targetDate");}
     if(mode==3&&item!=null){label(box,item.optString("dateStr")+"   "+item.optString("content"),16,white);gap(box,14);continue;}
-    if(mode==2){String subject=s;button(box,subject+"    ›",0,()->adjustSubject(entries,index,commit)).setTextColor(tint(subject,white));continue;}String name=s;button(box,name+"    −",0,()->ask("목록에서 뺄까요?",name+"의 과거 학습 기록은 남아요.","빼기",()->{entries.remove(index);commit.run();}));
+    if(mode==2){String subject=s;button(box,subject+"    편집",0,()->adjustSubject(entries,index,commit)).setTextColor(tint(subject,white));continue;}String name=s;button(box,name+"    삭제",0,()->ask("목록에서 뺄까요?",name+"의 과거 학습 기록은 남아요.","빼기",()->{entries.remove(index);commit.run();}));
    }dlg.show();
   }catch(Exception e){toast("목록 형식을 확인하세요. 원본을 유지합니다.");}
  }
@@ -1424,64 +1477,60 @@ public class Study extends Activity {
   });
  }
  void relay(){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://jgwdwon.github.io/human-os/?native-relay=1")));}catch(Exception e){toast("연결 페이지를 열 수 없어요.");}}
- int settingsPage;
+ void dataTools(){
+  menu("PC와 이전 앱",new String[]{"학습 기록 JSON 저장","PC와 파일 주고받기","이전 필기 가져오기 · InkLab 22판"},i->{
+   if(i==0)export(3);else if(i==1)pc();else ask("예전 필기를 가져올까요?","같은 판본을 연결한 뒤 InkLab 22판 파일을 선택하세요. 필기가 없는 쪽에만 추가해요.","파일 선택",()->openFile(6,"*/*"));
+  });
+ }
  void settings(){if(!flushPages())return;
-  base("setup");LinearLayout outer=scroll(body);gap(outer,12);
-  LinearLayout head=row(outer);fill(head,text("설정",28,white,true),1);button(head,"Human OS   1.6.0    ·    업데이트 확인",0,updates::check).setTextColor(lav);
+  base("setup");
+  LinearLayout outer=scroll(body);pad(outer,compact?0:26,8);
+  LinearLayout head=row(outer);fill(head,text("설정",29,white,true),1);
+  button(head,"Human OS  1.6.1    업데이트 확인",0,updates::check).setTextColor(lav);
   gap(outer,18);LinearLayout pair=add(outer,line(compact?V:H),F,W);pair.setGravity(Gravity.TOP);
-  LinearLayout tabs=compact?rail(pair):add(pair,line(V),282,W);
-  String[] names={"백업과 복원","공부와 생활","화면과 알림","이전 앱 · PC"};
-  for(int i=0;i<names.length;i++){
-   int page=i;TextView t=button(tabs,names[i],settingsPage==i?soft:0,()->{settingsPage=page;settings();});
-   t.setTextColor(settingsPage==i?lav:mut);if(!compact){t.setGravity(Gravity.CENTER_VERTICAL);t.setTextSize(18);t.setMinHeight(dp(58));}gap(tabs,6);
+  LinearLayout l=compact?add(pair,line(V),F,W):column(pair,1.08f);
+  LinearLayout backup=add(l,panel(),F,W);
+  label(backup,"백업과 복원",21,white);gap(backup,10);
+  label(backup,"학습 기록과 일기, 교재 필기와 연습장을 한 파일에 저장해요.",16,mut);
+  gap(backup,5);label(backup,"교재 PDF는 제외돼요. 복원할 때 필요한 항목만 고를 수 있어요.",15,mut);
+  gap(backup,18);LinearLayout controls=row(backup);
+  button(controls,"전체 백업",lav,()->export(5));gap(controls,12);
+  button(controls,"파일에서 복원",soft,()->{if(end>0){toast("집중 종료 후 복원하세요.");return;}openFile(4,"*/*");});
+  String last=prefs.getString("lastFullBackup","");
+  if(!last.isEmpty()){gap(backup,12);label(backup,"최근 전체 백업   "+last,14,mut);}
+  gap(l,16);LinearLayout local=add(l,panel(),F,W);
+  boolean on=prefs.getBoolean("autoEnabled",true);File[] copies=Continuation.history(getFilesDir());
+  LinearLayout top=row(local);fill(top,text("기기 내 자동 백업",20,white,true),1);
+  Switch auto=add(top,new Switch(this),W,W);auto.setMinHeight(dp(48));auto.setContentDescription("기기 내 자동 백업");
+  auto.setChecked(on);auto.setTextColor(on?lav:mut);auto.setText(on?"켜짐  ":"꺼짐  ");
+  auto.setOnCheckedChangeListener((v,enabled)->{
+   prefs.edit().putBoolean("autoEnabled",enabled).apply();
+   if(enabled)Continuation.schedule(this);settings();
+  });
+  gap(local,6);
+  label(local,"최근 3일분을 보관해요. 앱을 삭제하면 기기 내 사본도 지워져요.",15,mut);
+  if(prefs.getBoolean("autoFailed",false))label(local,"자동 백업 실패 · 저장 공간을 확인하고 전체 백업을 해주세요.",16,sun);
+  if(copies.length>0){
+   gap(local,12);String[] options=new String[copies.length];
+   for(int i=0;i<options.length;i++)options[i]=new java.text.SimpleDateFormat("yyyy.MM.dd   HH:mm",Locale.KOREA).format(new Date(copies[i].lastModified()));
+   button(row(local),"복원 지점 보기    ·    "+options[0],soft,()->{
+    if(end>0){toast("집중 종료 후 복원하세요.");return;}
+    menu("자동 백업에서 복원",options,i->readArchive(Uri.fromFile(copies[i])));
+   });
   }
-  gap(pair,compact?14:32);
-  LinearLayout l=compact?add(pair,line(V),F,W):fill(pair,line(V),1);l.getLayoutParams().height=W;
-  if(settingsPage==0){
-   LinearLayout backup=add(l,panel(),F,W);
-   label(backup,"학습 기록과 필기를 한 파일에",23,white);gap(backup,10);
-   label(backup,"공부시간, 강의, 복습, 채점, 일기와 교재 필기와 연습장을 ZIP 하나에 저장해요.",16,mut).setLineSpacing(dp(3),1);gap(backup,18);
-   LinearLayout controls=row(backup);
-   button(controls,"전체 백업",lav,()->export(5));gap(controls,12);
-   button(controls,"파일에서 복원",soft,()->{if(end>0){toast("집중 종료 후 복원하세요.");return;}openFile(4,"*/*");});
-   gap(backup,16);String last=prefs.getString("lastFullBackup","");
-   label(backup,last.isEmpty()?"교재 PDF는 별도로 보관하세요.":"마지막 전체 백업   "+last+"     ·     교재 PDF 제외",15,mut);
-   gap(l,16);LinearLayout local=add(l,panel(),F,W);
-   boolean on=prefs.getBoolean("autoEnabled",true);File[] copies=Continuation.history(getFilesDir());
-   LinearLayout top=row(local);fill(top,text("기기 내 자동 백업",20,white,true),1);
-   button(top,on?"사용 중":"꺼짐",on?lav:soft,()->{prefs.edit().putBoolean("autoEnabled",!on).apply();if(!on)Continuation.schedule(this);settings();});
-   label(local,"집중 종료나 앱 전환 시 30분 간격으로 갱신해요. 최근 3일분을 보관하며 앱 삭제 시 함께 사라져요.",15,mut);
-   if(prefs.getBoolean("autoFailed",false))label(local,"자동 백업 실패 · 저장 공간을 확인하고 전체 백업을 해주세요.",16,sun);
-   if(copies.length>0){
-    gap(local,10);String[] options=new String[copies.length];
-    for(int i=0;i<options.length;i++)options[i]=new java.text.SimpleDateFormat("yyyy.MM.dd   HH:mm",Locale.KOREA).format(new Date(copies[i].lastModified()));
-    button(row(local),"복원 지점 보기    ·    "+options[0]+"   ›",soft,()->{
-     if(end>0){toast("집중 종료 후 복원하세요.");return;}
-     menu("자동 백업에서 복원",options,i->readArchive(Uri.fromFile(copies[i])));
-    });
-   }else label(local,"아직 자동 백업이 없어요.",15,mut);
-   gap(l,18);LinearLayout hints=add(l,panel(),F,W);
-   label(hints,"복원할 때 필요한 것만 고르세요",19,white);gap(hints,10);
-   label(hints,"전체  ·  학습 기록만  ·  필기만",17,lav);gap(hints,8);
-   label(hints,"예전 JSON과 필기 ZIP도 같은 버튼에서 열 수 있어요. 앱 업데이트 후에는 따로 복원할 필요가 없어요.",16,mut).setLineSpacing(dp(4),1);
-   gap(l,10);
-   if(file("study.previous").exists()){setting(l,"직전 기록으로 돌아가기","복원 전 학습 기록으로 바꿔요. 필기는 그대로 유지돼요.",()->{if(end>0){toast("먼저 집중을 종료하세요.");return;}ask("이전 기록으로 돌아갈까요?","현재 기록과 직전 기록을 교환해요. 필기는 그대로 남아요.","교환",()->{try{Data back=new Data(local("study.previous"),map,guide,obj());write(file("study.previous"),data.pack());write(file("study"),back.pack());data=back;review=null;pickKey="";thisWeek();home();}catch(Exception e){toast("이전 기록을 불러오지 못했어요.");}});});}
-
-  }else{
-   LinearLayout group=add(l,panel(),F,W);label(group,names[settingsPage],22,white);gap(group,14);
-   if(settingsPage==1){
-    setting(group,"기록 관리","과목, 시험 D-day, 오늘의 퀘스트, 일기와 날짜별 기록",this::recordsMenu);
-    setting(group,"휴가 관리","휴가 예약과 취소, 남은 일수 확인",this::holidays);
-    setting(group,"회복지원 기준","기상 시각, 수면 시간, 연속 복습 감지",this::rules);
-   }else if(settingsPage==2){
-    setting(group,light()?"다크 모드로 전환":"라이트 모드로 전환","상단의 해와 달 아이콘으로도 바꿀 수 있어요.",this::changeTheme);
-    setting(group,"집중 종료 알림","Android 알림 허용과 소리 설정",()->{if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},36);else startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName()));});
-   }else{
-    setting(group,"학습 기록 JSON 내보내기","PC 분석이나 이전 앱에 필요한 학습 기록만 저장해요.",()->export(3));
-    setting(group,"이전 필기 가져오기","InkLab 22판 전용이에요. 같은 교재를 연결한 뒤 기존 필기가 없는 쪽에 추가해요.",()->openFile(6,"*/*"));
-    setting(group,"PC와 파일 주고받기","학습 JSON을 공유하거나 PC에서 만든 결과 파일을 열어요. 자동 동기화는 지원하지 않아요.",this::pc);
-   }
-  }
+   if(file("study.previous").exists()){setting(local,"직전 학습 기록 복구","필기는 그대로 유지해요.",()->{if(end>0){toast("먼저 집중을 종료하세요.");return;}ask("이전 기록으로 돌아갈까요?","현재 기록과 직전 기록을 교환해요. 필기는 그대로 남아요.","교환",()->{try{Data back=new Data(local("study.previous"),map,guide,obj());write(file("study.previous"),data.pack());write(file("study"),back.pack());data=back;review=null;pickKey="";thisWeek();home();}catch(Exception e){toast("이전 기록을 불러오지 못했어요.");}});});}
+  gap(pair,compact?16:24);
+  LinearLayout right=compact?add(pair,line(V),F,W):column(pair,1);
+  LinearLayout group=add(right,panel(),F,W);label(group,"학습 설정",21,white);gap(group,10);
+  setting(group,"과목 관리","",()->manage(2));
+  setting(group,"시험 D-day","",()->manage(1));
+  setting(group,"휴가 관리","",this::holidays);
+  setting(group,"회복지원 기준","",this::rules);
+    setting(group,"집중 종료 알림","",()->{if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},36);else startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName()));});
+  gap(right,16);LinearLayout options=add(right,panel(),F,W);label(options,"기록 관리",21,white);gap(options,10);
+  setting(options,"날짜별 학습 기록","",()->pickDate(today(),"학습 기록",this::showDay));
+  setting(options,"이전 일기","",()->manage(3));
+  setting(options,"PC와 이전 앱","",this::dataTools);
  }
  void export(int code){
   boolean full=code==5;
@@ -1527,13 +1576,13 @@ public class Study extends Activity {
    if(ink){gap(confirm,8);label(confirm,"같은 쪽의 필기와 연습장을 각각 덮어써요. 다른 쪽은 유지돼요. 같은 판본의 교재인지 확인하세요.",16,mut);}
    if(!study)label(confirm,"현재 학습 기록과 채점은 유지돼요.",16,lav);
    if(!ink)label(confirm,"기존 손글씨는 유지돼요.",16,lav);
-   gap(confirm,18);LinearLayout buttons=row(confirm);AlertDialog ask=popup(confirm,510);ask.setOnCancelListener(x->b.clear());
-   fill(buttons,btn("다시 선택",soft,()->{ask.dismiss();restoreOptions(b);}),1);gap(buttons,8);
-   fill(buttons,btn("복원",lav,()->{
+   gap(confirm,18);
+   popup(confirm,510,ask->{ask.setOnCancelListener(x->b.clear());
+    confirmButtons(confirm,"다시 선택","복원",()->{ask.dismiss();restoreOptions(b);},()->{
     ask.dismiss();if(end>0){b.clear();toast("집중 종료 후 복원하세요.");return;}
     try{b.apply(mode);review=chosen=null;pickKey="";thisWeek();home();toast("복원했어요.");}
     catch(Exception e){toast("복원에 실패했어요. 기존 기록을 확인하세요.");}
-   }),1);
+   });});
   };
   if(hasData&&hasInk)setting(box,"전체 복원","학습 기록과 채점, 필기를 함께 복원해요.",()->choose.accept(Backup.BOTH));
   if(hasData)setting(box,hasInk?"학습 기록만":"학습 기록 복원","채점을 포함해요. 손글씨는 유지해요.",()->choose.accept(Backup.RECORDS));

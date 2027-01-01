@@ -52,23 +52,41 @@ def install(number):
     assert 'Status: ok' in text, text
     element('공부방')
 
-install('1.5.0')
+install('1.6.0')
 tap('android.widget.EditText')
 time.sleep(1)
-shell('input','text','humanos160')
-element('humanos160')
+shell('input','text','humanos161')
+element('humanos161')
 shell('am','force-stop',package)
 install(version)
-element('humanos160')
-print('Draft preserved through 1.5.0 -> '+version, flush=True)
+element('humanos161')
+print('Draft preserved through 1.6.0 -> '+version, flush=True)
 for tab,heading,filename in (
     ('복습','에빙하우스 복습','review'), ('교재','내 교재','books'),
     ('리포트','성장 리포트','report'), ('회복지원','자동 감지 기준','recovery'),
-    ('설정','전체 백업','backup'), ('공부방','humanos160','home')):
+    ('설정','전체 백업','backup'), ('공부방','humanos161','home')):
     tap(tab)
     element(heading)
     png=check_output(['adb','exec-out','screencap','-p'],timeout=20)
     assert png.startswith(b'\x89PNG') and len(png)>8000
     (out/(filename+'.png')).write_bytes(png)
     print('Verified',filename,flush=True)
+# Prevent a regression in wrap-content rows. At mdpi these pixel values
+# are also device-independent pixels. Verify both paths of a real dialog.
+def check_height(label, minimum):
+    a, b, c, d = map(int, re.findall(r'\d+', element(label)['bounds']))
+    print('Target', label, 'height', d-b, flush=True)
+    assert d-b>=minimum and c-a>=48
+
+check_height('android.widget.EditText',48)
+tap('복습·자습')
+tap('복습 시작')
+check_height('취소',48)
+check_height('자습 시작',48)
+(out/'confirm.png').write_bytes(check_output(['adb','exec-out','screencap','-p'],timeout=20))
+tap('취소')
+tap('복습 시작')
+tap('자습 시작')
+element('집중 종료')
+print('Confirmed cancel and self-study paths', flush=True)
 assert ('Process: '+package+',') not in shell('logcat','-d','-b','crash')

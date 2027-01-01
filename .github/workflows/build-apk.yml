@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  VERSION: 1.6.0
-  VERSION_CODE: "10600"
+  VERSION: 1.6.1
+  VERSION_CODE: "10601"
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -49,7 +49,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install over 1.5.0 and check the six main screens
+      - name: Install over 1.6.0 and check the six main screens
         run: |
           set -euo pipefail
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
@@ -89,7 +89,7 @@ jobs:
           adb shell settings put global animator_duration_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global window_animation_scale 0
-          timeout 165 python3 native/tests/upgrade.py
+          timeout 220 python3 native/tests/upgrade.py
       - uses: actions/upload-artifact@v4
         with:
           name: tablet-upgrade-screens
@@ -114,5 +114,5 @@ jobs:
           sha=$(sha256sum "dist/HumanOS-$VERSION.apk" | cut -d ' ' -f1)
           jq -n --arg version "$VERSION" --argjson code "$VERSION_CODE" --arg sha256 "$sha" '{version:$version, code:$code, sha256:$sha256}' > human-os-update.json
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" "dist/HumanOS-$VERSION.apk" "dist/HumanOS-$VERSION.apk.sha256" human-os-update.json --target "$GITHUB_SHA" --title "Human OS $VERSION" --notes "모눈 연습장과 GPT 질문 바로가기, 복습 이어풀기와 회복지원 화면을 개선했습니다. 이전 백업을 읽을 수 있으며 연습장이 담긴 백업은 1.6.0 이상에서 복원하세요." --latest
+            gh release create "$tag" "dist/HumanOS-$VERSION.apk" "dist/HumanOS-$VERSION.apk.sha256" human-os-update.json --target "$GITHUB_SHA" --title "Human OS $VERSION" --notes "확인창 버튼과 한 줄 일기의 글자 잘림을 고쳤습니다. 복습 선택과 시작을 분리하고 설정을 한 화면으로 정리했습니다. 연습장에 쪽 고정과 형광펜을 추가했습니다. 기존 퀘스트 기록은 백업에 유지됩니다." --latest
           fi

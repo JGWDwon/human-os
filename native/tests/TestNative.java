@@ -129,10 +129,82 @@ public class TestNative {
   var box=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();Assert.assertTrue(box.isShowing());box.dismiss();
   c.pause().stop().destroy();
  }
+ static android.widget.TextView named(View root,String label){
+  java.util.ArrayList<View> views=new java.util.ArrayList<>();
+  root.findViewsWithText(views,label,View.FIND_VIEWS_WITH_TEXT);
+  for(View v:views)if(v instanceof android.widget.TextView&&((android.widget.TextView)v).getText().toString().equals(label))return (android.widget.TextView)v;
+  throw new AssertionError(label);
+ }
+ static void legible(Study s,android.widget.TextView btn){
+  Assert.assertTrue(btn.getText()+" height="+btn.getHeight(),btn.getHeight()>=s.dp(48));
+  Assert.assertTrue(btn.getLayout().getHeight()<=btn.getHeight()-btn.getPaddingBottom()-btn.getPaddingTop());
+  for(int i=0;i<btn.getLineCount();i++)Assert.assertEquals(0,btn.getLayout().getEllipsisCount(i));
+ }
+ @Test public void tabletControls46()throws Exception{
+  var c=Robolectric.buildActivity(Study.class);Study s=c.get();
+  s.getAssets().addAssetPath(new File("../native/build/HumanOS.apk").getCanonicalPath());
+  c.create().start().resume().visible();s.prefs.edit().putBoolean("autoEnabled",false).apply();
+  Data d=s.data;LocalDate t=s.today();
+  d.register(Data.FIN,"13–16",18,24,t.minusDays(6));d.register(Data.FIN,"21–24",32,34,t.minusDays(3));
+  long now=t.atTime(12,0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+  for(int i=0;i<6;i++){
+   long time=now-86400000L*i;
+   d.focus(time-60000L*(75+i*26),time,"재무","lecture","x"+i,true);
+   d.focus(time,time+60000L*(68+i*10),"재무","review","y"+i,true);
+  }
+  s.home();shot(s,"home46");
+  var journal=(android.widget.EditText)((ViewGroup)named(s.frame,"일기 보기").getParent()).getChildAt(0);
+  Assert.assertEquals("오늘의 한 줄",journal.getHint().toString());
+  legible(s,journal);Assert.assertEquals(0,journal.getScrollY());
+  Assert.assertFalse(journal.canScrollVertically(1)||journal.canScrollVertically(-1));
+  Rect bounds=new Rect();journal.getDrawingRect(bounds);s.frame.offsetDescendantRectToMyCoords(journal,bounds);Assert.assertTrue(bounds.toString(),bounds.bottom<=s.frame.getHeight());
+  journal.setText("재무 13–16강, 패턴 18 예제부터 다시 풀어 봤다. 다음에는 객관식 홀수 문제에 표시해 둔 풀이를 다시 확인해 보기.");
+  shot(s,"longLine46");legible(s,journal);
+  Assert.assertTrue(journal.getLineCount()>=2);
+  Assert.assertFalse(journal.canScrollVertically(1)||journal.canScrollVertically(-1));
+  s.home();shot(s,"draft46");named(s.frame,"저장").performClick();
+  Assert.assertTrue(d.logs.getJSONObject(t.toString()).getString("diary").contains("18 예제"));
+  s.board();shot(s,"week46");
+  final String before=s.chosen.key();
+  var next=named(s.frame,"재무 21–24강");
+  ((View)next.getParent().getParent()).performClick();
+  Assert.assertNotEquals(before,s.chosen.key());Assert.assertEquals("week",s.screen);Assert.assertEquals(0,s.end);
+  Assert.assertTrue(((View)named(s.frame,"재무 21–24강").getParent().getParent()).isSelected());
+  for(String glyph:new String[]{"▷","○","›","퀘스트"}){
+   java.util.ArrayList<View> views=new java.util.ArrayList<>();
+   s.frame.findViewsWithText(views,glyph,View.FIND_VIEWS_WITH_TEXT);
+   for(View v:views)if(v instanceof android.widget.TextView&&((android.widget.TextView)v).getText().toString().contains(glyph))
+    Assert.assertEquals("›",((android.widget.TextView)v).getText().toString());
+  }
+  d.root.put("quests","{"+(char)34+"test"+(char)34+":[]}");
+  s.settings();shot(s,"settings46");
+  java.util.ArrayList<View> old=new java.util.ArrayList<>();
+  s.frame.findViewsWithText(old,"퀘스트",View.FIND_VIEWS_WITH_TEXT);Assert.assertTrue(old.isEmpty());
+  for(String label:new String[]{"전체 백업","파일에서 복원","PC와 이전 앱","휴가 관리","회복지원 기준","과목 관리","집중 종료 알림"})Assert.assertTrue(named(s.frame,label).isShown());
+  Assert.assertTrue(new org.json.JSONObject(d.pack()).getString("quests").contains("test"));
+  int[] accepted={0};
+  for(String label:new String[]{"한 줄 남기기","수강 삭제","자습 시작","기존 기록으로 돌아가기"}){
+   s.ask("흐름이 끊겼을 때","마지막으로 읽은 줄을 찾고, 그다음에 필요한 계산 하나만 적어 봐요.",label,()->accepted[0]++);
+   var dlg=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+   var root=dlg.getWindow().getDecorView();
+   root.measure(View.MeasureSpec.makeMeasureSpec(s.dp(492),View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(s.dp(680),View.MeasureSpec.AT_MOST));
+   root.layout(0,0,root.getMeasuredWidth(),root.getMeasuredHeight());
+   legible(s,named(root,"취소"));legible(s,named(root,label));
+   if(label.equals("한 줄 남기기")){
+    Bitmap b=Bitmap.createBitmap(root.getWidth(),root.getHeight(),Bitmap.Config.ARGB_8888);
+    root.draw(new Canvas(b));try(FileOutputStream f=new FileOutputStream("/tmp/confirm46.png")){b.compress(Bitmap.CompressFormat.PNG,100,f);}b.recycle();
+   }
+   named(root,label.equals("자습 시작")?label:"취소").performClick();
+   Assert.assertFalse(dlg.isShowing());
+  }
+  Assert.assertEquals(1,accepted[0]);
+  s.changeTheme();shot(s,"lightSettings46");s.home();shot(s,"lightHome46");
+  c.pause().stop().destroy();
+ }
  @Test public void releaseManifest()throws Exception{
   String sha=String.join("",java.util.Collections.nCopies(64,"b"));
-  org.json.JSONObject j=Data.obj("code",10600,"version","1.6.0","sha256",sha);
-  Assert.assertTrue(new Updates.Release(j).url().endsWith("/android-v1.6.0/HumanOS-1.6.0.apk"));
+  org.json.JSONObject j=Data.obj("code",10601,"version","1.6.1","sha256",sha);
+  Assert.assertTrue(new Updates.Release(j).url().endsWith("/android-v1.6.1/HumanOS-1.6.1.apk"));
   Assert.assertFalse(Updates.allowed(new java.net.URL("http://github.com")));
   Assert.assertFalse(Updates.allowed(new java.net.URL("https://github.com.example.org")));
   Assert.assertTrue(Updates.allowed(new java.net.URL("https://release-assets.githubusercontent.com")));
@@ -178,7 +250,7 @@ public class TestNative {
   s.prefs.edit().putInt("financePcount",2).apply();s.readBook("financeP");Assert.assertEquals(1,s.page);Assert.assertTrue(s.paper.permanent);s.startFocus("");Assert.assertEquals("종료",s.exitReader.getText().toString());shot(s,"reader36");s.high.performClick();Assert.assertEquals(1,s.paper.tool);s.penLabel.performClick();Assert.assertEquals(0,s.paper.tool);s.stop(false);s.question();Assert.assertTrue(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().isShowing());org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog().dismiss();s.home();
   s.startFocus("");long first=s.end;s.startFocus("");Assert.assertEquals(first,s.end);s.stop(false);Assert.assertEquals(0L,s.end);testInk(s);inkSafety45(s);s.home();
   s.reviewLog(active);var dialog44=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();dialogShot(dialog44.getWindow().getDecorView(),"record44");dialog44.dismiss();
-  for(Runnable op:new Runnable[]{s::rules,s::holidays,()->s.manage(0),()->s.manage(2),()->s.reviewLog(active),()->s.editLife(t),()->s.normalForm("세법"),()->s.manualDay(t),s::pc,s::jot,()->s.lifeForm(1),s::redistribute,()->s.courseActions(active)}){
+  for(Runnable op:new Runnable[]{s::rules,s::holidays,()->s.manage(1),()->s.manage(2),()->s.reviewLog(active),()->s.editLife(t),()->s.normalForm("세법"),()->s.manualDay(t),s::pc,s::jot,()->s.lifeForm(1),s::redistribute,()->s.courseActions(active)}){
     op.run();var dlg=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
     Assert.assertTrue(dlg.isShowing());dlg.dismiss();
   }
@@ -200,7 +272,15 @@ public class TestNative {
   s.batch();var markTable=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();markTable.dismiss();
   s.togglePad();Assert.assertNotNull(s.practice);shot(s,"pad45");
   Paper pad=s.practice.pad;input(pad,0,2,100,100,1);input(pad,2,2,120,150,1);input(pad,1,2,150,200,1);
-  Assert.assertEquals(1,pad.lines.size());Assert.assertEquals(0,s.paper.lines.size());s.togglePad();Assert.assertNull(s.practice);
+  Assert.assertEquals(1,pad.lines.size());Assert.assertEquals(0,s.paper.lines.size());
+  var padFile=pad.file;s.practice.high.performClick();Assert.assertEquals(1,pad.tool);
+  s.practice.pin.performClick();Assert.assertTrue(s.practice.pinned);
+  s.bindPage(k,q.page-1,q.page,bmp);
+  Assert.assertEquals(padFile,pad.file);Assert.assertEquals(1,pad.lines.size());
+  s.requested=q.page-1;s.practice.pin.performClick();Assert.assertFalse(s.practice.pinned);
+  Assert.assertNotEquals(padFile,pad.file);Assert.assertEquals(0,pad.lines.size());
+  s.requested=q.page;s.bindPage(k,q.page,q.page,examplePage(s));Assert.assertEquals(1,pad.lines.size());
+  s.togglePad();Assert.assertNull(s.practice);
   s.togglePad();Assert.assertEquals(1,s.practice.pad.lines.size());Assert.assertTrue(s.practice.pad.file.getName().equals("ink-pad-"+k+"-"+q.page));s.togglePad();
   s.paper.zoom=1.4f;s.home();shot(s,"activeHome45");
   java.util.ArrayList<View> currentViews=new java.util.ArrayList<>();
