@@ -52,19 +52,19 @@ def install(number):
     assert 'Status: ok' in text, text
     element('공부방')
 
-install('1.6.1')
+install('1.7.0')
 tap('android.widget.EditText')
 time.sleep(1)
-shell('input','text','humanos170')
-element('humanos170')
+shell('input','text','humanos180')
+element('humanos180')
 shell('am','force-stop',package)
 install(version)
-element('humanos170')
-print('Draft preserved through 1.6.1 -> '+version, flush=True)
+element('humanos180')
+print('Draft preserved through 1.7.0 -> '+version, flush=True)
 for tab,heading,filename in (
     ('복습','에빙하우스 복습','review'), ('교재','내 교재','books'),
     ('리포트','성장 리포트','report'), ('회복지원','자동 감지 기준','recovery'),
-    ('설정','전체 백업','backup'), ('공부방','humanos170','home')):
+    ('설정','전체 백업','backup'), ('공부방','humanos180','home')):
     tap(tab)
     element(heading)
     png=check_output(['adb','exec-out','screencap','-p'],timeout=20)
@@ -79,6 +79,15 @@ def check_height(label, minimum):
     assert d-b>=minimum and c-a>=48
 
 check_height('android.widget.EditText',48)
+check_height('수면 기록',48)
+tap('저장')
+tap('일기 보기')
+element('일기 저장')
+tap('닫기')
+tap('수면 기록')
+element('수면 저장')
+tap('취소')
+print('Diary save and sleep controls available', flush=True)
 tap('복습·자습')
 tap('복습 시작')
 check_height('취소',48)
@@ -89,4 +98,8 @@ tap('복습 시작')
 tap('자습 시작')
 element('집중 종료')
 print('Confirmed cancel and self-study paths', flush=True)
+shell('am','force-stop',package)
+shell('am','start','-W','-n',package+'/.Study')
+element('집중 종료')
+print('Active timer restored after force-stop',flush=True)
 assert ('Process: '+package+',') not in shell('logcat','-d','-b','crash')

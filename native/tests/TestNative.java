@@ -123,7 +123,13 @@ public class TestNative {
   Data d=s.data;LocalDate t=LocalDate.now();for(int i=1;i<13;i++)d.register(Data.FIN,"범위 "+i,i,i,t);
   for(Runnable tab:new Runnable[]{s::home,s::board,s::shelf,s::report,s::recovery,s::settings}){
    tab.run();s.frame.measure(View.MeasureSpec.makeMeasureSpec(1400,1073741824),View.MeasureSpec.makeMeasureSpec(1752,1073741824));
-   s.frame.layout(0,0,1400,1752);Assert.assertTrue(s.compact);Assert.assertTrue(s.body.getHeight()>0);
+   s.frame.layout(0,0,1400,1752);
+   if(s.screen.equals("home")){
+    View diary=named(s.frame,"일기 보기");Rect shown=new Rect();diary.getDrawingRect(shown);
+    s.frame.offsetDescendantRectToMyCoords(diary,shown);
+    Assert.assertTrue(shown.toString(),shown.bottom<=s.frame.getHeight());
+   }
+   Assert.assertTrue(s.compact);Assert.assertTrue(s.body.getHeight()>0);
   }
   s.board();Assert.assertNotNull(s.chosen);s.reviewLog(s.chosen);
   var box=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();Assert.assertTrue(box.isShowing());box.dismiss();
@@ -203,8 +209,8 @@ public class TestNative {
  }
  @Test public void releaseManifest()throws Exception{
   String sha=String.join("",java.util.Collections.nCopies(64,"b"));
-  org.json.JSONObject j=Data.obj("code",10700,"version","1.7.0","sha256",sha);
-  Assert.assertTrue(new Updates.Release(j).url().endsWith("/android-v1.7.0/HumanOS-1.7.0.apk"));
+  org.json.JSONObject j=Data.obj("code",10800,"version","1.8.0","sha256",sha);
+  Assert.assertTrue(new Updates.Release(j).url().endsWith("/android-v1.8.0/HumanOS-1.8.0.apk"));
   Assert.assertFalse(Updates.allowed(new java.net.URL("http://github.com")));
   Assert.assertFalse(Updates.allowed(new java.net.URL("https://github.com.example.org")));
   Assert.assertTrue(Updates.allowed(new java.net.URL("https://release-assets.githubusercontent.com")));
@@ -467,5 +473,76 @@ public class TestNative {
   s.turn(1);Assert.assertEquals(q.page,s.requested);s.turn(0);Assert.assertEquals(1,s.paper.lines.size());
   s.startFocus(a.key());s.home();s.resume();layout47(s);Assert.assertEquals("reader",s.screen);Assert.assertNotNull(s.practice);
   s.stop(false);c.pause().stop().destroy();
+ }
+ static android.app.AlertDialog dialog48(){return org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();}
+ static View dialogBody48(){return dialog48().getWindow().getDecorView();}
+ static android.widget.EditText edit48(View v){
+  if(v instanceof android.widget.EditText)return (android.widget.EditText)v;
+  if(v instanceof ViewGroup){ViewGroup vg=(ViewGroup)v;
+   for(int i=0;i<vg.getChildCount();i++){var field=edit48(vg.getChildAt(i));if(field!=null)return field;}
+  }return null;
+ }
+ static void popup48(Study s,int width,String title)throws Exception{
+  View v=dialogBody48();int w=s.dp(width);
+  v.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(s.dp(810),View.MeasureSpec.AT_MOST));
+  int h=v.getMeasuredHeight();v.layout(0,0,w,h);
+  Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);v.draw(new Canvas(b));
+  try(FileOutputStream stream=new FileOutputStream("/tmp/"+title+".png")){b.compress(Bitmap.CompressFormat.PNG,100,stream);}b.recycle();
+ }
+ @Test public void bookToRegistration48()throws Exception{
+  var c=Robolectric.buildActivity(Study.class);Study s=c.get();
+  s.getAssets().addAssetPath(new File("../native/build/HumanOS.apk").getCanonicalPath());
+  c.create().start().resume().visible();s.prefs.edit().putBoolean("autoEnabled",false).apply();
+  Data d=s.data;LocalDate t=s.today();d.register(Data.FIN,"먼저 등록한 회차",20,21,t);
+  s.sub=Data.FIN;s.kind="lecture";String k=s.bookKey(s.sub,false);
+  java.nio.file.Files.copy(java.nio.file.Path.of("../native/tests/fixture.pdf"),s.pdf(k).toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+  s.cache.put(k+":22",examplePage(s));s.prefs.edit().putInt(k+"page",22).putInt(k+"count",22).apply();
+  s.home();layout47(s);named(s.frame,"강의 시작").performClick();layout47(s);
+  Assert.assertTrue(s.end>0);Assert.assertNull(s.objectiveTab);Assert.assertEquals(22,s.page);
+  s.pageLabel.performClick();var input=edit48(dialogBody48());input.setText("23");named(dialogBody48(),"이동").performClick();
+  Assert.assertNotNull(input.getError());Assert.assertEquals(22,s.page);Assert.assertTrue(dialog48().isShowing());
+  input.setText("22");named(dialogBody48(),"이동").performClick();Assert.assertFalse(dialog48().isShowing());
+  s.cache.put("unused",examplePage(s));s.onTrimMemory(80);Assert.assertEquals(0,s.cache.size());Assert.assertNotNull(s.paper.image);
+  s.timerActions();named(dialogBody48(),"닫기").performClick();Assert.assertTrue(s.end>0);Assert.assertEquals("reader",s.screen);
+  s.start-=61000;s.timerActions();((View)named(dialogBody48(),"강의 완료 · 복습 등록").getParent().getParent()).performClick();
+  Assert.assertEquals(0,s.end);Assert.assertEquals("reader",s.screen);
+  var form=dialogBody48();edit48(form).setText("1–4강");var start=(android.widget.Spinner)byDesc(form,"시작 패턴");var finish=(android.widget.Spinner)byDesc(form,"마지막 패턴");
+  start.setSelection(0);finish.setSelection(3);popup48(s,580,"reg48");
+  named(form,"등록").performClick();layout47(s);Assert.assertEquals("week",s.screen);Assert.assertNotNull(s.chosen);
+  Assert.assertEquals("재무 1–4",s.chosen.title());Assert.assertEquals(4,s.chosen.f.getJSONArray("patterns").length());
+  Assert.assertEquals(2,d.range(t,t).size());Assert.assertEquals(1,d.total(t)+d.total(t.minusDays(1)));
+  s.home();s.sub="재정학";s.kind="review";s.startFocus("");s.home();layout47(s);
+  named(s.frame,"집중 종료").performClick();Assert.assertTrue(dialog48().isShowing());dialog48().dismiss();s.stop(false);
+  c.pause().stop().destroy();
+ }
+ @Test public void dayAndDesk48()throws Exception{
+  var c=Robolectric.buildActivity(Study.class);Study s=c.get();
+  s.getAssets().addAssetPath(new File("../native/build/HumanOS.apk").getCanonicalPath());
+  c.create().start().resume().visible();s.prefs.edit().putBoolean("autoEnabled",false).apply();
+  Agenda a=s.agenda;
+  a.update(LocalDateTime.of(2027,1,1,11,55));Assert.assertEquals("공부",a.plan.current().title);Assert.assertEquals("15:00",a.plan.next().time());
+  a.update(LocalDateTime.of(2027,1,2,11,55));Assert.assertEquals("12:30",a.plan.next().time());
+  a.update(LocalDateTime.of(2027,1,1,21,30));Assert.assertEquals("수면",a.plan.current().title);Assert.assertEquals("05:00",a.plan.next().time());
+  a.update(LocalDateTime.of(2027,1,2,0,0));Assert.assertEquals("수면",a.plan.current().title);
+  a.update(LocalDateTime.of(2027,1,2,5,0));Assert.assertEquals("05:30",a.plan.next().time());
+  a.strip.performClick();popup48(s,520,"timetable48");named(dialogBody48(),"닫기").performClick();
+  Assert.assertEquals("05:00",s.timeInput("5:00"));Assert.assertEquals("05:00",s.timeInput("500"));
+  Assert.assertEquals(-1,s.sleepMinutes("28:00","05:00"));Assert.assertEquals(450,s.sleepMinutes("21:30","05:00"));
+  var journal=edit48(s.frame);journal.setText("마지막 문제의 계산을 다시 확인했다.");
+  named(s.frame,"수면 기록").performClick();var sleep=dialogBody48();
+  var b=(android.widget.EditText)byDesc(sleep,"취침 시각");var w=(android.widget.EditText)byDesc(sleep,"기상 시각");
+  b.setText("2999");w.setText("500");named(sleep,"수면 저장").performClick();Assert.assertTrue(dialog48().isShowing());
+  b.setText("2130");w.setText("0500");popup48(s,460,"sleep48");
+  if(LocalTime.now().getHour()<5)w.setText("0000");
+  named(sleep,"수면 저장").performClick();Assert.assertFalse(dialog48().isShowing());
+  Assert.assertEquals(s.today().minusDays(1).toString(),s.data.logs.getJSONObject(s.today().toString()).getString("bedDate"));
+  named(s.frame,"저장").performClick();named(s.frame,"일기 보기").performClick();
+  Assert.assertTrue(edit48(dialogBody48()).getText().toString().contains("마지막 문제"));popup48(s,610,"diary48");named(dialogBody48(),"닫기").performClick();
+  LocalDate old=s.today().minusDays(1);
+  s.homeDate=old;s.prefs.edit().putString("draft-"+old,"미완성 기록").apply();s.handler.removeCallbacks(s.tick);s.tick.run();layout47(s);
+  Assert.assertEquals(s.today(),s.homeDate);Assert.assertEquals("",edit48(s.frame).getText().toString());
+  s.editLife(old);Assert.assertEquals("미완성 기록",edit48(dialogBody48()).getText().toString());named(dialogBody48(),"일기 저장").performClick();
+  Assert.assertFalse(s.prefs.contains("draft-"+old));Assert.assertEquals("미완성 기록",s.data.logs.getJSONObject(old.toString()).getString("diary"));
+  c.pause().stop().destroy();
  }
 }

@@ -103,9 +103,28 @@ final class Data{
    long delay=yes?Math.max(0,LocalDate.now().toEpochDay()-scheduled().toEpochDay()):0;set(r,"delayedDays",delay);set(r,"isDelayed",delay>0);if(f!=null){JSONObject a=at(day(),true);set(a,"completedAt",stamp);set(child(a,"timer"),"status",yes?"finished":"idle");}}
  }
  List<Round> range(LocalDate from,LocalDate to){
-   List<Round> out=new ArrayList<>();for(JSONObject l:list(lectures))for(JSONObject r:list(l.optJSONArray("reviews"))){
-    LocalDate d=LocalDate.parse(r.optString("targetDate"));if((from==null||!d.isBefore(from))&&!d.isAfter(to))out.add(new Round(l,r,find(records,l.optString("id"))));
-   }out.sort(Comparator.comparing(Round::date));return out;
+   // Review dates are validated ISO local dates on import. Build the
+   // course index once per query, as registrations are editable in place.
+   String lo=from==null?null:from.toString(),hi=to.toString();
+   boolean standard=hi.length()==10&&(lo==null||lo.length()==10);
+   Map<String,JSONObject> byId=new HashMap<>();
+   for(JSONObject item:list(records))byId.putIfAbsent(item.optString("id"),item);
+   List<Round> out=new ArrayList<>();
+   for(JSONObject l:list(lectures)){
+    JSONArray rows=l.optJSONArray("reviews");if(rows==null)continue;
+    JSONObject record=byId.get(l.optString("id"));
+    for(int i=0;i<rows.length();i++){
+     JSONObject r=rows.optJSONObject(i);if(r==null)continue;String date=r.optString("targetDate");
+     if(standard&&date.length()==10){
+      if((lo!=null&&date.compareTo(lo)<0)||date.compareTo(hi)>0)continue;
+     }else{
+      LocalDate d=LocalDate.parse(date);
+      if((from!=null&&d.isBefore(from))||d.isAfter(to))continue;
+     }
+     out.add(new Round(l,r,record));
+    }
+   }
+   out.sort(Comparator.comparing(a->a.r.optString("targetDate")));return out;
  }
  static class Q{
    int n,page,i,first;String code,pid;final int questionCount;

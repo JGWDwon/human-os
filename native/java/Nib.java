@@ -21,6 +21,9 @@ final class Nib extends Drawable {
    case 8:path(c,3,6,21,6);path(c,6,6,7,21,17,21,18,6);path(c,9,6,9,3,15,3,15,6);path(c,10,10,10,17);path(c,14,10,14,17);break;
    case 9:case 10:for(int i=0;i<4;i++){if(id==9)path(c,3,9,3,3,9,3);else path(c,3,9,9,9,9,3);c.rotate(90,12,12);}break;
    case 11:for(int i=5;i<22;i+=7)c.drawCircle(i,12,1,p);break;
+   case 14:path(c,3,5,8,4,12,6,16,4,21,5,21,20,16,19,12,21,8,19,3,20,3,5);path(c,12,6,12,20);break;
+   case 15:Path moon=new Path();moon.moveTo(10,3);moon.cubicTo(0,5,1,21,12,21);moon.cubicTo(17,21,20,18,21,14);moon.cubicTo(14,17,7,10,10,3);c.drawPath(moon,p);path(c,17,3,17,8);path(c,14.5f,5.5f,19.5f,5.5f);break;
+   case 16:path(c,5,12,10,17,20,6);break;
    default:p.setStyle(Paint.Style.FILL);c.drawCircle(12,12,8,p);p.setColor(0xffc8cbd1);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.7f);c.drawCircle(12,12,8,p);if(id==13){p.setColor(Color.WHITE);p.setStrokeWidth(1.6f);c.drawCircle(12,12,10.6f,p);}
   }c.restore();
  }
