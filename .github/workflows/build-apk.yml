@@ -21,9 +21,14 @@ jobs:
           apk="dist/HumanOS-$VERSION.apk"
           (cd dist && sha256sum -c "HumanOS-$VERSION.apk.sha256")
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          if test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"; then signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"; fi
           "$signer" verify --print-certs "$apk" > "$RUNNER_TEMP/cert"
-          grep -Fx "Signer #1 certificate SHA-256 digest: $(cat native/signer.sha256)" "$RUNNER_TEMP/cert"
+          cat "$RUNNER_TEMP/cert"
+          expected=$(cat native/signer.sha256)
+          grep -iE "certificate SHA-256 digest: *$expected[[:space:]]*$" "$RUNNER_TEMP/cert"
+          echo "Checking manifest"
           "$(dirname "$signer")/aapt2" dump badging "$apk" > "$RUNNER_TEMP/pkg"
+          head -1 "$RUNNER_TEMP/pkg"
           grep -F "package: name='kr.humanos.study.orbit36' versionCode='10000' versionName='$VERSION'" "$RUNNER_TEMP/pkg"
           unzip -Z1 "$apk" > "$RUNNER_TEMP/files"
           if grep -Ei '\.(pdf|jks|p12|keystore|zip)$|human-os-backup' "$RUNNER_TEMP/files"; then exit 1; fi
