@@ -25,7 +25,10 @@ out.mkdir()
 def element(label):
     for attempt in range(5):
         time.sleep(1)
+        shell('rm', '-f', '/data/local/tmp/study.xml')
         shell('uiautomator', 'dump', '/data/local/tmp/study.xml')
+        if not shell('ls', '/data/local/tmp').count('study.xml'):
+            continue
         try:
             nodes = ET.fromstring(shell('cat', '/data/local/tmp/study.xml')).iter('node')
             for node in nodes:
@@ -33,6 +36,7 @@ def element(label):
                     return node.attrib
         except ET.ParseError:
             continue
+    print(shell("dumpsys", "window", "displays").split("mCurrentFocus=")[-1][:100], flush=True)
     raise ValueError("Missing control " + label)
 
 def tap(label):
@@ -67,4 +71,4 @@ for tab,heading,filename in (
     assert png.startswith(b'\x89PNG') and len(png)>8000
     (out/(filename+'.png')).write_bytes(png)
     print('Verified',filename,flush=True)
-assert package not in shell('logcat','-d','-b','crash')
+assert ('Process: '+package+',') not in shell('logcat','-d','-b','crash')
