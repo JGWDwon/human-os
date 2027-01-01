@@ -174,7 +174,8 @@ public class Study extends Activity {
   return saved;
  }
  void base(String where){
-  agenda=null;beacon=null;
+  stopWaves();agenda=null;beacon=null;
+  if(!where.equals("home"))leavePanel=null;
   if(!where.equals("reader")){if(screen.equals("reader"))Continuation.remember(this);practice=null;}
   if(!where.equals("reader")){restoringPage=0;prefs.edit().remove("openBook").apply();}
   boolean animate=!screen.equals(where)&&!where.equals("reader")&&frame.getChildCount()>0;
@@ -234,11 +235,18 @@ public class Study extends Activity {
   autoStart=false;pendingRead=-1;
   homeDate=today();base("home");LinearLayout wrap=scroll(body),l=add(wrap,line(compact?V:H),F,W);
   int height=Math.max(695,getResources().getConfiguration().screenHeightDp-77);
-  LinearLayout left=panel(),right=line(V);int minutes=data.total(today());left.setBackground(beacon=new Scene(this,"home"+(minutes>=420?3:minutes>=240?2:minutes>=120?1:0)));
+  boolean away=data.holiday(homeDate);
+  if(!away||end>0||!homeDate.equals(leavePanel))leavePanel=null;
+  boolean resting=away&&end==0&&leavePanel==null;
+  LinearLayout left=panel(),right=line(V);int minutes=data.total(homeDate);
+  left.setBackground(beacon=new Scene(this,away?"homeLeave":"home"+(minutes>=420?3:minutes>=240?2:minutes>=120?1:0)));
   if(compact){add(l,left,F,655);gap(l,14);add(l,right,F,W);}else{l.addView(left,lp(0,height,1));pad(left,32,26);l.addView(right,lp(0,W,.755f));
    right.setBackgroundColor(light()?0xffe8eff1:0xff181b20);pad(right,getResources().getConfiguration().screenWidthDp<1170?17:31,15);
    right.setMinimumHeight(dp(height));}
-  palette(false);LinearLayout tabs=row(left);if(!compact)pad(tabs,10,8);
+  palette(false);
+  if(resting)Holiday.front(this,left,compact?655:height);
+  else {
+  LinearLayout tabs=row(left);if(!compact)pad(tabs,10,8);
   LinearLayout segment=add(tabs,line(H),W,W);GradientDrawable track=shape(0xdf13171c,32);track.setStroke(dp(1),0xff30373c);segment.setBackground(track);pad(segment,5,5);
   for(String ty:new String[]{"lecture","review"}){
    boolean on=kind.equals(ty);TextView choice=button(segment,mode(ty),on?lav:0,()->{
@@ -248,7 +256,9 @@ public class Study extends Activity {
   }
   grow(tabs);
   button(tabs,duration+"분 집중    ▾",0,()->menu(end>0?"다음 집중 시간":"집중 시간",new String[]{"15분","25분","30분","45분","50분","60분"},i->{duration=new int[]{15,25,30,45,50,60}[i];prefs.edit().putInt("duration",duration).apply();home();})).setTextSize(17);
-  gap(left,compact?12:16);agenda=new Agenda(this,left);
+  gap(left,compact?12:16);
+  if(!away)agenda=new Agenda(this,left);
+  else if(end==0)Holiday.back(this,left);
   FrameLayout ring=fill(left,new FrameLayout(this),1);
   LinearLayout face=line(V);face.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);pad(face,16,0);ring.addView(face);
   String subjectName=sub.equals(FIN)?"재무회계":sub.equals(COST)?"원가관리회계":sub;
@@ -262,6 +272,7 @@ public class Study extends Activity {
   }
   gap(left,8);
   LinearLayout actions=row(left);if(!compact)actions.setPadding(dp(12),0,dp(getResources().getConfiguration().screenWidthDp*(end>0?.195f:.238f)),0);else actions.setPadding(0,0,dp(Math.max(0,getResources().getConfiguration().screenWidthDp*(end>0?.12f:.39f))),0);
+  if(away&&!compact&&end==0)actions.setPadding(dp(12),0,dp((int)(getResources().getConfiguration().screenWidthDp*.284f)),0);
   boolean standalone=end>0&&timerKey.isEmpty()&&!bookSubject();
   String again=activeRound!=null&&activeRound.f==null?"복습 현황 보기":bookSubject()?"교재로 돌아가기    →":"복습 이어가기";
   TextView go=fill(actions,btn(end>0?standalone?"집중 종료":again:kind.equals("lecture")?"강의 시작":"복습 시작",lav,()->{
@@ -276,6 +287,7 @@ public class Study extends Activity {
    boolean total=ty.equals("total");label(group,total?"오늘 순공":mode(ty),compact?15:16,mut);gap(group,5);
    int m=total?minutes:data.minutes(today(),ty);
    label(group,compact?shortTime(m):hm(m),compact?17:23,total?lav:white).setTypeface(faceFont);
+  }
   }
   palette(light());calendar(right);
   int afterCalendar=right.getChildCount();
@@ -328,7 +340,7 @@ public class Study extends Activity {
   if(due.isEmpty()){
    gap(plan,12);
    if(data.holiday(today())){
-    heading.setText("오늘은 휴가예요");
+    heading.setText("복습 일정");
     nextReview(plan,today(),false);
    }else label(plan,"오늘 남은 복습이 없어요.",16,mut);
   }
@@ -538,7 +550,18 @@ public class Study extends Activity {
   static int mix(int a,int b,float t){return Color.rgb((int)(Color.red(a)*(1-t)+Color.red(b)*t),(int)(Color.green(a)*(1-t)+Color.green(b)*t),(int)(Color.blue(a)*(1-t)+Color.blue(b)*t));}
  }
  Scene beacon; Agenda agenda;
- LocalDate homeDate;
+ LocalDate homeDate,leavePanel;
+ void closeLeavePanel(){if(end==0){leavePanel=null;home();}}
+ void stopWaves(){if(beacon!=null&&beacon.moon!=null)beacon.moon.animate(false);}
+ void updateWaves(){
+  if(beacon==null||beacon.moon==null)return;
+  PowerManager power=getSystemService(PowerManager.class);
+  beacon.moon.animate(resumed&&!dead&&hasWindowFocus()&&end==0
+     &&android.animation.ValueAnimator.areAnimatorsEnabled()&&(power==null||!power.isPowerSaveMode()));
+ }
+ public void onWindowFocusChanged(boolean focused){
+  super.onWindowFocusChanged(focused);if(focused)updateWaves();else stopWaves();
+ }
  void calendarMonth(LocalDate first){
   LinearLayout l=panel(),r=row(l);AlertDialog dlg=new AlertDialog.Builder(this).setView(l).setNegativeButton("닫기",null).create();
   button(r,"‹",soft,()->{dlg.dismiss();calendarMonth(first.minusMonths(1));});
@@ -1084,7 +1107,7 @@ public class Study extends Activity {
   label(chart,"점선은 설정에 따른 추정치예요. 날짜를 누르면 실제 기록과 비교할 수 있어요.",15,mut);
   gap(l,18);events(l);
  }
- void startFocus(String key){if(end>0||!retryFocus())return;timerKey=key;timerSub=sub;timerType=kind;start=System.currentTimeMillis();end=start+duration*60000L;timerId=uid();prefs.edit().putLong("start",start).putLong("end",end).putString("round",key).putString("type",kind).putString("sub",sub).putString("id",timerId).apply();FocusAlarm.schedule(this,end);sync();}
+ void startFocus(String key){if(end>0||!retryFocus())return;leavePanel=null;timerKey=key;timerSub=sub;timerType=kind;start=System.currentTimeMillis();end=start+duration*60000L;timerId=uid();prefs.edit().putLong("start",start).putLong("end",end).putString("round",key).putString("type",kind).putString("sub",sub).putString("id",timerId).apply();FocusAlarm.schedule(this,end);sync();}
  boolean retryFocus(){
   if(!prefs.contains("unwrittenEnd"))return true;
   if(!save())return false;
@@ -1132,6 +1155,7 @@ public class Study extends Activity {
   long n=end>0?Math.max(0,(end-System.currentTimeMillis()+999)/1000):duration*60;
   String state=end>0?timerType.equals("lecture")?"강의 수강":timerKey.isEmpty()?"자습":"복습":review!=null&&screen.equals("reader")?"복습":kind.equals("lecture")?"강의 수강":"자습";
   if(clock!=null)clock.setText((screen.equals("home")?"":end>0?"●   "+(timerKey.isEmpty()?state:"복습")+" 중     ":state+" 시작    ")+Data.pad((int)n/60)+":"+Data.pad((int)n%60));
+  updateWaves();
   if(screen.equals("home")&&agenda!=null){agenda.update(LocalDateTime.now());if(resumed&&beacon!=null)beacon.invalidateSelf();}
  }
  boolean resumed;static volatile boolean visible;
@@ -1878,7 +1902,7 @@ public class Study extends Activity {
   base("setup");
   LinearLayout outer=scroll(body);pad(outer,compact?0:26,8);
   LinearLayout head=row(outer);fill(head,text("설정",29,white,true),1);
-  button(head,"Human OS  1.8.1    업데이트 확인",0,updates::check).setTextColor(lav);
+  button(head,"Human OS  1.8.2    업데이트 확인",0,updates::check).setTextColor(lav);
   gap(outer,18);LinearLayout pair=add(outer,line(compact?V:H),F,W);pair.setGravity(Gravity.TOP);
   LinearLayout l=compact?add(pair,line(V),F,W):column(pair,1.08f);
   LinearLayout backup=add(l,panel(),F,W);
@@ -2006,7 +2030,7 @@ public class Study extends Activity {
  void clearRestore(File dir){File[] files=dir.listFiles();if(files!=null)for(File f:files)f.delete();dir.delete();}
  protected void onResume(){super.onResume();resumed=visible=true;handler.removeCallbacks(tick);if(data!=null)handler.post(tick);}
  protected void onPause(){
-  resumed=visible=false;handler.removeCallbacks(tick);Continuation.remember(this);
+  resumed=visible=false;stopWaves();handler.removeCallbacks(tick);Continuation.remember(this);
   flushPages();
   if(!isChangingConfigurations())Continuation.schedule(this);
   super.onPause();
@@ -2023,7 +2047,7 @@ public class Study extends Activity {
  }
  void redrawPage(){switch(screen){case "week":board();break;case "books":shelf();break;case "setup":settings();break;case "report":report();break;case "rest":recovery();break;default:home();}
  }
- public void onBackPressed(){if(screen.equals("home"))moveTaskToBack(true);else if(screen.equals("reader")&&review!=null){pickKey=review.key();week=review.date().with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));board();}else home();}
+ public void onBackPressed(){if(screen.equals("home")&&leavePanel!=null&&end==0){closeLeavePanel();return;}if(screen.equals("home"))moveTaskToBack(true);else if(screen.equals("reader")&&review!=null){pickKey=review.key();week=review.date().with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));board();}else home();}
  void trimImages(){
   cache.evictAll();coverImages.clear();Scene.pool.evictAll();
  }
@@ -2032,7 +2056,7 @@ public class Study extends Activity {
   if(level>=TRIM_MEMORY_RUNNING_LOW)trimImages();
  }
  public void onLowMemory(){super.onLowMemory();trimImages();}
- protected void onDestroy(){dead=true;if(work!=null)work.cancelled=true;handler.removeCallbacksAndMessages(null);io.shutdownNow();super.onDestroy();}
+ protected void onDestroy(){dead=true;stopWaves();if(work!=null)work.cancelled=true;handler.removeCallbacksAndMessages(null);io.shutdownNow();super.onDestroy();}
  void question(){
   if(paper.image==null||page!=requested){toast("교재를 연 뒤 다시 눌러주세요.");return;}
   Bitmap original=paper.image;int pg=page;String k=key;

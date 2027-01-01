@@ -209,8 +209,8 @@ public class TestNative {
  }
  @Test public void releaseManifest()throws Exception{
   String sha=String.join("",java.util.Collections.nCopies(64,"b"));
-  org.json.JSONObject j=Data.obj("code",10801,"version","1.8.1","sha256",sha);
-  Assert.assertTrue(new Updates.Release(j).url().endsWith("/android-v1.8.1/HumanOS-1.8.1.apk"));
+  org.json.JSONObject j=Data.obj("code",10802,"version","1.8.2","sha256",sha);
+  Assert.assertTrue(new Updates.Release(j).url().endsWith("/android-v1.8.2/HumanOS-1.8.2.apk"));
   Assert.assertFalse(Updates.allowed(new java.net.URL("http://github.com")));
   Assert.assertFalse(Updates.allowed(new java.net.URL("https://github.com.example.org")));
   Assert.assertTrue(Updates.allowed(new java.net.URL("https://release-assets.githubusercontent.com")));
@@ -616,5 +616,76 @@ public class TestNative {
   Assert.assertEquals(2,d.range(t,t).size());Assert.assertTrue(d.holiday(t.plusDays(2)));
   Assert.assertTrue(d.range(t.plusDays(2),t.plusDays(3)).isEmpty());s.home();shot(s,"reservation49");
   engine.apply(future,true);c.pause().stop().destroy();
+ }
+ @Test public void sleepingDay()throws Exception{
+  var c=Robolectric.buildActivity(Study.class);Study s=c.get();
+  s.getAssets().addAssetPath(new File("../native/build/HumanOS.apk").getCanonicalPath());
+  c.create().start().resume().visible().windowFocusChanged(true);
+  s.prefs.edit().putBoolean("autoEnabled",false).apply();
+  Assert.assertNull(s.beacon.moon);LocalDate today=s.today();
+  Continuity engine=new Continuity(s.data);var v=engine.plan(today,today,1,today.atTime(10,0));engine.apply(v,false);
+  s.home();layout47(s);named(s.frame,"오늘은 푹 쉬어요");
+  Assert.assertNull(s.agenda);Assert.assertNull(s.clock);Assert.assertNotNull(s.beacon.moon);
+  var active=Moonlight.class.getDeclaredField("active");active.setAccessible(true);
+  Moonlight waves=s.beacon.moon;
+  Assert.assertTrue(s.hasWindowFocus());
+  Assert.assertTrue(active.getBoolean(waves));
+  c.windowFocusChanged(false);Assert.assertFalse(active.getBoolean(waves));
+  c.windowFocusChanged(true);Assert.assertTrue(active.getBoolean(waves));
+  var power=Shadows.shadowOf(s.getSystemService(android.os.PowerManager.class));
+  power.setIsPowerSaveMode(true);s.sync();Assert.assertFalse(active.getBoolean(waves));
+  power.setIsPowerSaveMode(false);s.sync();Assert.assertTrue(active.getBoolean(waves));
+  edit48(s.frame).setText("오늘은 쉬는 날");
+  named(s.frame,"집중 타이머 열기").performClick();layout47(s);
+  Assert.assertFalse(active.getBoolean(waves));Assert.assertEquals(0,s.end);Assert.assertNull(s.agenda);
+  Assert.assertEquals("오늘은 쉬는 날",edit48(s.frame).getText().toString());
+  named(s.frame,"휴가 화면으로").performClick();layout47(s);Assert.assertNull(s.clock);
+  named(s.frame,"집중 타이머 열기").performClick();s.onBackPressed();layout47(s);
+  named(s.frame,"집중 타이머 열기").performClick();layout47(s);
+  named(s.frame,"복습·자습").performClick();layout47(s);named(s.frame,"복습 시작").performClick();
+  named(dialogBody48(),"취소").performClick();Assert.assertEquals(0L,s.end);
+  named(s.frame,"복습 시작").performClick();named(dialogBody48(),"자습 시작").performClick();layout47(s);
+  long due=s.end;Assert.assertTrue(due>0);Assert.assertFalse(active.getBoolean(s.beacon.moon));
+  s.board();s.home();layout47(s);named(s.frame,"집중 종료");Assert.assertEquals(due,s.end);
+  s.stop(false);s.home();layout47(s);named(s.frame,"오늘은 푹 쉬어요");
+  Assert.assertTrue(s.data.holiday(today));engine.apply(v,true);s.homeDate=today.minusDays(1);
+  s.handler.removeCallbacks(s.tick);s.tick.run();layout47(s);
+  Assert.assertNull(s.beacon.moon);Assert.assertNotNull(s.agenda);Assert.assertNotNull(s.clock);
+  c.pause().stop().destroy();
+ }
+ @Test @Config(qualifiers="w700dp-h876dp-land-xhdpi") public void smallRest()throws Exception{
+  var c=Robolectric.buildActivity(Study.class);Study s=c.get();
+  s.getAssets().addAssetPath(new File("../native/build/HumanOS.apk").getCanonicalPath());
+  c.create().start().resume().visible();s.prefs.edit().putBoolean("autoEnabled",false).apply();
+  LocalDate t=s.today();Continuity e=new Continuity(s.data);e.apply(e.plan(t,t,2,t.atTime(9,0)),false);
+  s.changeTheme();s.home();layout47(s);Assert.assertNotNull(s.beacon.moon);
+  legible(s,named(s.frame,"집중 타이머 열기"));named(s.frame,"집중 타이머 열기").performClick();layout47(s);
+  legible(s,named(s.frame,"휴가 화면으로"));Assert.assertEquals(0L,s.end);s.onBackPressed();layout47(s);
+  named(s.frame,"수면 기록");named(s.frame,"일기 보기");c.pause().stop().destroy();
+ }
+ static Bitmap moment(Scene scene,long t){
+  Bitmap b=Bitmap.createBitmap(554,300,Bitmap.Config.ARGB_8888);
+  Canvas c=new Canvas(b);c.translate(-610,-720);c.drawBitmap(scene.image,0,0,null);scene.moon.render(c,t);return b;
+ }
+ static int changes(Bitmap a,Bitmap b,int x,int y,int w,int h){
+  int n=0;for(int i=x;i<x+w;i++)for(int j=y;j<y+h;j++)if(a.getPixel(i-610,j-720)!=b.getPixel(i-610,j-720))n++;return n;
+ }
+ @Test public void independentMotion(){
+  Scene scene=new Scene(RuntimeEnvironment.getApplication(),"homeLeave");
+  if(scene.image==null){
+   try{RuntimeEnvironment.getApplication().getAssets().addAssetPath(new File("../native/build/HumanOS.apk").getCanonicalPath());}
+   catch(IOException x){throw new AssertionError(x);}
+   scene=new Scene(RuntimeEnvironment.getApplication(),"homeLeave");
+  }
+  Assert.assertNotNull(scene.moon);Bitmap a=moment(scene,0),b=moment(scene,1340);
+  Assert.assertTrue(changes(a,b,980,821,130,90)>80);
+  Assert.assertTrue(changes(a,b,703,864,107,68)>80);
+  Assert.assertTrue(changes(a,b,675,740,140,115)>75);
+  Assert.assertEquals(0,changes(a,b,816,907,90,57));
+  Assert.assertEquals(0,changes(a,b,960,949,111,45));
+  Assert.assertTrue(changes(a,moment(scene,2260),901,788,49,34)>20);
+  Assert.assertTrue(changes(a,moment(scene,7210),814,855,43,39)>20);
+  Assert.assertEquals(0,changes(a,b,901,788,49,34));
+  Assert.assertEquals(0,changes(a,b,833,855,22,31));
  }
 }

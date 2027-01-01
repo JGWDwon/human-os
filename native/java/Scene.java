@@ -7,11 +7,13 @@ import java.util.Random;
 
 final class Scene extends Drawable{
  static final android.util.LruCache<String,Bitmap> pool=new android.util.LruCache<String,Bitmap>(4);
+ Moonlight moon;
  Bitmap image;Paint p=new Paint(3);int n,done;long seed;String name;
  Scene(Context context,String key){name=key;image=pool.get(key);
  if(image==null)try(InputStream in=context.getAssets().open(key+".webp")){
  image=BitmapFactory.decodeStream(in);if(image!=null)pool.put(key,image);
  }catch(IOException ignored){}
+ if("homeLeave".equals(name)&&image!=null)moon=new Moonlight(this,image);
  }
  public void setAlpha(int a){p.setAlpha(a);}
  public void setColorFilter(ColorFilter f){p.setColorFilter(f);}
@@ -21,7 +23,18 @@ final class Scene extends Drawable{
  float w=b.width(),h=b.height();c.save();c.translate(b.left,b.top);
  if(!name.startsWith("home")&&!name.startsWith("bay")){Path clip=new Path();clip.addRoundRect(0,0,w,h,22,22,Path.Direction.CW);c.clipPath(clip);}
  float scale=Math.max(w/image.getWidth(),h/image.getHeight()),dw=image.getWidth()*scale,dh=image.getHeight()*scale;
+ // Keep both sleepers on-screen when the app is in a narrow window.
+ if(moon!=null&&w<h*.73f){dw=dh=w/.73f;}
  float x=(w-dw)*.75f,y=(h-dh)*(name.equals("rest")?.72f:name.startsWith("rise")?.38f:.5f);
+ if(moon!=null){
+  if(dh<h){c.drawColor(0xff101525);y=(h-dh)*.80f;}
+  if(w>h*1.24f){
+   dw=dh=1.24f*h;x=w-dw;y=(h-dh)*.80f;
+   Shader sky=new BitmapShader(image,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
+   Matrix transform=new Matrix();transform.setScale(dw/image.getWidth(),dh/image.getHeight());transform.postTranslate(x,y);
+   sky.setLocalMatrix(transform);p.setShader(sky);c.drawRect(0,0,w,h,p);p.setShader(null);
+  }
+ }
  if(name.equals("rest") && w>h*2){
   scale=1.51f*h/image.getHeight();dw=image.getWidth()*scale;dh=image.getHeight()*scale;
   x=w-dw;y=-dh*.212f;
@@ -30,10 +43,13 @@ final class Scene extends Drawable{
   sky.setLocalMatrix(transform);p.setShader(sky);c.drawRect(0,0,w,h,p);p.setShader(null);
  }
  p.setColor(Color.WHITE);c.drawBitmap(image,null,new RectF(x,y,x+dw,y+dh),p);
+ if(moon!=null){
+  c.save();c.translate(x,y);c.scale(dw/1254f,dh/1254f);moon.draw(c);c.restore();
+ }
  p.setShader(new LinearGradient(0,0,w*.78f,0,0xdc10161c,0x0010161c,Shader.TileMode.CLAMP));c.drawRect(0,0,w,h,p);p.setShader(null);
  if(name.startsWith("home")){
    float fx=x+dw*.89f,fy=y+dh*.355f;
-   float pulse=(float)(.5+.5*Math.sin(android.os.SystemClock.uptimeMillis()*.0016));
+   float pulse=moon!=null?.28f:(float)(.5+.5*Math.sin(android.os.SystemClock.uptimeMillis()*.0016));
    p.setShader(new RadialGradient(fx,fy,dw*.06f,0x6bffcc71,0x00ffcc71,Shader.TileMode.CLAMP));p.setAlpha((int)(40+170*pulse));c.drawCircle(fx,fy,dw*.06f,p);p.setShader(null);p.setAlpha(255);
  }
  if(n>0){
