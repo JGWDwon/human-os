@@ -437,9 +437,34 @@ public class Study extends Activity {
   List<Round> late=data.range(null,t.minusDays(1));late.removeIf(Round::done);
   if(!late.isEmpty())button(head,"밀린 복습 "+late.size(),0,()->menu("밀린 복습",new String[]{"회차 열기","여러 회차 이동"},i->{if(i==0)choose(late,false);else multiMove(late);}));
   gap(head,10);button(head,"＋ 복습 등록",lav,this::registerMenu);gap(head,8);button(head,"휴가",soft,this::holidays);gap(head,8);button(head,"재배치",soft,this::redistribute);gap(body,10);
-  LinearLayout days=add(body,line(H),F,compact?58:70);
-  for(int i=0;i<7;i++){LocalDate d=week.plusDays(i);List<Round> day=data.range(d,d);int n=day.size();day.removeIf(Round::done);
-   TextView b=fill(days,btn("일월화수목금토".charAt(i)+"  "+d.getDayOfMonth()+"\n"+(n==0?"—":(n-day.size())+" / "+n),selected.equals(d)?lav:soft,()->{selected=d;pickKey="";board();}),1);pad(b,1,1);gap(days,4);}
+  LinearLayout days=add(body,line(H),F,compact?91:100);
+  for(int i=0;i<7;i++){
+   LocalDate date=week.plusDays(i);boolean on=date.equals(selected),now=date.equals(t);
+   List<Round> entries=data.range(date,date);int n=entries.size(),done=0;
+   for(Round entry:entries)if(entry.r.optBoolean("isCompleted"))done++;
+   if(i>0)gap(days,compact?4:9);
+   LinearLayout dayCell=fill(days,line(V),1);dayCell.setGravity(Gravity.CENTER);
+   GradientDrawable tile=shape(on?lav:card,13);if(now&&!on)tile.setStroke(dp(2),lav);
+   dayCell.setBackground(new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x406497a0),tile,null));
+   int ink=on?bg:white,caption=on?bg:i==0?sun:i==6?blue:mut;
+   boolean narrow=getResources().getConfiguration().screenWidthDp<600;
+   String dow=String.valueOf("일월화수목금토".charAt(i));
+   String number=date.getDayOfMonth()==1?date.getMonthValue()+"/1":""+date.getDayOfMonth();
+   if(compact){
+    add(dayCell,text(now?"오늘":dow,14,caption,true),W,W);
+    TextView num=add(dayCell,text(number,narrow?21:25,ink,true),W,W);num.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+   }else{
+    LinearLayout dateRow=add(dayCell,line(H),F,45);dateRow.setGravity(Gravity.CENTER);
+    TextView num=add(dateRow,text(number,30,ink,true),W,W);num.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+    gap(dateRow,8);add(dateRow,text(dow+(now?" · 오늘":"요일"),16,caption,true),W,W);
+   }
+   String progress=n==0?(narrow?"—":"일정 없음"):done==n?"✓ "+n+(narrow?"":"건 완료"):done+" / "+n+(compact?"":"  완료");
+   add(dayCell,text(progress,narrow?12:14,on?bg:done==n&&n>0?mint:mut,false),W,W);
+   gap(dayCell,5);LinearLayout track=add(dayCell,line(H),F,3);pad(track,compact?7:22,0);
+   if(n>0){if(done>0)fill(track,new View(this),done).setBackground(shape(on?bg:lav,3));if(n>done)fill(track,new View(this),n-done).setBackground(shape(on?0x44586672:soft,3));}
+   dayCell.setContentDescription(ds(date)+" "+dow+"요일 "+(now?"오늘 ":"")+n+"건 중 "+done+"건 완료");dayCell.setSelected(on);
+   dayCell.setOnClickListener(v->{selected=date;pickKey="";board();});
+  }
   gap(body,14);
   List<Round> day=data.range(selected,selected);day.sort(Comparator.comparing(Round::done));int n=day.size(),complete=0;
   for(Round a:day)if(a.r.optBoolean("isCompleted"))complete++;
@@ -448,10 +473,10 @@ public class Study extends Activity {
   LinearLayout pane=compact?add(wrap,line(V),F,W):fill(wrap,line(V),1);
   if(!compact)gap(wrap,22);
   LinearLayout all=compact?wrap:scroll(fill(wrap,line(V),1.85f));
-  LinearLayout hero=add(all,line(V),F,compact?145:158);pad(hero,24,17);
+  LinearLayout hero=add(all,line(V),F,compact?145:146);pad(hero,24,17);
   Scene sky=new Scene(this,"bay"+(n==0?0:Math.round(8f*complete/n)));sky.n=n;sky.done=complete;sky.seed=selected.toEpochDay();hero.setBackground(sky);
   palette(false);label(hero,ds(selected)+"   /   복습",17,white);gap(hero,6);label(hero,complete+" / "+n,33,white);gap(hero,4);label(hero,n==0?"예정 없음":n==complete?"항구 도착":"완료한 복습",15,sun);
-  palette(light());gap(all,15);label(pane,"복습 목록     "+n,19,white);gap(pane,10);
+  palette(light());gap(all,15);label(pane,selected.format(DateTimeFormatter.ofPattern("M월 d일 EEEE",Locale.KOREAN))+"    ·    복습 "+n+"건",20,white);gap(pane,10);
   LinearLayout cards=compact?add(pane,line(V),F,W):scroll(pane);
   if(!selected.equals(previousDay))boardY=0;previousDay=selected;
   if(!compact){ScrollView sc=(ScrollView)cards.getParent();int keep=boardY;sc.post(()->sc.scrollTo(0,keep));sc.setOnScrollChangeListener((v,x,y,ox,oy)->{if(v.isAttachedToWindow())boardY=y;});}
@@ -1108,7 +1133,7 @@ public class Study extends Activity {
  int settingsPage;
  void settings(){
   base("setup");LinearLayout outer=scroll(body);gap(outer,12);
-  LinearLayout head=row(outer);fill(head,text("설정",28,white,true),1);button(head,"Human OS   1.2.0    ·    업데이트 확인",0,updates::check).setTextColor(lav);
+  LinearLayout head=row(outer);fill(head,text("설정",28,white,true),1);button(head,"Human OS   1.3.0    ·    업데이트 확인",0,updates::check).setTextColor(lav);
   gap(outer,18);LinearLayout pair=add(outer,line(compact?V:H),F,W);pair.setGravity(Gravity.TOP);
   LinearLayout tabs=compact?rail(pair):add(pair,line(V),282,W);
   String[] names={"백업과 복원","공부와 생활","화면과 알림","이전 앱 · PC"};
@@ -1119,10 +1144,20 @@ public class Study extends Activity {
   gap(pair,compact?14:32);
   LinearLayout l=compact?add(pair,line(V),F,W):fill(pair,line(V),1);l.getLayoutParams().height=W;
   if(settingsPage==0){
-   label(l,"기기를 바꿀 때는 두 파일을 함께 저장하세요.",22,white);gap(l,6);
-   label(l,"일반 업데이트에는 복원이 필요 없어요. 교재 PDF는 백업에 포함되지 않아요.",16,mut);gap(l,20);
-   backupBox(l,true);gap(l,16);backupBox(l,false);gap(l,10);
-   if(file("study.previous").exists()){setting(l,"직전 기록으로 돌아가기","마지막 JSON 복원 전 상태와 현재 기록을 교환해요.",()->{if(end>0){toast("먼저 집중을 종료하세요.");return;}ask("이전 기록으로 돌아갈까요?","현재 기록과 직전 기록을 교환해요. 필기는 그대로 남아요.","교환",()->{try{Data back=new Data(local("study.previous"),map,guide,obj());write(file("study.previous"),data.pack());write(file("study"),back.pack());data=back;review=null;pickKey="";thisWeek();home();}catch(Exception e){toast("이전 기록을 불러오지 못했어요.");}});});}
+   LinearLayout backup=add(l,panel(),F,W);
+   label(backup,"학습 기록과 필기를 한 파일에",23,white);gap(backup,10);
+   label(backup,"공부시간, 강의, 복습, 채점, 일기와 교재 필기를 ZIP 하나에 저장해요.",16,mut).setLineSpacing(dp(3),1);gap(backup,18);
+   LinearLayout controls=row(backup);
+   button(controls,"전체 백업",lav,()->export(5));gap(controls,12);
+   button(controls,"파일에서 복원",soft,()->{if(end>0){toast("집중 종료 후 복원하세요.");return;}openFile(4,"*/*");});
+   gap(backup,16);String last=prefs.getString("lastFullBackup","");
+   label(backup,last.isEmpty()?"교재 PDF는 별도로 보관하세요.":"마지막 전체 백업   "+last+"     ·     교재 PDF 제외",15,mut);
+   gap(l,18);LinearLayout hints=add(l,panel(),F,W);
+   label(hints,"복원할 때 필요한 것만 고르세요",19,white);gap(hints,10);
+   label(hints,"전체  ·  학습 기록만  ·  필기만",17,lav);gap(hints,8);
+   label(hints,"예전 JSON과 필기 ZIP도 같은 버튼에서 열 수 있어요. 앱 업데이트 후에는 따로 복원할 필요가 없어요.",16,mut).setLineSpacing(dp(4),1);
+   gap(l,10);
+   if(file("study.previous").exists()){setting(l,"직전 기록으로 돌아가기","복원 전 학습 기록으로 바꿔요. 필기는 그대로 유지돼요.",()->{if(end>0){toast("먼저 집중을 종료하세요.");return;}ask("이전 기록으로 돌아갈까요?","현재 기록과 직전 기록을 교환해요. 필기는 그대로 남아요.","교환",()->{try{Data back=new Data(local("study.previous"),map,guide,obj());write(file("study.previous"),data.pack());write(file("study"),back.pack());data=back;review=null;pickKey="";thisWeek();home();}catch(Exception e){toast("이전 기록을 불러오지 못했어요.");}});});}
 
   }else{
    LinearLayout group=add(l,panel(),F,W);label(group,names[settingsPage],22,white);gap(group,14);
@@ -1135,21 +1170,70 @@ public class Study extends Activity {
     setting(group,prefs.getBoolean("guideReminder",false)?"생각 정리 알림 끄기":"생각 정리 알림 켜기","오전과 오후에 한 번씩 알려드려요.",this::reminder);
     setting(group,"집중 종료 알림","Android 알림 허용과 소리 설정",()->{if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},36);else startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE",getPackageName()));});
    }else{
+    setting(group,"학습 기록 JSON 내보내기","PC 분석이나 이전 앱에 필요한 학습 기록만 저장해요.",()->export(3));
     setting(group,"이전 필기 가져오기","InkLab 22판 전용이에요. 같은 교재를 연결한 뒤 기존 필기가 없는 쪽에 추가해요.",()->openFile(6,"*/*"));
     setting(group,"PC와 파일 주고받기","학습 JSON을 공유하거나 PC에서 만든 결과 파일을 열어요. 자동 동기화는 지원하지 않아요.",this::pc);
    }
   }
  }
- void backupBox(LinearLayout parent,boolean json){
-  LinearLayout cardBox=add(parent,panel(),F,W),top=row(cardBox);
-  TextView badge=add(top,text(json?"JSON":"ZIP",14,json?lav:sun,true),62,32);badge.setGravity(Gravity.CENTER);badge.setBackground(shape(soft,8));gap(top,12);
-  add(top,text(json?"학습 기록":"교재 필기",21,white,true),W,W);
-  gap(cardBox,13);label(cardBox,json?"공부시간, 강의, 복습 일정, 채점, 일기와 회복 기록을 담아요. 복원하면 현재 학습 기록을 교체하고 손글씨는 유지해요.":"손글씨와 객관식 채점을 담아요. JSON을 먼저 복원한 뒤 필기만 가져오면 최신 채점을 유지할 수 있어요.",16,mut).setLineSpacing(dp(4),1);
-  gap(cardBox,16);LinearLayout actions=row(cardBox);
-  button(actions,json?"학습 기록 저장":"필기 저장",lav,()->export(json?3:5));gap(actions,10);
-  button(actions,json?"학습 기록 복원":"필기 복원",soft,()->{if(end>0){toast("집중 종료 후 복원하세요.");return;}openFile(json?2:4,"*/*");});
+ void export(int code){
+  boolean full=code==5;
+  String name=(full?"HumanOS-":"human-os-backup-")+LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss",Locale.US))+(full?".zip":".json");
+  try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(full?"application/zip":"application/json").putExtra(Intent.EXTRA_TITLE,name),code);}
+  catch(Exception e){toast("저장 위치를 선택할 수 없어요.");}
  }
- void export(int code){startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType((code==3||code==7)?"application/json":"application/zip").putExtra(Intent.EXTRA_TITLE,((code==3||code==7)?"human-os-backup-":"HumanOS-ink-")+today()+((code==3||code==7)?".json":".zip")),code);}
+ void saveArchive(Uri uri){
+  Work w=busy("전체 백업");update(w,"학습 기록과 필기 저장 중","완료될 때까지 기다려 주세요.",-1);
+  String snapshot=data.pack();
+  io.execute(()->{
+   try{
+    int count;
+    try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
+     if(out==null)throw new IOException();
+     count=Backup.save(getFilesDir(),snapshot,out,w);
+    }
+    finishWork(w,()->{
+     prefs.edit().putString("lastFullBackup",LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy.MM.dd  HH:mm",Locale.US))).apply();
+     if(screen.equals("setup"))settings();toast("전체 백업 완료  ·  학습 기록과 필기 "+count+"쪽");
+    });
+   }catch(Exception e){finishWork(w,()->toast("저장을 완료하지 못했어요. 이 파일은 복원에 사용하지 마세요."));}
+  });
+ }
+ void readArchive(Uri uri){
+  Work w=busy("백업 확인");Backup b=new Backup(this);
+  io.execute(()->{
+   try{
+    w.stream=getContentResolver().openInputStream(uri);b.load(w.stream,w);
+    runOnUiThread(()->{if(w!=work||dead||w.cancelled)b.clear();else finishWork(w,()->restoreOptions(b));});
+   }catch(Exception e){b.clear();finishWork(w,()->toast("백업이 손상됐거나 지원하지 않는 형식이에요. 기존 기록은 유지했어요."));}
+  });
+ }
+ void restoreOptions(Backup b){
+  boolean hasData=b.records!=null,hasInk=!b.pages.isEmpty(),legacy=b.marks!=null;
+  LinearLayout box=panel();label(box,"복원할 항목을 선택하세요",21,white);gap(box,10);
+  label(box,(b.stamp.isEmpty()?"이전 백업":b.stamp)+(hasData?"    ·    강의 "+b.records.lectures.length()+"건":"")+(hasInk?"    ·    필기 "+b.pages.size()+"쪽":""),16,mut);gap(box,12);
+  AlertDialog dlg=popup(box,540);dlg.setOnCancelListener(x->b.clear());
+  java.util.function.IntConsumer choose=mode->{
+   dlg.dismiss();boolean ink=(mode&Backup.PAGES)!=0,study=(mode&Backup.RECORDS)!=0;
+   LinearLayout confirm=panel();label(confirm,"선택한 항목을 복원할까요?",21,white);gap(confirm,14);
+   if(study)label(confirm,legacy?"현재 객관식 채점 전체를 교체해요.":"현재 학습 기록과 채점을 백업 내용으로 교체해요.",16,white);
+   if(ink){gap(confirm,8);label(confirm,"같은 쪽의 필기를 덮어써요. 다른 쪽은 유지돼요. 같은 판본의 교재인지 확인하세요.",16,mut);}
+   if(!study)label(confirm,"현재 학습 기록과 채점은 유지돼요.",16,lav);
+   if(!ink)label(confirm,"기존 손글씨는 유지돼요.",16,lav);
+   gap(confirm,18);LinearLayout buttons=row(confirm);AlertDialog ask=popup(confirm,510);ask.setOnCancelListener(x->b.clear());
+   fill(buttons,btn("다시 선택",soft,()->{ask.dismiss();restoreOptions(b);}),1);gap(buttons,8);
+   fill(buttons,btn("복원",lav,()->{
+    ask.dismiss();if(end>0){b.clear();toast("집중 종료 후 복원하세요.");return;}
+    try{b.apply(mode);review=chosen=null;pickKey="";thisWeek();home();toast("복원했어요.");}
+    catch(Exception e){toast("복원에 실패했어요. 기존 기록을 확인하세요.");}
+   }),1);
+  };
+  if(hasData&&hasInk)setting(box,"전체 복원","학습 기록과 채점, 필기를 함께 복원해요.",()->choose.accept(Backup.BOTH));
+  if(hasData)setting(box,hasInk?"학습 기록만":"학습 기록 복원","채점을 포함해요. 손글씨는 유지해요.",()->choose.accept(Backup.RECORDS));
+  if(hasInk)setting(box,"필기만","최근 공부시간과 채점은 유지해요.",()->choose.accept(Backup.PAGES));
+  if(legacy)setting(box,hasInk?"필기와 객관식 채점":"객관식 채점 복원","현재 객관식 채점 전체를 교체해요.",()->choose.accept(hasInk?Backup.BOTH:Backup.RECORDS));
+  gap(box,12);button(box,"취소",soft,dlg::cancel);
+ }
  protected void onActivityResult(int req,int result,Intent intent){
   super.onActivityResult(req,result,intent);if(req==707){updates.back();return;}if(result!=RESULT_OK||intent==null||intent.getData()==null)return;Uri u=intent.getData();
   if(req==8){receiveNote(u);return;}
@@ -1160,65 +1244,16 @@ public class Study extends Activity {
    ask("폴더 연결 완료","학습 기록과 일기가 포함된 JSON을 이 폴더에 저장할까요?","새 사본 저장",this::transferDir);
   }catch(Exception e){toast("폴더 권한을 확인하세요.");}return;}
   if(req==1){loadPdf(prefs.getString("pending","financeP"),u);return;}
-  if(req==3||req==5||req==7){
-   String js=data.pack(),m=data.marks.toString();io.execute(()->{try{
-    try(OutputStream out=getContentResolver().openOutputStream(u,"wt")){
-     if(req==3||req==7)out.write(js.getBytes(StandardCharsets.UTF_8));
-     else try(java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(out)){
-      zip.putNextEntry(new java.util.zip.ZipEntry("marks.json"));zip.write(m.getBytes(StandardCharsets.UTF_8));zip.closeEntry();
-      for(File f:getFilesDir().listFiles())if(f.getName().matches("ink-(cost|finance)[PQ]-[0-9]+")){
-       zip.putNextEntry(new java.util.zip.ZipEntry(f.getName()));java.nio.file.Files.copy(f.toPath(),zip);zip.closeEntry();
-      }
-     }
-    }runOnUiThread(()->{toast("백업을 저장했어요.");if(req==7&&!dead)relay();});
+  if(req==5){saveArchive(u);return;}
+  if(req==3||req==7){
+   String js=data.pack();io.execute(()->{try{
+    try(OutputStream out=getContentResolver().openOutputStream(u,"wt")){out.write(js.getBytes(StandardCharsets.UTF_8));}
+    runOnUiThread(()->{toast("학습 JSON을 저장했어요.");if(req==7&&!dead)relay();});
    }catch(Exception e){runOnUiThread(()->toast("저장하지 못했어요. 다른 위치를 선택하세요."));}});return;
   }
   if(end>0){toast("진행 중인 집중을 종료한 후 복원하세요.");return;}
   if(req==6){ink22(u);return;}
-  if(req==2){Work readWork=busy("학습 기록 확인 중");io.execute(()->{try{
-    readWork.stream=getContentResolver().openInputStream(u);String input=read(readWork.stream);JSONObject o=new JSONObject(input);if(!o.has("lectures")||!o.has("pomodoro"))throw new IOException();
-    Data next=new Data(o,map,guide,obj());
-    finishWork(readWork,()->ask("기록을 바꿀까요?","강의 "+next.lectures.length()+"개가 포함된 백업입니다. 현재 앱의 학습 기록을 교체합니다.","복원",()->{try{write(file("study.previous"),data.pack());write(file("study"),next.pack());data=next;review=null;pickKey="";home();toast("복원했어요.");}catch(Exception e){toast("복원 실패");}}));
-   }catch(Exception e){finishWork(readWork,()->toast("학습 JSON 형식을 확인하세요."));}});
-  }else if(req==4)menu("무엇을 복원할까요?",new String[]{"필기만 복원   ·   현재 채점 유지","필기와 객관식 채점 모두 복원"},i->ask("같은 교재인지 확인하세요","백업에 있는 쪽의 필기를 교체합니다. 다른 쪽은 유지해요.\n"+(i==0?"현재 채점은 그대로 남아요.":"현재 객관식 채점 전체가 ZIP의 채점으로 교체돼요."),"복원",()->restoreInk(u,i==1)));
- }
- void restoreInk(Uri u,boolean grades){
-  Work w=busy("필기 확인");io.execute(()->{
-   File tmp=new File(getCacheDir(),uid());tmp.mkdirs();
-   try(java.util.zip.ZipInputStream z=new java.util.zip.ZipInputStream(getContentResolver().openInputStream(u))){
-    java.util.zip.ZipEntry e;long total=0;byte[] buf=new byte[65536];while((e=z.getNextEntry())!=null){
-     if(!e.getName().matches("marks[.]json|ink-(cost|finance)[PQ]-[0-9]{1,5}"))throw new IOException("다른 백업 형식입니다.");
-     if(new File(tmp,e.getName()).exists())throw new IOException("중복된 필기 항목입니다.");
-     try(FileOutputStream f=new FileOutputStream(new File(tmp,e.getName()))){int n;while((n=z.read(buf))!=-1){total+=n;if(w.cancelled||total>200000000)throw new IOException("복원 용량을 확인하세요.");f.write(buf,0,n);}}
-    }
-    for(File f:tmp.listFiles())if(f.getName().startsWith("ink-"))InkCheck.validate(f);
-    JSONObject m=new JSONObject(read(new FileInputStream(new File(tmp,"marks.json"))));
-    if(!grades&&tmp.listFiles().length==1)throw new IOException("이 ZIP에는 복원할 필기가 없어요.");
-    finishWork(w,()->{
-     JSONObject previous=data.marks;
-     ArrayList<File> moved=new ArrayList<>();
-     try{
-      File[] files=tmp.listFiles();
-      for(File f:files)if(f.getName().startsWith("ink-")){
-       File target=file(f.getName()),old=new File(tmp,"old-"+f.getName());
-       if(target.exists()&&!target.renameTo(old))throw new IOException();
-       moved.add(target);
-       if(!f.renameTo(target))throw new IOException();
-      }
-      if(grades)data.marks=m;write(file("study"),data.pack());toast("필기 복원 완료");clearRestore(tmp);
-     }catch(Exception err){
-      data.marks=previous;data.pack();boolean ok=true;
-      for(File target:moved){
-       File old=new File(tmp,"old-"+target.getName());
-       if(old.exists()){if(!old.renameTo(target))ok=false;}
-       else if(target.exists()&&!target.delete())ok=false;
-      }
-      if(ok)clearRestore(tmp);
-      toast(ok?"복원 실패 · 기존 필기를 유지했어요.":"이전 필기 복구를 확인해야 해요.");
-     }
-    });
-   }catch(Exception ex){clearRestore(tmp);fail(w,ex);}
-  });
+  if(req==2||req==4)readArchive(u);
  }
  void clearRestore(File dir){File[] files=dir.listFiles();if(files!=null)for(File f:files)f.delete();dir.delete();}
  protected void onResume(){super.onResume();resumed=visible=true;}
