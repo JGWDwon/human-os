@@ -19,7 +19,7 @@ final class Scene extends Drawable{
  public void draw(Canvas c){
  Rect b=getBounds();if(image==null||b.isEmpty())return;
  float w=b.width(),h=b.height();c.save();c.translate(b.left,b.top);
- Path clip=new Path();clip.addRoundRect(0,0,w,h,22,22,Path.Direction.CW);c.clipPath(clip);
+ if(!name.startsWith("home")&&!name.startsWith("bay")){Path clip=new Path();clip.addRoundRect(0,0,w,h,22,22,Path.Direction.CW);c.clipPath(clip);}
  float scale=Math.max(w/image.getWidth(),h/image.getHeight()),dw=image.getWidth()*scale,dh=image.getHeight()*scale;
  float x=(w-dw)*.75f,y=(h-dh)*(name.equals("rest")?.72f:name.startsWith("rise")?.38f:.5f);
  if(name.equals("rest") && w>h*2){

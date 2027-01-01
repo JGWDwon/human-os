@@ -203,8 +203,8 @@ public class TestNative {
  }
  @Test public void releaseManifest()throws Exception{
   String sha=String.join("",java.util.Collections.nCopies(64,"b"));
-  org.json.JSONObject j=Data.obj("code",10601,"version","1.6.1","sha256",sha);
-  Assert.assertTrue(new Updates.Release(j).url().endsWith("/android-v1.6.1/HumanOS-1.6.1.apk"));
+  org.json.JSONObject j=Data.obj("code",10700,"version","1.7.0","sha256",sha);
+  Assert.assertTrue(new Updates.Release(j).url().endsWith("/android-v1.7.0/HumanOS-1.7.0.apk"));
   Assert.assertFalse(Updates.allowed(new java.net.URL("http://github.com")));
   Assert.assertFalse(Updates.allowed(new java.net.URL("https://github.com.example.org")));
   Assert.assertTrue(Updates.allowed(new java.net.URL("https://release-assets.githubusercontent.com")));
@@ -274,14 +274,21 @@ public class TestNative {
   Paper pad=s.practice.pad;input(pad,0,2,100,100,1);input(pad,2,2,120,150,1);input(pad,1,2,150,200,1);
   Assert.assertEquals(1,pad.lines.size());Assert.assertEquals(0,s.paper.lines.size());
   var padFile=pad.file;s.practice.high.performClick();Assert.assertEquals(1,pad.tool);
-  s.practice.pin.performClick();Assert.assertTrue(s.practice.pinned);
-  s.bindPage(k,q.page-1,q.page,bmp);
+  s.practice.clear.performClick();Assert.assertEquals(0,pad.lines.size());Assert.assertEquals(0,s.paper.lines.size());
+  s.practice.undo.performClick();Assert.assertEquals(1,pad.lines.size());
+  s.practice.redo.performClick();Assert.assertTrue(pad.lines.isEmpty());
+  s.practice.undo.performClick();Assert.assertEquals(1,pad.lines.size());
+  s.requested=q.page-1;s.bindPage(k,q.page-1,q.page,bmp);
   Assert.assertEquals(padFile,pad.file);Assert.assertEquals(1,pad.lines.size());
-  s.requested=q.page-1;s.practice.pin.performClick();Assert.assertFalse(s.practice.pinned);
-  Assert.assertNotEquals(padFile,pad.file);Assert.assertEquals(0,pad.lines.size());
+  Assert.assertEquals("문제로 복귀",s.nextQuestion.getText().toString());
   s.requested=q.page;s.bindPage(k,q.page,q.page,examplePage(s));Assert.assertEquals(1,pad.lines.size());
   s.togglePad();Assert.assertNull(s.practice);
-  s.togglePad();Assert.assertEquals(1,s.practice.pad.lines.size());Assert.assertTrue(s.practice.pad.file.getName().equals("ink-pad-"+k+"-"+q.page));s.togglePad();
+  s.togglePad();Assert.assertEquals(1,s.practice.pad.lines.size());Assert.assertEquals(padFile,s.practice.pad.file);
+  Assert.assertTrue(padFile.getName().matches(Backup.INK));
+  Assert.assertTrue(("ink-pad-"+k+"-"+q.page).matches(Backup.INK));
+  Assert.assertFalse(("ink-"+k+"-"+q.page+"-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa").matches(Backup.INK));
+  Assert.assertFalse(("../"+padFile.getName()).matches(Backup.INK));
+  s.togglePad();
   s.paper.zoom=1.4f;s.home();shot(s,"activeHome45");
   java.util.ArrayList<View> currentViews=new java.util.ArrayList<>();
   s.frame.findViewsWithText(currentViews,"4 / "+s.queue.size()+" 문항",View.FIND_VIEWS_WITH_TEXT);Assert.assertFalse(currentViews.isEmpty());
@@ -359,5 +366,106 @@ public class TestNative {
   p.bind(page,invalid);Assert.assertNull(p.file);
   p.tool=0;input(p,0,2,100,100,1);input(p,1,2,200,100,1);
   Assert.assertTrue(p.lines.isEmpty());Assert.assertEquals(4L,invalid.length());
+ }
+ static void layout47(Study s){
+  View root=s.frame;
+  int w=s.dp(s.getResources().getConfiguration().screenWidthDp),h=s.dp(s.getResources().getConfiguration().screenHeightDp);
+  root.measure(View.MeasureSpec.makeMeasureSpec(w,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(h,View.MeasureSpec.EXACTLY));root.layout(0,0,w,h);
+ }
+ static View byDesc(View root,String desc){
+  if(desc.contentEquals(root.getContentDescription()==null?"":root.getContentDescription()))return root;
+  if(root instanceof ViewGroup){
+   ViewGroup g=(ViewGroup)root;
+   for(int i=0;i<g.getChildCount();i++){View v=byDesc(g.getChildAt(i),desc);if(v!=null)return v;}
+  }
+  return null;
+ }
+ @Test public void calendarAndQueue47() throws Exception{
+  var c=Robolectric.buildActivity(Study.class);Study s=c.get();
+  s.getAssets().addAssetPath(new File("../native/build/HumanOS.apk").getCanonicalPath());c.create().start().resume().visible();
+  s.prefs.edit().putBoolean("autoEnabled",false).apply();
+  Assert.assertEquals(4,s.monthRows(LocalDate.of(2026,2,1)));
+  Assert.assertEquals(5,s.monthRows(LocalDate.of(2028,2,1)));
+  Assert.assertEquals(6,s.monthRows(LocalDate.of(2026,8,1)));
+  LocalDate t=s.today();Data d=s.data;
+  for(int i=0;i<12;i++)d.register(Data.FIN,"추가 "+(i+1),i+1,i+1,t);
+  for(LocalDate first:new LocalDate[]{LocalDate.of(2028,2,1),LocalDate.of(2026,8,1),LocalDate.of(2026,2,1),t.withDayOfMonth(1)}){
+   s.month=first;s.home();layout47(s);
+   LocalDate last=first.withDayOfMonth(first.lengthOfMonth());
+   Assert.assertNotNull(byDesc(s.frame,s.ds(last)+" "+"일월화수목금토".charAt(last.getDayOfWeek().getValue()%7)+"요일"+(last.equals(t)?" 오늘 ":" ")+"기록 없음"));
+   View diary=named(s.frame,"일기 보기");Rect r=new Rect();diary.getDrawingRect(r);s.frame.offsetDescendantRectToMyCoords(diary,r);
+   Assert.assertTrue(first+" "+r,r.bottom<=s.frame.getHeight());
+  }
+  s.month=LocalDate.of(2026,12,1);s.home();
+  byDesc(s.frame,"다음 달").performClick();Assert.assertEquals(LocalDate.of(2027,1,1),s.month);
+  byDesc(s.frame,"이전 달").performClick();Assert.assertEquals(LocalDate.of(2026,12,1),s.month);
+  named(s.frame,"오늘").performClick();Assert.assertEquals(t.withDayOfMonth(1),s.month);
+  s.board();layout47(s);
+  View row=(View)named(s.frame,"재무 추가 12강").getParent().getParent();
+  android.widget.ScrollView list=(android.widget.ScrollView)row.getParent().getParent();
+  Assert.assertTrue(list.canScrollVertically(1));list.scrollTo(0,10000);Assert.assertTrue(list.getScrollY()>0);
+  row.performClick();layout47(s);org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+  Assert.assertTrue(s.chosen.title().contains("12"));Assert.assertEquals(0,s.end);
+  Assert.assertTrue(((View)named(s.frame,"재무 추가 12강").getParent().getParent()).isSelected());
+  s.pickKey="";s.selected=t.plusWeeks(2);s.week=s.selected.with(java.time.temporal.TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
+  s.board();layout47(s);Assert.assertTrue(s.chosen==null||s.chosen.date().equals(s.selected));
+  c.pause().stop().destroy();
+ }
+ @Test public void separateWork47()throws Exception{
+  var c=Robolectric.buildActivity(Study.class);Study s=c.get();
+  s.getAssets().addAssetPath(new File("../native/build/HumanOS.apk").getCanonicalPath());
+  c.create().start().resume().visible();s.prefs.edit().putBoolean("autoEnabled",false).apply();
+  Data d=s.data;LocalDate t=s.today();d.register(Data.COST,"01–02",1,2,t.minusDays(3));
+  Data.Round a=d.range(t,t).get(0);s.review=a;s.queue=d.queue(a);s.kind="review";s.sub=Data.COST;
+  Data.Q q=s.queue.get(0),next=s.queue.get(1);
+  Assert.assertFalse(q.obj());Assert.assertFalse(next.obj());next.page=q.page;
+  String k=s.bookKey(s.sub,false);File book=s.pdf(k);
+  java.nio.file.Files.copy(java.nio.file.Path.of("../native/tests/fixture.pdf"),book.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+  s.cache.put(k+":"+q.page,examplePage(s));s.prefs.edit().putInt(k+"count",q.page).apply();
+  s.jump(0);s.padSwitch.performClick();shot(s,"blank47");
+  PracticePad p=s.practice;
+  Assert.assertNotNull(p);Assert.assertNull(byDesc(s.frame,"쪽 고정"));legible(s,p.clear);
+  Assert.assertEquals(s.paper.getHeight(),p.pad.getHeight());
+  Assert.assertEquals(s.paper.getWidth(),p.pad.getWidth()+s.dp(2),2);
+  int[] pos=new int[2];p.clear.getLocationOnScreen(pos);Assert.assertTrue(pos[0]+p.clear.getWidth()<=s.frame.getWidth());
+  input(p.pad,0,2,135,175,1);input(p.pad,2,2,220,205,1);input(p.pad,1,2,300,215,1);
+  input(s.paper,0,2,210,310,1);input(s.paper,1,2,410,310,1);
+  File old=s.file("ink-pad-"+k+"-"+q.page);
+  Assert.assertEquals(1,p.pad.lines.size());Paper.write(old,p.pad.lines);
+  s.jump(1);layout47(s);Assert.assertTrue(s.practice.pad.lines.isEmpty());Assert.assertNotEquals(p.sheet,s.practice.sheet);
+  Assert.assertEquals(1,s.paper.lines.size());s.jump(0);layout47(s);p=s.practice;
+  Assert.assertEquals(1,p.pad.lines.size());Assert.assertEquals(1,s.paper.lines.size());
+  s.requested=q.page-1;s.bindPage(k,q.page-1,q.page,examplePage(s));
+  Assert.assertFalse(s.gradeButtons.getChildAt(0).isEnabled());Assert.assertEquals(1,s.practice.pad.lines.size());
+  p.pad.zoom=1.3f;p.pad.cy=-55;p.clear.performClick();
+  s.nextQuestion.performClick();layout47(s);Assert.assertSame(p,s.practice);Assert.assertEquals(q.page,s.page);
+  p.undo.performClick();Assert.assertEquals(-55,p.pad.cy,.1);Assert.assertEquals(1.3,p.pad.zoom,.01);
+  p.redo.performClick();Assert.assertTrue(p.pad.lines.isEmpty());p.undo.performClick();
+  Assert.assertTrue(s.gradeButtons.getChildAt(0).isEnabled());Assert.assertEquals(1,p.pad.lines.size());
+  p.clear.performClick();Assert.assertTrue(p.pad.lines.isEmpty());Assert.assertEquals(1,s.paper.lines.size());Assert.assertTrue(old.length()>4);
+  p.undo.performClick();Assert.assertEquals(1,p.pad.lines.size());
+  Assert.assertTrue(s.flushPages());s.togglePad();s.togglePad();Assert.assertEquals(1,s.practice.pad.lines.size());
+  android.content.res.Configuration before=new android.content.res.Configuration(s.getResources().getConfiguration());
+  for(int width:new int[]{710,620,710,before.screenWidthDp}){
+   android.content.res.Configuration now=new android.content.res.Configuration(before);
+   now.screenWidthDp=width;s.getResources().updateConfiguration(now,null);s.onConfigurationChanged(now);layout47(s);
+   Assert.assertEquals(width>=680,s.practice!=null);Assert.assertEquals(1,s.paper.lines.size());
+   if(s.practice!=null){
+    Assert.assertEquals(1,s.practice.pad.lines.size());legible(s,s.practice.clear);
+    s.practice.clear.getLocationOnScreen(pos);Assert.assertTrue(pos[0]+s.practice.clear.getWidth()<=s.frame.getWidth());
+   }
+  }
+  Assert.assertNotEquals(PracticePad.sheet(s,a,q),PracticePad.sheet(s,d.range(t.plusDays(3),t.plusDays(3)).get(0),q));
+  ByteArrayOutputStream z=new ByteArrayOutputStream();Backup.save(s.getFilesDir(),s.data.pack(),z,null);
+  Backup restore=new Backup(s);restore.load(new ByteArrayInputStream(z.toByteArray()),null);
+  Assert.assertTrue(restore.pages.stream().anyMatch(f->f.getName().equals(old.getName())));
+  String name=s.practice.sheet.getName();Assert.assertTrue(restore.pages.stream().anyMatch(f->f.getName().equals(name)));
+  s.home();Assert.assertTrue(s.file(name).delete());restore.apply(Backup.PAGES);
+  Assert.assertTrue(s.file(name).length()>4);s.jump(0);layout47(s);
+  Assert.assertEquals(1,s.practice.pad.lines.size());s.practice.clear.performClick();s.togglePad();s.togglePad();
+  Assert.assertTrue(s.practice.pad.lines.isEmpty());Assert.assertEquals(1,s.paper.lines.size());
+  s.turn(1);Assert.assertEquals(q.page,s.requested);s.turn(0);Assert.assertEquals(1,s.paper.lines.size());
+  s.startFocus(a.key());s.home();s.resume();layout47(s);Assert.assertEquals("reader",s.screen);Assert.assertNotNull(s.practice);
+  s.stop(false);c.pause().stop().destroy();
  }
 }

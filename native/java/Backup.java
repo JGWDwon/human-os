@@ -8,7 +8,7 @@ import org.json.*;
 import android.net.Uri;
 
 final class Backup {
- static final String INK="ink-(pad-)?(finance|cost)[PQ]-[0-9]{1,5}";
+ static final String INK="ink-(?:(finance|cost)[PQ]-[0-9]{1,5}|pad-(finance|cost)[PQ]-[0-9]{1,5}(?:-[a-f0-9]{32})?)";
  static final long LIMIT=512L*1024*1024;
  static final int RECORDS=1, PAGES=2, BOTH=3;
  final Study s;

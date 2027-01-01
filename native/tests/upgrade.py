@@ -52,19 +52,19 @@ def install(number):
     assert 'Status: ok' in text, text
     element('공부방')
 
-install('1.6.0')
+install('1.6.1')
 tap('android.widget.EditText')
 time.sleep(1)
-shell('input','text','humanos161')
-element('humanos161')
+shell('input','text','humanos170')
+element('humanos170')
 shell('am','force-stop',package)
 install(version)
-element('humanos161')
-print('Draft preserved through 1.6.0 -> '+version, flush=True)
+element('humanos170')
+print('Draft preserved through 1.6.1 -> '+version, flush=True)
 for tab,heading,filename in (
     ('복습','에빙하우스 복습','review'), ('교재','내 교재','books'),
     ('리포트','성장 리포트','report'), ('회복지원','자동 감지 기준','recovery'),
-    ('설정','전체 백업','backup'), ('공부방','humanos161','home')):
+    ('설정','전체 백업','backup'), ('공부방','humanos170','home')):
     tap(tab)
     element(heading)
     png=check_output(['adb','exec-out','screencap','-p'],timeout=20)
