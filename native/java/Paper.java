@@ -11,7 +11,7 @@ final class Paper extends View{
  final Turn turn;final float density;
  Bitmap image;float zoom=1,cx,cy,scale,left,top;
  boolean locked,permanent,straight=true;
- int tool=0,ink=0xff253464;
+ int highlight=0xffffc044,tool=0,ink=0xff253464;
  final Paint brush=new Paint(3);
  File file;
  static class Stroke{
@@ -20,7 +20,7 @@ final class Paper extends View{
  }
  ArrayList<Stroke> lines=new ArrayList<>();ArrayDeque<ArrayList<Stroke>> undo=new ArrayDeque<>(),redo=new ArrayDeque<>();
  private Stroke pen;
- Paper(Context c,Turn t){super(c);turn=t;density=getResources().getDisplayMetrics().density;setBackgroundColor(0xff262939);}
+ Paper(Context c,Turn t){super(c);turn=t;density=getResources().getDisplayMetrics().density;setBackgroundColor(0xff242529);}
  void bind(Bitmap b,File f){
   if(!flush()){dirty=false;pending=null;}relativeX=Float.NaN;image=b;file=f;cx=cy=0;pen=null;touches=0;if(!locked)zoom=1;
   undo.clear();redo.clear();lines=new ArrayList<>();
@@ -98,16 +98,17 @@ final class Paper extends View{
  void drawStroke(Canvas c,Stroke s){
   if(s.points.isEmpty()||s.hidden)return;PointF p=s.points.get(0),q=s.points.get(s.points.size()-1);
   brush.setStyle(Paint.Style.STROKE);brush.setStrokeCap(Paint.Cap.ROUND);brush.setStrokeJoin(Paint.Join.ROUND);
-  brush.setStrokeWidth(s.mode==2?18:s.mode==1?12:1.9f);brush.setColor(s.mode==2?0xffb5afe8:s.mode==1?0x78ffdb35:s.color);
+  brush.setStrokeWidth(s.mode==2?18:s.mode==1?12:1.9f);brush.setColor(s.mode==2?0xffb5afe8:s.mode==1?(s.color&0xffffff)|0x69000000:s.color);
   Path path=new Path();path.moveTo(p.x,p.y);
   for(PointF a:s.points)path.lineTo(a.x,a.y);path.lineTo(q.x+.04f,q.y);c.drawPath(path,brush);
  }
  float ex=-1,ey;
  float relativeX=Float.NaN,relativeY;
+ float widthBase(){return Math.min(getWidth(),865*density);}
  protected void onDraw(Canvas c){
   if(!Float.isNaN(relativeX)&&getWidth()>0){cx=relativeX*getWidth();cy=relativeY*getWidth();relativeX=Float.NaN;}
   if(image==null)return;
-  float w=getWidth()*zoom,h=w*image.getHeight()/image.getWidth();float bound=Math.max(0,(w-getWidth())/2);
+  float w=widthBase()*zoom,h=w*image.getHeight()/image.getWidth();float bound=Math.max(0,(w-getWidth())/2);
   cx=Math.max(-bound,Math.min(bound,cx));cy=Math.max(Math.min(0,getHeight()-h),Math.min(0,cy));
   left=(getWidth()-w)/2+cx;top=cy;scale=w/800f;
   brush.setAlpha(255);c.drawBitmap(image,null,new RectF(left,top,left+w,top+h),brush);
@@ -153,7 +154,7 @@ final class Paper extends View{
    if(ip<0)ip=0;float x=e.getX(ip),y=e.getY(ip);PointF p=point(x,y);
    if((act==0||act==5)&&ip==e.getActionIndex()){
     stylus=true;touches=0;checkpoint();eraser=tool>=3||e.getToolType(ip)==4||(e.getButtonState()&32)!=0;
-    if(eraser)erase(x,y);else{pen=new Stroke(tool,ink,permanent||tool==2);pen.points.add(p);}
+    if(eraser)erase(x,y);else{pen=new Stroke(tool,tool==1?highlight:ink,permanent||tool==2);pen.points.add(p);}
    }else if(stylus&&act==2){
     if(eraser)erase(x,y);else if(pen!=null){
      if((tool==1&&straight)||tool==2){if(pen.points.size()>1)pen.points.remove(1);}else for(int j=0;j<e.getHistorySize();j++)pen.points.add(point(e.getHistoricalX(ip,j),e.getHistoricalY(ip,j)));
@@ -187,7 +188,7 @@ final class Paper extends View{
    position.run();touches=0;float dx=x-sx,dy=y-sy;
    if(count==1&&Math.hypot(dx,dy)<8*density){
     PointF p=point(x,y);for(Stroke s:lines)if(s.mode==2&&near(s,p,15)){s.hidden=!s.hidden;invalidate();return true;}
-    if(!locked&&zoom==1&&(x<getWidth()*.11||x>getWidth()*.89))turn.go(x<getWidth()/2?-1:1);
+    if(!locked&&zoom==1&&(x<left+getWidth()*.09||x>getWidth()-left-getWidth()*.09))turn.go(x<getWidth()/2?-1:1);
    }else if((!locked||count==2)&&!pinch&&Math.abs(dx)>65*density&&Math.abs(dx)>Math.abs(dy)*2&&e.getEventTime()-down<800&&(count==2||zoom==1)){cx=base;turn.go(dx<0?1:-1);}
   }return true;
  }

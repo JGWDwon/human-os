@@ -32,7 +32,7 @@ final class Trend extends View {
  }
  String time(int m){return m/60+":"+Data.pad(m%60);}
  void label(Canvas c,String str,float x,float y,int color,float z){
-  p.setColor(color);p.setTextSize(z);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-medium",0));c.drawText(str,x,y,p);
+  p.setColor(color);p.setTextSize(z);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(s.faceFont);c.drawText(str,x,y,p);
  }
  float dx,base,scale;
  float center(int i){return 52+(i+.5f)*dx;}
@@ -49,8 +49,8 @@ final class Trend extends View {
    label(c,d.getMonthValue()+"/"+d.getDayOfMonth(),x,base+20,col,14);
    label(c,variable[i]?"변수":d.getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT,Locale.KOREAN),x,base+39,variable[i]?s.sun:col,13);
    if(!recovery&&a[i]>=0){
-    p.setColor(s.sun);c.drawRoundRect(x-bw,y(a[i]+b[i]),x+bw,base,6,6,p);
-    p.setColor(s.lav);c.drawRoundRect(x-bw,y(a[i]),x+bw,base,5,5,p);
+    if(b[i]>0){p.setColor(s.light()?0xff6958a9:0xffb9abfb);c.drawRoundRect(x-bw,y(b[i]),x+bw,base,5,5,p);}
+    if(a[i]>0){p.setColor(s.lav);c.drawRoundRect(x-bw,y(a[i]+b[i]),x+bw,y(b[i]),5,5,p);}
    }
   }
   if(recovery)for(int pass=0;pass<2;pass++){
@@ -69,7 +69,7 @@ final class Trend extends View {
    int m=recovery?a[i]:a[i]+b[i];float x=center(i);
    if(a[i]<0){label(c,start.plusDays(i).isAfter(s.today())?"—":"미기록",x,base-13,s.mut,13);continue;}
    float pos=y(m)-12;
-   p.setColor(s.card);c.drawRoundRect(x-23,pos-15,x+23,pos+4,4,4,p);
+   p.setColor(recovery?s.card:s.bg);c.drawRoundRect(x-23,pos-15,x+23,pos+4,4,4,p);
    label(c,time(m),x,pos,s.white,15);
   }
   c.restore();

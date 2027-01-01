@@ -39,13 +39,30 @@ final class Scene extends Drawable{
  if(n>0){
  Random rand=new Random(seed);float px=0,py=0;int rows=(n+16)/17;
  for(int i=0;i<n;i++){
- float a=w*(.40f+.49f*(i%17+.5f)/Math.min(17,n-i/17*17)),z=h*(.17f+(.34f*(i/17+rand.nextFloat())/rows));
+ float a=w*(.40f+.49f*(i%17+.5f)/Math.min(17,n-i/17*17)),z=h*(.08f+(.23f*(i/17+rand.nextFloat())/rows));
  float r=Math.min(h*.038f,w*.18f/Math.min(n,17));
  p.setColor(i<done?0xffffdc91:0xffa8c4df);p.setStrokeWidth(2);p.setAlpha(138);
  if(i%17>0)c.drawLine(px,py,a,z,p);p.setAlpha(255);
  if(i<done){c.drawCircle(a,z,r*.51f,p);c.drawLine(a-r,z,a+r,z,p);c.drawLine(a,z-r,a,z+r,p);}else c.drawCircle(a,z,r*.32f,p);
  px=a;py=z;
  }}
+ if(name.startsWith("bay")&&w>h*2.3f){
+  c.save();c.translate(w*.79f,h*.75f);c.scale(h/280,h/280);
+  p.setStyle(Paint.Style.FILL);
+  for(int i=0;i<9;i++){float len=22-i*1.8f,dx=5*(float)Math.sin(i*4);p.setColor(0x44ffcb76-i*0x06000000);c.drawOval(dx-len,21+i*5,dx+len,23+i*5,p);}
+  poly(c,0xff151d2e,-85,0,80,0,51,18,-57,17);
+  poly(c,0xff544038,-85,0,80,0,73,4,-78,4);
+  p.setColor(0xff302e37);c.drawRect(-2,-132,2,2,p);
+  poly(c,0xfff18a52,1,-132,35,-125,1,-116);
+  poly(c,0xffedce98,-6,-107,-6,-8,-81,-7);
+  poly(c,0xffcc8e61,-6,-107,-6,-8,-37,-8);
+  poly(c,0xffffefd0,6,-95,68,-6,6,-11);
+  poly(c,0xffebc388,6,-95,23,-10,6,-11);
+  p.setShader(new RadialGradient(0,0,37,0x99ffba53,0x00ffba53,Shader.TileMode.CLAMP));c.drawCircle(0,0,37,p);p.setShader(null);p.setColor(0xffffdb8e);c.drawRect(-4,-6,4,1,p);c.restore();
+ }
  c.restore();
+ }
+ void poly(Canvas c,int color,float... xy){
+  Path a=new Path();a.moveTo(xy[0],xy[1]);for(int i=2;i<xy.length;i+=2)a.lineTo(xy[i],xy[i+1]);a.close();p.setColor(color);c.drawPath(a,p);
  }
 }
